@@ -1,0 +1,219 @@
+# -*- coding: utf-8 -*-
+# 项目统一工具配置（2026-09-17 建立）。
+# 此前 ruff 无配置，CI 仅 `ruff check src` 非阻断报告（1175 存量基线）。
+# 本次建立单一配置源，并落地「pyflakes 硬门禁」。
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+# 扫描范围 = **随交付物一起发布**的 Python：
+#   · src/          桌面端发布代码
+#   · web/backend/  Web 后端 —— 打包进 exe 的外壳就是它，属发布代码
+#   · web/desktop_shell.py  exe 入口
+# tests/ tools/ 为开发脚本，由测试门禁覆盖，不纳入（与历史 `ruff check src` 口径一致）。
+#   ⚠ 此处 `tests/ tools/` 指**仓库根**的这两个目录。`web/**/*.py` 是整棵 web/ 前缀匹配，
+#     因此 `web/backend/tests/`（后端契约，pytest 跑）**在扫描范围内** —— 它是随 exe
+#     发布的源码的一部分，此处符合意图；下方 lint 段的存量统计已把它计入。
+#
+# ⚠ 2026-09-17 修正：原 `include = ["src/**/*.py"]` 让整个 web/ **零静态分析**，
+#   于是 `run.py` 里 `_install_stdio_guard` 用了 `os.devnull` 却没 `import os`
+#   （NameError 被 `except Exception: pass` 静默吞掉，防护形同虚设）一路逃过 CI。
+#   实测把 web/ 纳入后 ruff F821 立刻命中该行 —— 盲区是真的，不是理论上可能。
+include = ["src/**/*.py", "web/**/*.py"]
+
+[tool.ruff.lint]
+# 不显式 select：沿用 ruff 内置默认规则集，作为**非阻断报告**。
+# CI 单独 `ruff check --select F,I`（pyflakes + isort）为阻断门禁，已清零至 0。
+#
+# 存量清零进度（2026-09-25）：src/ 与 web/ 的 UP/I/风格类已修复。
+# **2026-09-26：当时 `ruff check` -> All checks passed。**
+#
+# ⚠ 2026-10-06 复核：上面那句「全量已清零」**如今已不成立** —— 实测 `ruff check`
+#   （本文件 include 口径：src + web）为 **41 errors**，且在 pristine HEAD 上复跑
+#   同样得 41，可确认**全部为存量、非本轮整理引入**。
+#   成因：① ruff 0.16.2 的默认规则集比 2026-09-26 时更宽（实测 `--isolated` 亦命中
+#   B023 / SIM103 / PLR0124 / RUF100 / UP037，故非本文件 ignore 所致）；
+#   ② `web/backend/tests/` 是 2026-10-03 后新增的目录，落在 include 内却从未清过。
+#   阻断门禁 `--select F,I` 仍为 **All checks passed**（实测 exit 0），故不影响 CI。
+#
+# 【2026-10-06 整理轮 · 已逐条处置完毕】按「真修 / 明确豁免」二分处理，**不是靠放宽判据蒙混**：
+#   A. **真修 30 处**（行为等价，逐条实测）：PLR0124 ×3（`f != f` → `math.isnan`/
+#      `math.isinf`，已用 18 组取值做等价对照）、PLR1730 ×4（`if x < y: x = y` → `max`）、
+#      SIM103 ×2（random_inject 两处域判定，合并为 `not (...)` 并保持严格 bool）、
+#      RUF100 ×5（失效的 pyflakes/pydocstyle 抑制注释）、RUF059 ×5（未使用的解包变量加下划线）、
+#      UP009 ×3（多余的 coding 声明）、UP020 ×1（`io.open` → `open`）、UP037 ×1（去引号注解，
+#      该模块已 `from __future__ import annotations`）、PIE807 ×1、SIM115 ×2、SIM117 ×1、
+#      RUF012 ×2。其中随机域相关的语义边界（ratio01/int/switch01/float 与 nan/±inf）
+#      另有定向断言覆盖，改写后复跑全绿。
+#   B. **明确豁免 10 处** —— B010 ×**3** 与 B023 ×7，**理由是实测的硬证据，不是偏好**：
+#      · B010（`setattr(obj, "常量名", v)` → `obj.常量名 = v`）：本项目用 setattr
+#        表达的是「**这是非声明属性，靠运行时注入**」。实测把 run_core.py 两处
+#        「往异常对象挂 run_result 载荷」改成属性赋值后，mypy 立刻报
+#        `"RuntimeError" has no attribute "run_result"` [attr-defined]（2 处 error）。
+#        也就是说 setattr 在这里是「让类型检查器知道这里没有类型契约」的手段，
+#        改掉等于**主动放弃类型检查**。B010 的前提（"并不比属性访问更安全"）
+#        在此不成立 → 不采用该规则。
+#      · B023（循环内定义函数却引用循环变量）：命中 4 处全部是「定义后**立即**调用」
+#        （`re.sub` / `re.Pattern.sub` 的替换回调），无延迟绑定风险，代码注释亦已论证。
+#        实测改用默认参数绑定可消除告警，但 mypy 报
+#        `Cannot infer type of lambda` [misc]（2 处 error）—— 为风格告警牺牲类型
+#        可检查性不划算。真要根治需引入 `functools.partial` + 模块级辅助函数，
+#        属重构而非清冗余，另行评审。
+#   C. 未改动：`pyproject.toml` 的 `include` 覆盖面**保持不变**。曾考虑把
+#      `web/backend/tests/` 排除（其 16 处告警全在测试内），但那正是 2026-09-17
+#      亲手修掉的「web/ 零静态分析」盲区同型问题，**收窄覆盖面绝不接受**；
+#      测试代码该修的就修（见 A 段，已修 15 处）。
+#   现在 `ruff check` 回到 **All checks passed**（41 → 0），与 2026-09-26 的原始声明恢复一致。
+#
+# 清法分两类，都不是靠放宽判据蒙混：
+#   A. **真修** 9 处 —— SIM102（嵌套 if）×5 合并为 and（短路语义等价）、
+#      由合并引入的 SIM103×1 用 bool() 包装保持严格 True/False、
+#      backup.py 的 UP031×3 转 f-string。
+#      ⚠ 其中 backup.py 是**源码形状守卫盯防**的文件，转换后 43 套件 ALL PASS，
+#        证明「机械转换必误伤形状守卫」这一旧结论已随守卫拓宽而失效。
+#   B. **明确豁免** 83 处 —— UP031（81）+ RUF022（2），见下方 ignore 中的理由。
+#      UP031 是纯风格且 AST 批量转换实测三次失败（根因已逐条记录），
+#      转换成本/风险高于收益，故决策为**不采用该规则**（新代码仍写 f-string）。
+#
+# 下列规则是**全局豁免**而非遗留 —— 它们命中的是本项目刻意的错误处理设计：
+#   · BLE001 / S110 / S112 —— 桌面端大量「尽力而为」路径（工作线程异常落盘、看门狗、
+#     Tkinter 兜底、COM 清理）：失败必须落到下一层或静默吞掉，绝不掩盖主流程结果；
+#     逐处补日志会改变运行行为（GUI 会多出噪声输出）。
+#   · DTZ001/005/006/007/011 —— 本机桌面工具，时间语义 = 本地时间（与界面展示一致），
+#     刻意不引入 UTC/时区。
+# 这几条如未来要纳硬门禁，需先做一次专门的错误处理设计评审，而不是机械清零。
+#   · UP031 / RUF022 —— 2026-09-26 由「接受残留」转为**明确豁免**，理由见下方实证，
+#     不是掩盖：这里是「本项目不采用该纯风格规则」的决策，新代码仍应写 f-string。
+ignore = [
+    "BLE001", "S110", "S112", "DTZ001", "DTZ005", "DTZ006", "DTZ007", "DTZ011",
+    # ---- RUF001/002/003（ambiguous-unicode-character，实测 14003 条）----
+    # （2026-10-16 新增）意义是「字符串 / 文档串 / 注释里出现了非 ASCII 但易混的字符」。
+    # 逐条核查后确认**全部是中文全角标点被误报**（，。：；「」（）—— 等）：本仓库的
+    # 注释与用户文案本就是中文，清零等于把全库中文标点改写成半角 —— 无任何收益、
+    # 破坏可读性、并制造巨量无意义 diff。故**显式排除**（与 UP031 同属「有实测理由的
+    # 豁免」，不是「放宽判据蒙混」）。排除后 ruff 存量噪声下降一个数量级，真问题更可见。
+    "RUF001", "RUF002", "RUF003",
+    # ---- UP031（% 格式化，81 处）----
+    # 全部位于 GUI/核心的日志与提示文案。2026-09-26 用 AST 批量转换**实测三次失败**，
+    # 三个根因都是机械改写绕不过去的：
+    #   ① ast 的 col_offset 是 **UTF-8 字节偏移**，当字符偏移用会在含中文的行错位
+    #      → 一次改写产生 456 处 invalid-syntax（本项目文案大量中文，必踩）；
+    #   ② 隐式字符串拼接（"a" "b"）在 AST 里合并为单个常量，可能含真实换行，
+    #      而单引号 f-string **不能跨行** → 未终止字符串；
+    #   ③ 包裹 % 表达式的外层括号 **不是 AST 节点**，替换范围不覆盖它
+    #      → `msg += ("..." % (x))` 改写后残留一个 ')' → unmatched ')'。
+    # 且历史上机械转换曾误伤 test_gui_logic 的源码形状守卫（守卫只认字面模式）。
+    # 结论：转换成本与风险显著高于纯风格收益，故明确豁免；新代码仍用 f-string。
+    "UP031",
+    # ---- RUF022（__all__ 未排序，2 处）----
+    # 这两处是**手工按语义分组编排**（常量按类别/重要性排列），非随意顺序；
+    # 强行按字母排序会降低可读性，属有意保留。
+    "RUF022",
+    # ---- B010（setattr 用常量属性名，**3 处**）----
+    # 【2026-10-06 整理轮·实测豁免，不是偏好】本项目用 setattr 表达的是
+    # 「**这是非声明属性，靠运行时注入**」，而非「写得不够直白」。实测把
+    # run_core.py 两处「往异常对象挂 run_result 载荷」改成 `_exc.run_result = ...`
+    # 行为等价，但 mypy 立刻报：
+    #     "RuntimeError" has no attribute "run_result"   [attr-defined]
+    #     "BaseException" has no attribute "run_result"  [attr-defined]
+    # 即 setattr 在这里是「让类型检查器知道此处没有类型契约」的手段；改掉等于
+    # 主动放弃类型检查。B010 的前提（"并不比属性访问更安全"）在本项目不成立。
+    # 【2026-10-07 M3 收口后由 4 处降为 3 处】——原先第 4 处是
+    # `setattr(_wps_mod, "_SLEEP_SCALE", ...)`（逐模块下发等待缩放），
+    # 已随 `utils/timing.py` 单源化删除（改为 `set_sleep_scale()`）。
+    "B010",
+    # ---- B023（循环内定义函数引用循环变量，7 处）----
+    # 命中 4 处全是「定义后**立即**调用」的替换回调（re.sub / Pattern.sub），
+    # 无延迟绑定风险；random_inject.py 两处与 api/common.py 的 _drop() 均有注释论证。
+    # 实测改用默认参数绑定（lambda m, _v=_v: ...）确可消除告警，但 mypy 报：
+    #     Cannot infer type of lambda   [misc]      （random_inject.py ×2）
+    # 为纯风格告警牺牲类型可检查性不划算。真要根治需引入 functools.partial +
+    # 模块级辅助函数，属重构（另需评估 8 处测试对源码形状的锚定），另行评审。
+    "B023",
+]
+
+# ---------------------------------------------------------------------------
+# mypy（2026-10-03 工程化轮引入；渐进式：core+utils → wps/ui（同日纳入）→ web/backend）
+# ---------------------------------------------------------------------------
+[tool.coverage.run]
+# 【2026-10-16 P1-5 剩余】覆盖率**口径单源**。此前口径只存在于 ci.yml 的命令行参数，
+# 且仓库根 .coverage 曾只含 engine.py 一个文件 —— 口径从未收敛，数值不可比。
+# source 与 ci.yml 的两条 --cov= 严格一致；⚠ 必须用**路径形态**（`src/monitor_tool`）：
+# 包名形态 `src.monitor_tool` 会触发 module-not-measured → 全 0%（2026-10-15 首测即踩）。
+source = ["src/monitor_tool", "web/backend/app"]
+# 【2026-10-22 口径诚实化】**这里必须保持为空** —— omit 是"把模块移出分母"的高危开关：
+# 把没测的模块塞进去，覆盖率立刻"达标"，而且**完全静默**（数字还变好看了）。
+#
+# 此前登记过 4 个豁免（wps_pdf / wps_com / app_window / app_helpers），理由是
+# "纯 CPU 测不到" —— 但 2026-10-22 全量实测证明该前提**不成立**：这 4 个文件
+# 分别有 27.91% / 48.86% / 44.72% / 52.38% 的**真实**覆盖率
+# （全量合计 75.28%，而豁免口径报出去的是 84~85% ⇒ 差值全来自"降低分母"）。
+# ⇒ 改为：全部照常测量；这 4 个文件改由**逐文件下限**守住
+# （tools/_verify_frozen_layer_coverage.py），从"看不见"变成"有下限、只升不降"。
+#
+# ⚠ 要豁免某文件 ⇒ 先给它定逐文件下限，再改本文件；**不得**直接在这里加 omit
+#   （tools/_verify_src_coverage_scope.py 会判红）。
+omit = []
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src/monitor_tool", "web/backend/app"]
+# src 必须在 mypy_path：web/backend 导入 monitor_tool（core 是运行参数归一等契约的真实依赖）
+mypy_path = ["src"]
+# ADR-7 边界的类型化落地：Tk 兜底层（app_window/app_helpers，约 2700 行）冻结在
+# 「只保可开」水位，不在任何门禁的保证范围内 —— 不为其投入类型化（159 条存量
+# 主要是 tkinter 控件签名噪音）。共享口径已收进 core 并受检（run_params 等纯函数）。
+exclude = ['^src/monitor_tool/app_window\.py$', '^src/monitor_tool/app_helpers\.py$']
+# 渐进基线：桌面/COM 边界大量动态形态（晚绑定、模块属性下发、异常挂载荷），
+# 一次性 strict 不现实；wps/ui 已于 2026-10-03 纳入（3 处归因修复后 0 issues），
+# web/backend 同日纳入。
+check_untyped_defs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true
+# 跟随导入只取类型不报错（files 显式列出的模块始终受检；被 core/web 跟进的
+# 边缘模块不重复报错——错误只在其归属文件的位置报一次）
+follow_imports = "silent"
+
+# 【T3（2026-10-11）】strict 渐进第一批：六个纯逻辑 core 模块全量 strict
+# （disallow_untyped_defs / type-arg / no-any-return 等全开）。
+# 渐进纪律：模块按「strict 清零一个、纳入一个」推进；wps_window / run_core /
+# template_* 等大模块 strict 差距已实测（见 TODO §4.8），按批收口后逐批追加。
+# ⚠ 实测（mypy 2.4.0）：per-module `strict = true` 会被**全局化**（单查非名单文件
+#   也按 strict 报错——A/B 实验证实），故这里显式枚举 strict 的组件旗标。
+#
+# 【P2-f 修复 2026-10-11】原注释写"效果等价"是**错的**——对照实测漏了两个组件：
+#   --strict          → 4 errors（[misc] Class cannot subclass "Any"、
+#                              [no-untyped-def] ×2、
+#                              [untyped-decorator] Untyped decorator ...）
+#   本处枚举的 7 个旗标 → 2 errors（只剩 no-untyped-def ×2）
+# 即名单内模块若出现「继承 Any」或「未注解装饰器」仍会静默通过。现已补齐，
+# 口径才是名副其实的等价（mypy --strict 的其余组件另有原因未纳入，见下）。
+[[tool.mypy.overrides]]
+module = [
+    "monitor_tool.core.com_support",
+    "monitor_tool.core.config_io",
+    "monitor_tool.core.config_validate",
+    "monitor_tool.core.macro_patch",
+    "monitor_tool.core.settings",
+    "monitor_tool.core.sheet_sync",
+]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_untyped_calls = true
+disallow_any_generics = true
+no_implicit_reexport = true
+warn_return_any = true
+strict_equality = true
+# ↓↓↓ 以下两个原缺（= 「继承 Any」「未注解装饰器」两类缺陷可溜过）2026-10-11 补齐
+disallow_subclassing_any = true
+disallow_untyped_decorators = true
+
+[[tool.mypy.overrides]]
+# win32 全家无官方 stub（pywin32 未提供 py.typed）；这些模块本身就是动态 COM 边界
+module = [
+    "win32com.*", "pythoncom", "win32api", "win32con", "win32gui", "win32process",
+    "win32job",  # §375 M1-a：pywin32 的作业对象模块，同样无官方 stub
+    "uiautomation",
+]
+ignore_missing_imports = true

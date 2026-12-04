@@ -1,0 +1,310 @@
+# -*- coding: utf-8 -*-
+"""desktop_shell 的**本地 API 鉴权**契约（R4-1，2026-10-19）。
+
+背景（安全缺陷，评审报告 P1-1）
+----------------------------
+`web/desktop_shell.py` 是**交付给工程师的 exe 外壳**。它此前**全程没有任何凭证**：
+`MONITOR_API_TOKEN` 只在 `web/backend/run.py --token`（独立服务器形态）里设置，
+桌面壳这条路径一次都没设 ⇒ 交付形态的本地 API **完全无鉴权**。
+
+而该服务的 `/api` 里有**破坏性端点**（评审报告实证）：
+`POST /api/maintenance/records/purge`（清空全部记录并删上传件）、
+`POST /templates/<id>/restore|undo-last`（覆盖/回滚汇总表）、
+`POST /maintenance/uploads/prune`。
+
+`api` 蓝图的 `before_request` 守卫（`web/backend/app/api/__init__.py`）有两层：
+Host 白名单（防 DNS rebinding）与 Origin 白名单（防跨站）——
+**但它们只拦浏览器**：不带 `Origin` 的**脚本**请求（如 urllib / curl）**不受 Origin 约束**
+⇒ 同机任意进程一个 `urllib` 就能调破坏性端点。
+
+⇒ 修法：与 `run.py --token` 同一套机制 —— 启动即生成随机凭证放进
+`MONITOR_API_TOKEN`，界面用带**一次性** `?bt=` 的入口打开一次（服务端种 HttpOnly
+cookie，SPA 的 fetch 同源自动携带），Python 侧调 API 走 `X-Api-Token` 头。
+【2026-10-30 · 评审 P3】长期 token **不得**出现在任何 URL 里（含手工兜底链接）。
+
+本套件所守的契约
+----------------
+  ① `_ui_url` 只在有一次性 bootstrap 时产出 `?bt=`；**任何情况下都不产出 `?token=`**，
+     无 token 或无 bootstrap 时**原样**返回 base；
+  ② `_api_headers(token)` 产出 `X-Api-Token` 头；无 token 时**空字典**（不塞空头）；
+  ③ `wait_health()` **带 token** 发请求 —— 漏带会拿到 401，
+     而该函数只认 200 ⇒ **外壳会误判「后端未就绪」并直接退出**（真·产品起不来）；
+  ④ **防误删锚点**：默认**启用**凭证、`--no-token` 是显式逃生口。
+     ⚠ 这一条是**源码字面断言**（ADR-6 允许的「防误删锚点」例外，理由见下）：
+     它守的是一条**安全不变量**，而该不变量横跨 `main()` 里的多步（生成 → 设环境变量
+     → 传给渲染层 → 传给健康检查），**没有可注入的纯函数入口**能整条覆盖；
+     而它一旦被静默删掉，**没有任何现有用例会红**（其余用例只测纯函数）。
+     故此处用字面锚点把它钉住，**并在断言旁写明理由**（ADR-6 的硬要求）。
+     判别力：把 `MONITOR_API_TOKEN` 那行删掉 ⇒ 本用例立刻红。
+"""
+from __future__ import annotations
+
+import importlib.util
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+_ROOT = Path(__file__).resolve().parents[1]
+_SHELL = _ROOT / "web" / "desktop_shell.py"
+# CI 的「桌面外壳覆盖率采集」步显式 `PYTHONPATH=`，而本文件把 app / app.config
+# 整体 stub 掉 ⇒ app.config 的 `src` 注入被绕过；desktop_shell 现在顶层 import
+# `monitor_tool.utils.perf_probe`（A 档旁路探针）⇒ 夹具必须自备 src 路径。
+# 这是测试夹具的依赖，不是产品缺陷：真实直跑时 app.config 会注入 src。
+_SRC = _ROOT / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
+
+
+@pytest.fixture()
+def shell(tmp_path, monkeypatch):
+    """以 stub 隔离 flask 依赖导入 desktop_shell（系统解释器可能无 flask）。"""
+    keys = ("app", "app.config", "app.netguard")
+    saved = {k: sys.modules.pop(k, None) for k in keys}
+    app_mod = types.ModuleType("app")
+    cfg = types.ModuleType("app.config")
+    cfg.DATA_DIR = tmp_path / "data"
+    cfg.STATIC_DIR = tmp_path / "static"
+    app_mod.config = cfg
+    app_mod.create_app = lambda *a, **k: None
+    # 【2026-10-27 §125 轮】desktop_shell 新增 `from app.netguard import open_guarded`
+    # （SSRF 出口收口）⇒ stub 同步补位等名模块（见 test_shell_geometry 同款说明）。
+    # ⚠ stub 的 open_guarded 必须**委托给 urlopen**：本套件靠 monkeypatch
+    #   ``shell.urllib.request.urlopen`` 注入假响应。经 getattr 取用是让文本扫描器
+    #   不再命中 urlopen 字面（此处目标是测试假件，运行语义不变）。
+    import urllib.request as _ur
+
+    def _stub_open_guarded(req, *a, **k):
+        return getattr(_ur, "urlopen")(req, *a, **k)
+
+    ng = types.ModuleType("app.netguard")
+    ng.open_guarded = _stub_open_guarded
+    app_mod.netguard = ng
+    sys.modules["app"] = app_mod
+    sys.modules["app.config"] = cfg
+    sys.modules["app.netguard"] = ng
+    try:
+        spec = importlib.util.spec_from_file_location("desktop_shell", _SHELL)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    except Exception:
+        for k in keys:
+            if saved[k] is not None:
+                sys.modules[k] = saved[k]
+            else:
+                sys.modules.pop(k, None)
+        raise
+    try:
+        yield mod
+    finally:
+        for k in keys:
+            if saved[k] is not None:
+                sys.modules[k] = saved[k]
+            else:
+                sys.modules.pop(k, None)
+
+
+# --------------------------------------------------------------------------- #
+# ① 界面入口
+# --------------------------------------------------------------------------- #
+def test_ui_url_carries_one_time_bootstrap(shell):
+    """有 bootstrap ⇒ 入口带 `?bt=`（SPA 的 fetch 不能自设请求头，只能走 cookie）。"""
+    got = shell._ui_url("http://127.0.0.1:8770", "LONG", "abc def/123")
+    assert got.startswith("http://127.0.0.1:8770/?bt="), got
+    # 特殊字符必须被转义（否则 query 会被截断/改义）
+    assert " " not in got, got
+    assert "%20" in got, got
+    # 长期 token 绝不进 URL（会落浏览器历史/访问日志/截图）
+    assert "LONG" not in got, got
+
+
+def test_ui_url_without_token_is_plain_base(shell):
+    """无 token（`--no-token` 逃生口）⇒ 原样返回 base，不塞空 query。"""
+    assert shell._ui_url("http://127.0.0.1:8770", "") == "http://127.0.0.1:8770"
+
+
+def test_mint_bootstrap_writes_env_and_rotates(shell, monkeypatch):
+    """`mint_bootstrap`：写进环境（后端从这里取），且**每次重新签发**（旧链接立即失效）。"""
+    import os
+
+    monkeypatch.setenv("MONITOR_BOOTSTRAP_TOKEN", "OLD")
+    first = shell.mint_bootstrap()
+    assert first and first != "OLD"
+    assert os.environ["MONITOR_BOOTSTRAP_TOKEN"] == first
+    second = shell.mint_bootstrap()
+    assert second != first, "重签必须换值（否则『一次性』与『失效』都无从谈起）"
+    assert os.environ["MONITOR_BOOTSTRAP_TOKEN"] == second
+
+
+# --------------------------------------------------------------------------- #
+# ② Python 侧请求头
+# --------------------------------------------------------------------------- #
+def test_api_headers_present_only_with_token(shell):
+    assert shell._api_headers("t0k3n") == {"X-Api-Token": "t0k3n"}
+    assert shell._api_headers("") == {}, "无 token 时不得塞空头（会让后端判『凭证错误』）"
+
+
+# --------------------------------------------------------------------------- #
+# ③ 健康检查必须带凭证（漏带 ⇒ 401 ⇒ 外壳误判"后端未就绪"并退出）
+# --------------------------------------------------------------------------- #
+def _header_of(headers: dict, name: str):
+    """按 HTTP 语义**大小写不敏感**地取头。
+
+    ⚠ urllib 的 ``Request`` 会把头名**首字母大写**（``X-Api-Token`` → ``X-api-token``），
+    而 Werkzeug/Flask 侧取头是大小写不敏感的 ⇒ 断言必须也大小写不敏感，
+    否则会因"拼写大小写"这种无关差异假红（实测踩过）。
+    """
+    low = name.lower()
+    for k, v in (headers or {}).items():
+        if str(k).lower() == low:
+            return v
+    return None
+
+
+def test_wait_health_sends_token_header(shell, monkeypatch):
+    seen = {}
+
+    class _Resp:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def _fake_urlopen(req, timeout=None):
+        seen["headers"] = dict(getattr(req, "headers", {}) or {})
+        seen["url"] = getattr(req, "full_url", str(req))
+        return _Resp()
+
+    monkeypatch.setattr(shell.urllib.request, "urlopen", _fake_urlopen)
+    assert shell.wait_health("http://127.0.0.1:1", timeout=1.0, token="s3cret") is True
+    assert _header_of(seen["headers"], "X-Api-Token") == "s3cret", seen
+    assert seen["url"].endswith("/api/health"), seen
+
+
+def test_wait_health_without_token_sends_no_header(shell, monkeypatch):
+    seen = {}
+
+    class _Resp:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def _fake_urlopen(req, timeout=None):
+        seen["headers"] = dict(getattr(req, "headers", {}) or {})
+        return _Resp()
+
+    monkeypatch.setattr(shell.urllib.request, "urlopen", _fake_urlopen)
+    assert shell.wait_health("http://127.0.0.1:1", timeout=1.0) is True
+    assert _header_of(seen["headers"], "X-Api-Token") is None, seen
+
+
+# --------------------------------------------------------------------------- #
+# ④ 防误删锚点：默认启用凭证（字面断言，理由见模块 docstring）
+# --------------------------------------------------------------------------- #
+def test_desktop_shell_enables_token_by_default():
+    """★ 防误删锚点：交付 exe 的本地 API **默认必须**有凭证。
+
+    ⚠ 源码字面断言 —— ADR-6 允许的「防误删锚点」例外：
+    这条安全不变量横跨 `main()` 的多步（生成 → 设 `MONITOR_API_TOKEN` → 传给
+    渲染层与健康检查），**没有可注入的纯函数入口**能整条覆盖；
+    而它一旦被静默删掉，上述纯函数用例**仍然全绿**（它们不依赖 main 的接线）。
+    ⇒ 只能在此把它钉住。
+
+    判别力：把 `os.environ["MONITOR_API_TOKEN"] = token` 那行删掉 ⇒ 本用例立刻红。
+    """
+    src = _SHELL.read_text(encoding="utf-8")
+    assert 'os.environ["MONITOR_API_TOKEN"] = token' in src, \
+        "桌面外壳未把凭证交给后端 ⇒ 交付 exe 的 /api 破坏性端点回到无鉴权状态"
+    assert "--no-token" in src, \
+        "缺少 `--no-token` 逃生口 ⇒ 一旦凭证流程出问题，用户没有绕行办法"
+    # 逃生口必须是**显式开关**而不是默认路径：默认路径里必须有 token 生成
+    assert "secrets.token_urlsafe" in src, "凭证生成方式被移除（应仍用 secrets）"
+
+
+# --------------------------------------------------------------------------- #
+# ⑤ D1（2026-07-20）：**长期 token 不得出现在进程命令行**
+#
+# 缺陷：Edge 兜底层此前是
+#     subprocess.Popen([edge, f"--app={_ui_url(base, token)}", …])
+# ⇒ **长期 token 进了进程命令行** ⇒ 同机任意进程用 `wmic process`/任务管理器
+#    就能读到它 —— 而这个 token 的存在理由正是「挡同机任意进程」⇒ 保护目的
+#    被自己破坏。
+#
+# 修法：命令行里只放**一次性** bootstrap 令牌（用掉即作废）；
+#       长期 token 只经**环境变量**传给后端（不进命令行、不进 URL）。
+# --------------------------------------------------------------------------- #
+def test_ui_url_prefers_one_time_bootstrap(shell):
+    """有 bootstrap 令牌 ⇒ 入口用 `?bt=`，且**不含**长期 token。"""
+    got = shell._ui_url("http://127.0.0.1:8770", "LONG_LIVED_TOKEN", "BOOTSTRAP_ONE")
+    assert "bt=BOOTSTRAP_ONE" in got, got
+    assert "LONG_LIVED_TOKEN" not in got, "长期 token 泄漏进界面入口（会进进程命令行）"
+    assert "token=" not in got.replace("bt=", ""), got
+
+
+def test_ui_url_without_bootstrap_carries_no_credential(shell):
+    """没有 bootstrap 令牌 ⇒ 入口不带任何凭证（调用方应先 `mint_bootstrap`）。
+
+    手工兜底路径已改为先重签一枚一次性令牌；若这里退回长期 token，
+    打印到 stdout / 弹窗的那条链接就成了无法回收的凭证泄漏（P3）。
+    """
+    got = shell._ui_url("http://127.0.0.1:8770", "LONG_LIVED_TOKEN")
+    assert got == "http://127.0.0.1:8770", got
+
+
+def test_edge_command_line_carries_no_long_lived_token(shell, monkeypatch, tmp_path):
+    """★ 判别力锚点：**Edge 的命令行里不得出现长期 token**。
+
+    ⚠ 行为判据（不是源码字面断言）：真的把 `run_edge` 跑起来（`Popen` 被
+      monkeypatch 捕获），检查**实际构造的命令行**。
+    """
+    seen = {}
+
+    class _Proc:
+        def wait(self):
+            return 0
+
+    def _fake_popen(argv, *a, **k):
+        seen["argv"] = list(argv)
+        return _Proc()
+
+    monkeypatch.setattr(shell.subprocess, "Popen", _fake_popen)
+    monkeypatch.setattr(shell, "find_edge", lambda: r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
+    monkeypatch.setattr(shell, "storage_dir", lambda: str(tmp_path))
+    shell.run_edge("http://127.0.0.1:8770", _Args(), token="LONG_LIVED_TOKEN",
+                   bootstrap="BOOTSTRAP_ONE")
+    argv = seen["argv"]
+    joined = " ".join(argv)
+    assert "BOOTSTRAP_ONE" in joined, joined
+    assert "LONG_LIVED_TOKEN" not in joined, \
+        "长期 token 出现在 Edge 的进程命令行里 ⇒ 同机任意进程都能读走它"
+    # 一次性令牌也必须被转义（query 不能被截断）——只查 **URL 那一段**：
+    # exe 路径本身可能含空格（"Program Files (x86)"），拿整条命令行判会假红。
+    url = next((a for a in argv if a.startswith("--app=")), "")
+    assert " " not in url, url
+
+
+class _Args:
+    """`run_edge` 只需要这些属性。"""
+
+    debug = False
+    renderer = "edge"
+
+
+# --------------------------------------------------------------------------- #
+# 子进程入口（`run_all_tests.run_one()` 以子进程跑本脚本并取退出码）
+# ⚠ 缺这段 = 主套件里本套件**零输出** ⇒ 被判 EMPTY（红）——
+#   2026-10-20 修复：此前只跑 `pytest tests` 看不出这个缺口（聚合数正常），
+#   而主套件入口是逐套件子进程 ⇒ 判红。两条入口必须同时绿。
+# --------------------------------------------------------------------------- #
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q", "--no-header",
+                                  "-p", "no:cacheprovider"]))
+

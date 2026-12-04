@@ -1,0 +1,439 @@
+{
+  "note": "T2 阶段 1 A 层形态夹具 —— 由 tools/_gen_sampling_shapes.py 生成；公式为真实模板**逐字原文**，期望值为**手算**（见各 case 的 note）。覆盖 2784 条含 RAND 的公式（生产 12 + 标准 1386）。",
+  "total_formulas": 2784,
+  "shapes": [
+    {
+      "shape_id": "063f55eff770e467",
+      "name": "生产·水平位移",
+      "formula": "=_xlfn.LET(_xlpm.lz,NA3,_xlpm.noise,(RAND()*(1.3--1.3)+-1.3),_xlpm.new,(_xlpm.lz+_xlpm.noise),_xlpm.steps,IF(ABS(_xlpm.new)>5,CEILING((ABS(_xlpm.new)-5)/0.5,1),0),_xlpm.adj,-SIGN(_xlpm.new)*_xlpm.steps*0.5,ROUND(_xlpm.lz+_xlpm.noise+_xlpm.adj,2))",
+      "source": "水平位移!MV3",
+      "source_label": "生产汇总表",
+      "formula_count": 5,
+      "sheets": [
+        "水平位移"
+      ],
+      "cases": [
+        {
+          "resolver": {
+            "NA3": 1.0
+          },
+          "rand": 0.5,
+          "value": 1.0,
+          "applied": false,
+          "amount": 0.0,
+          "note": "noise=0.5*2.6-1.3=0 ⇒ new=1 ⇒ |new|<=5 ⇒ steps=0"
+        },
+        {
+          "resolver": {
+            "NA3": 4.0
+          },
+          "rand": 1.0,
+          "value": 4.8,
+          "applied": true,
+          "amount": -0.5,
+          "note": "noise=2.6-1.3=1.3 ⇒ new=5.3>5 ⇒ steps=CEILING(0.3/0.5,1)=1 ⇒ adj=-0.5 ⇒ ROUND(4+1.3-0.5,2)=4.8"
+        }
+      ]
+    },
+    {
+      "shape_id": "0e6304b732ca5119",
+      "name": "用户模板·墙身测斜（高斯裸式 · 无修正链）",
+      "formula": "=IF($I$5=1,(1-$I$4)*(IF($I$6>=1,$I$9*$I$7*IF(AND($I$5>0,ISNUMBER(B2)),EXP(-((B2-$I$8)/$I$10)^2),0),0)+IF($I$6>=2,$I$12*$I$7*IF(AND($I$5>0,ISNUMBER(B2)),EXP(-((B2-$I$11)/$I$13)^2),0),0)+IF($I$6>=3,$I$15*$I$7*IF(AND($I$5>0,ISNUMBER(B2)),EXP(-((B2-$I$14)/$I$16)^2),0),0))+$I$4*($I$3+($I$2-$I$3)*RAND()),$I$3+($I$2-$I$3)*RAND())",
+      "source": "墙身测斜!H2",
+      "source_label": "用户模板",
+      "formula_count": 942,
+      "sheets": [
+        "墙身测斜"
+      ],
+      "cases": [
+        {
+          "resolver": {
+            "B2": 1.0,
+            "I2": 0.8,
+            "I3": -1.53,
+            "I4": 0.15,
+            "I5": 1.0,
+            "I6": 1.0,
+            "I7": 0.8,
+            "I8": 12.0,
+            "I9": 1.0,
+            "I10": 6.0
+          },
+          "rand": 0.375,
+          "value": 19.499976219822432,
+          "applied": null,
+          "amount": null,
+          "note": "x=(B2-I8)/I10=(1-12)/6=-11/6 ⇒ Excel 语义 EXP((-x)^2)=EXP(121/36)=28.82119664679769 ⇒ I9*I7*gauss=23.056957317438155 ⇒ (1-I4)*=19.59841371982243；I4*(I3+(I2-I3)*RAND)=0.15*(-1.53+2.33*0.375)=-0.0984375 ⇒ raw=19.499976219822432（与 WPS 实测逐位一致）。⚠ 该形态**不暴露修正量** ⇒ applied/amount 必须是 null（不可判定）"
+        }
+      ]
+    },
+    {
+      "shape_id": "18e06a7129c4b8d3",
+      "name": "标准·支撑轴力（最简线性）",
+      "formula": "=OFFSET(F2,0,-2)+RAND()*(10--10)+-10",
+      "source": "支撑轴力!G2",
+      "source_label": "标准模板",
+      "formula_count": 316,
+      "sheets": [
+        "支撑轴力",
+        "水压力",
+        "地墙应力"
+      ],
+      "cases": [
+        {
+          "resolver": {
+            "D2": 7.0
+          },
+          "rand": 0.5,
+          "value": 7.0,
+          "applied": null,
+          "amount": null,
+          "note": "7+0.5*20-10=7；⚠ 该形态**没有修正变量** ⇒ 修正与否**不可判定**（applied 必须是 null，**不得**写成 false）"
+        }
+      ]
+    },
+    {
+      "shape_id": "19a55cf7a243a129",
+      "name": "用户模板·水平位移（flat 族 · 单段越限差）",
+      "formula": "=_xlfn.LET(_xlpm.NoiseMin,-1.3,_xlpm.NoiseMax,1.3,_xlpm.MaxDeviation,9.5,_xlpm.CorrectionStep,0.5,_xlpm.lz,L2,_xlpm.noise,RAND()*(_xlpm.NoiseMax-_xlpm.NoiseMin)+_xlpm.NoiseMin,_xlpm.new,_xlpm.lz+_xlpm.noise,_xlpm.excess,MAX(0,ABS(_xlpm.new)-_xlpm.MaxDeviation),_xlpm.correction,SIGN(_xlpm.new)*CEILING(_xlpm.excess,_xlpm.CorrectionStep),ROUND(_xlpm.lz+_xlpm.noise-_xlpm.correction,2))",
+      "source": "墙顶水平位移!G2",
+      "source_label": "用户模板",
+      "formula_count": 123,
+      "sheets": [
+        "墙顶水平位移",
+        "立柱水平位移"
+      ],
+      "cases": [
+        {
+          "resolver": {
+            "L2": 5.0
+          },
+          "rand": 0.5,
+          "value": 5.0,
+          "applied": false,
+          "amount": 0.0,
+          "note": "noise=0.5*2.6-1.3=0 ⇒ new=5 ⇒ excess=MAX(0,5-9.5)=0 ⇒ correction=0"
+        },
+        {
+          "resolver": {
+            "L2": 10.0
+          },
+          "rand": 0.5,
+          "value": 9.5,
+          "applied": true,
+          "amount": 0.5,
+          "note": "new=10 ⇒ excess=MAX(0,10-9.5)=0.5 ⇒ correction=SIGN(new)*CEILING(0.5,0.5)=1*0.5=0.5 ⇒ ROUND(10-0.5,2)=9.5"
+        }
+      ]
+    },
+    {
+      "shape_id": "24392b9353935233",
+      "name": "生产·垂直位移",
+      "formula": "=_xlfn.LET(_xlpm.lz,NA3,_xlpm.mf,OFFSET(MU3,0,5),_xlpm.noise,(RAND()*0.8-0.5)/1000,_xlpm.new,(_xlpm.lz+_xlpm.noise-_xlpm.mf)*1000,_xlpm.steps,IF(ABS(_xlpm.new)>9.6,CEILING((ABS(_xlpm.new)-9.6)/0.5,1),0),_xlpm.adj,-SIGN(_xlpm.new)*_xlpm.steps*0.5,ROUND(_xlpm.lz+_xlpm.noise+_xlpm.adj/1000,4))",
+      "source": "垂直位移!MU3",
+      "source_label": "生产汇总表",
+      "formula_count": 5,
+      "sheets": [
+        "垂直位移"
+      ],
+      "cases": [
+        {
+          "resolver": {
+            "NA3": 10.0,
+            "MZ3": 10.0
+          },
+          "rand": 0.5,
+          "value": 9.9999,
+          "applied": false,
+          "amount": 0.0,
+          "note": "noise=(0.5*0.8-0.5)/1000=-0.0001；new=(10-0.0001-10)*1000=-0.1；|new|<=9.6 ⇒ steps=0 ⇒ adj=0 ⇒ ROUND(9.9999,4)"
+        },
+        {
+          "resolver": {
+            "NA3": 10.0,
+            "MZ3": 9.99
+          },
+          "rand": 0.5,
+          "value": 9.9994,
+          "applied": true,
+          "amount": -0.5,
+          "note": "mf=9.99 ⇒ new=(10-0.0001-9.99)*1000=9.9>9.6 ⇒ steps=CEILING(0.3/0.5,1)=1 ⇒ adj=-SIGN*1*0.5=-0.5 ⇒ ROUND(10-0.0001-0.0005,4)=9.9994"
+        }
+      ]
+    },
+    {
+      "shape_id": "445e6642a7038ba5",
+      "name": "标准·墙身测斜（高斯累计）",
+      "formula": "=_xlfn.LET(_xlpm.raw,IF($I$5=1,(1-$I$4)*(IF($I$6>=1,$I$9*$I$7*IF(AND($I$5>0,ISNUMBER(B2)),EXP(-(((B2-$I$8)/$I$10)^2)),0),0)+IF($I$6>=2,$I$12*$I$7*IF(AND($I$5>0,ISNUMBER(B2)),EXP(-(((B2-$I$11)/$I$13)^2)),0),0)+IF($I$6>=3,$I$15*$I$7*IF(AND($I$5>0,ISNUMBER(B2)),EXP(-(((B2-$I$14)/$I$16)^2)),0),0))+$I$4*($I$3+($I$2-$I$3)*RAND()),$I$3+($I$2-$I$3)*RAND()),_xlpm.cum,$P2+_xlpm.raw,_xlpm.dev,_xlpm.cum-$C2,_xlpm.over,MAX(0,ABS(_xlpm.dev)-$I$17),_xlpm.corr,SIGN(_xlpm.dev)*CEILING(_xlpm.over,$I$18),_xlpm.raw-_xlpm.corr)",
+      "source": "墙身测斜!H2",
+      "source_label": "标准模板",
+      "formula_count": 942,
+      "sheets": [
+        "墙身测斜"
+      ],
+      "cases": [
+        {
+          "resolver": {
+            "I2": 0.0,
+            "I3": 0.0,
+            "I4": 1.0,
+            "I5": 1.0,
+            "I6": 1.0,
+            "I7": 1.0,
+            "I8": 0.0,
+            "I9": 1.0,
+            "I10": 1.0,
+            "I11": 0.0,
+            "I12": 0.0,
+            "I13": 1.0,
+            "I14": 0.0,
+            "I15": 0.0,
+            "I16": 1.0,
+            "I17": 5.0,
+            "I18": 1.0,
+            "B2": 0.0,
+            "C2": 0.0,
+            "P2": 10.0
+          },
+          "rand": 0.5,
+          "value": -5.0,
+          "applied": true,
+          "amount": 5.0,
+          "note": "I5=1 ⇒ raw=(1-I4)*高斯项 + I4*(I3+(I2-I3)*RAND())=0+0=0；cum=P2+raw=10；dev=cum-C2=10；over=MAX(0,10-5)=5；corr=SIGN(dev)*CEILING(5,1)=5 ⇒ value=raw-corr=-5"
+        }
+      ]
+    },
+    {
+      "shape_id": "56b1962816279e81",
+      "name": "标准·坑外水位（mm 单位族）",
+      "formula": "=_xlfn.LET(_xlpm.NoiseMin_mm,-30,_xlpm.NoiseMax_mm,30,_xlpm.MaxDeviation_mm,800,_xlpm.MaxDeviationNow_mm,100,_xlpm.CorrectionStep_mm,50,_xlpm.Unit_mm,1000,_xlpm.lz,L2,_xlpm.mf,IF(ISNUMBER(OFFSET(F2,0,5)),OFFSET(F2,0,5),_xlpm.lz),_xlpm.noise_m,(RAND()*(_xlpm.NoiseMax_mm-_xlpm.NoiseMin_mm)+_xlpm.NoiseMin_mm)/_xlpm.Unit_mm,_xlpm.dev_mm,(_xlpm.lz+_xlpm.noise_m-_xlpm.mf)*_xlpm.Unit_mm,_xlpm.excessNow_mm,MAX(0,ABS(_xlpm.noise_m)*_xlpm.Unit_mm-_xlpm.MaxDeviationNow_mm),_xlpm.excessCum_mm,MAX(0,ABS(_xlpm.dev_mm)-_xlpm.MaxDeviation_mm),_xlpm.excess_mm,MAX(_xlpm.excessNow_mm,_xlpm.excessCum_mm),_xlpm.correction_mm,IF(_xlpm.excessNow_mm>_xlpm.excessCum_mm,SIGN(_xlpm.noise_m),SIGN(_xlpm.dev_mm))*CEILING(_xlpm.excess_mm,_xlpm.CorrectionStep_mm),ROUND(_xlpm.lz+_xlpm.noise_m-_xlpm.correction_mm/_xlpm.Unit_mm,2))",
+      "source": "坑外水位!F2",
+      "source_label": "标准模板",
+      "formula_count": 36,
+      "sheets": [
+        "坑外水位"
+      ],
+      "cases": [
+        {
+          "resolver": {
+            "L2": 100.0,
+            "K2": 100.0
+          },
+          "rand": 0.5,
+          "value": 100.0,
+          "applied": false,
+          "amount": 0.0,
+          "note": "noise_mm=0.5*60-30=0 ⇒ dev_mm=0 ⇒ excess 均 0 ⇒ correction=0"
+        },
+        {
+          "resolver": {
+            "L2": 100.0
+          },
+          "rand": 0.5,
+          "value": 100.0,
+          "applied": false,
+          "amount": 0.0,
+          "note": "⚠ 对照列（OFFSET(F2,0,5)=K2）**为空** ⇒ ISNUMBER=False ⇒ mf 退回 lz ⇒ dev=0 ⇒ 无修正（覆盖 ISNUMBER 兜底分支）"
+        }
+      ]
+    },
+    {
+      "shape_id": "d18ac4cbd1cbda60",
+      "name": "标准·垂直位移（mm 单位族 · 墙顶/地表）",
+      "formula": "=_xlfn.LET(_xlpm.NoiseMin_mm,-0.5,_xlpm.NoiseMax_mm,0.3,_xlpm.MaxDeviation_mm,19.6,_xlpm.MaxDeviationNow_mm,2,_xlpm.CorrectionStep_mm,0.5,_xlpm.Unit_mm,1000,_xlpm.lz,L2,_xlpm.mf,OFFSET(F2,0,5),_xlpm.noise_m,(RAND()*(_xlpm.NoiseMax_mm-_xlpm.NoiseMin_mm)+_xlpm.NoiseMin_mm)/_xlpm.Unit_mm,_xlpm.dev_mm,(_xlpm.lz+_xlpm.noise_m-_xlpm.mf)*_xlpm.Unit_mm,_xlpm.excessNow_mm,MAX(0,ABS(_xlpm.noise_m)*_xlpm.Unit_mm-_xlpm.MaxDeviationNow_mm),_xlpm.excessCum_mm,MAX(0,ABS(_xlpm.dev_mm)-_xlpm.MaxDeviation_mm),_xlpm.excess_mm,MAX(_xlpm.excessNow_mm,_xlpm.excessCum_mm),_xlpm.correction_mm,IF(_xlpm.excessNow_mm>_xlpm.excessCum_mm,SIGN(_xlpm.noise_m),SIGN(_xlpm.dev_mm))*CEILING(_xlpm.excess_mm,_xlpm.CorrectionStep_mm),ROUND(_xlpm.lz+_xlpm.noise_m-_xlpm.correction_mm/_xlpm.Unit_mm,4))",
+      "source": "墙顶垂直位移!F2",
+      "source_label": "标准模板",
+      "formula_count": 127,
+      "sheets": [
+        "地表垂直位移",
+        "墙顶垂直位移",
+        "立柱垂直位移"
+      ],
+      "cases": [
+        {
+          "resolver": {
+            "L2": 10.0,
+            "K2": 10.0
+          },
+          "rand": 0.5,
+          "value": 9.9999,
+          "applied": false,
+          "amount": 0.0,
+          "note": "noise_mm=0.5*0.8-0.5=-0.1 ⇒ noise_m=-0.0001 ⇒ dev_mm=-0.1 ⇒ excessNow=MAX(0,0.1-2)=0、excessCum=MAX(0,0.1-19.6)=0 ⇒ correction=0"
+        },
+        {
+          "resolver": {
+            "L2": 10.0,
+            "K2": 9.98
+          },
+          "rand": 0.5,
+          "value": 9.9994,
+          "applied": true,
+          "amount": 0.5,
+          "note": "dev_mm=(10-0.0001-9.98)*1000=19.9 ⇒ excessCum=0.3>excessNow=0 ⇒ correction_mm=SIGN(dev)*CEILING(0.3,0.5)=1*0.5=0.5 ⇒ ROUND(10-0.0001-0.0005,4)=9.9994"
+        }
+      ]
+    },
+    {
+      "shape_id": "ebc5b10eed90b27d",
+      "name": "生产·坑外水位",
+      "formula": "=_xlfn.LET(_xlpm.lz,NA8,_xlpm.mf,IF(ISNUMBER(OFFSET(MU8,0,5)),OFFSET(MU8,0,5),NA8),_xlpm.noise_mm,RAND()*60-30,_xlpm.noise,_xlpm.noise_mm/1000,_xlpm.new,(_xlpm.lz+_xlpm.noise-_xlpm.mf)*1000,_xlpm.steps,IF(ABS(_xlpm.new)>800,CEILING((ABS(_xlpm.new)-800)/50,1),0),_xlpm.adj,-SIGN(_xlpm.new)*_xlpm.steps*50,ROUND(_xlpm.lz+_xlpm.noise+_xlpm.adj/1000,2))",
+      "source": "坑外水位!MU8",
+      "source_label": "生产汇总表",
+      "formula_count": 2,
+      "sheets": [
+        "坑外水位"
+      ],
+      "cases": [
+        {
+          "resolver": {
+            "NA8": 100.0,
+            "MZ8": 100.0
+          },
+          "rand": 0.5,
+          "value": 100.0,
+          "applied": false,
+          "amount": 0.0,
+          "note": "noise_mm=0 ⇒ new=0 ⇒ steps=0"
+        },
+        {
+          "resolver": {
+            "NA8": 101.0,
+            "MZ8": 100.0
+          },
+          "rand": 0.5,
+          "value": 100.8,
+          "applied": true,
+          "amount": -200.0,
+          "note": "new=(101-100)*1000=1000>800 ⇒ steps=CEILING(200/50,1)=4 ⇒ adj=-4*50=-200 ⇒ ROUND(101-0.2,2)=100.8"
+        },
+        {
+          "resolver": {
+            "NA8": 100.0
+          },
+          "rand": 0.5,
+          "value": 100.0,
+          "applied": false,
+          "amount": 0.0,
+          "note": "⚠ 对照列（OFFSET(MU8,0,5)=MZ8）**为空** ⇒ ISNUMBER=False ⇒ mf 退回 lz ⇒ dev=0 ⇒ 无修正（覆盖 ISNUMBER 兜底分支）"
+        }
+      ]
+    },
+    {
+      "shape_id": "f0401152d6512491",
+      "name": "用户模板·垂直位移（mm 单位族 · 单段越限差）",
+      "formula": "=_xlfn.LET(_xlpm.NoiseMin_mm,-1.6,_xlpm.NoiseMax_mm,0.5,_xlpm.MaxDeviation_mm,19.6,_xlpm.CorrectionStep_mm,0.5,_xlpm.Unit_mm,1000,_xlpm.lz,L2,_xlpm.mf,OFFSET(F2,0,5),_xlpm.noise_m,(RAND()*(_xlpm.NoiseMax_mm-_xlpm.NoiseMin_mm)+_xlpm.NoiseMin_mm)/_xlpm.Unit_mm,_xlpm.dev_mm,(_xlpm.lz+_xlpm.noise_m-_xlpm.mf)*_xlpm.Unit_mm,_xlpm.excess_mm,MAX(0,ABS(_xlpm.dev_mm)-_xlpm.MaxDeviation_mm),_xlpm.correction_mm,SIGN(_xlpm.dev_mm)*CEILING(_xlpm.excess_mm,_xlpm.CorrectionStep_mm),ROUND(_xlpm.lz+_xlpm.noise_m-_xlpm.correction_mm/_xlpm.Unit_mm,4))",
+      "source": "地表垂直位移!F2",
+      "source_label": "用户模板",
+      "formula_count": 127,
+      "sheets": [
+        "地表垂直位移",
+        "立柱垂直位移",
+        "墙顶垂直位移"
+      ],
+      "cases": [
+        {
+          "resolver": {
+            "L2": 10.0,
+            "K2": 10.0
+          },
+          "rand": 0.25,
+          "value": 9.9989,
+          "applied": false,
+          "amount": 0.0,
+          "note": "noise_mm=0.25*2.1-1.6=-1.075 ⇒ noise_m=-0.001075 ⇒ dev_mm=(10-0.001075-10)*1000=-1.075 ⇒ excess_mm=MAX(0,1.075-19.6)=0 ⇒ correction_mm=0 ⇒ ROUND(9.998925,4)=9.9989（浮点边界已避开）"
+        },
+        {
+          "resolver": {
+            "L2": 10.0,
+            "K2": 9.9
+          },
+          "rand": 0.25,
+          "value": 9.9194,
+          "applied": true,
+          "amount": 79.5,
+          "note": "mf=OFFSET(F2,0,5)=K2=9.9 ⇒ dev_mm=(10-0.001075-9.9)*1000=98.925 ⇒ excess_mm=98.925-19.6=79.325 ⇒ correction_mm=SIGN(dev)*CEILING(79.325,0.5)=1*79.5=79.5 ⇒ ROUND(10-0.001075-0.0795,4)=9.9194"
+        }
+      ]
+    },
+    {
+      "shape_id": "f3ce2b7887f38766",
+      "name": "标准·水平位移（flat 族）",
+      "formula": "=_xlfn.LET(_xlpm.NoiseMin,-1.3,_xlpm.NoiseMax,1.3,_xlpm.MaxDeviation,9.5,_xlpm.MaxDeviationNow,5,_xlpm.CorrectionStep,0.5,_xlpm.lz,L2,_xlpm.noise,RAND()*(_xlpm.NoiseMax-_xlpm.NoiseMin)+_xlpm.NoiseMin,_xlpm.new,_xlpm.lz+_xlpm.noise,_xlpm.excessNow,MAX(0,ABS(_xlpm.noise)-_xlpm.MaxDeviationNow),_xlpm.excessCum,MAX(0,ABS(_xlpm.new)-_xlpm.MaxDeviation),_xlpm.excess,MAX(_xlpm.excessNow,_xlpm.excessCum),_xlpm.correction,IF(_xlpm.excessNow>_xlpm.excessCum,SIGN(_xlpm.noise),SIGN(_xlpm.new))*CEILING(_xlpm.excess,_xlpm.CorrectionStep),ROUND(_xlpm.lz+_xlpm.noise-_xlpm.correction,2))",
+      "source": "墙顶水平位移!G2",
+      "source_label": "标准模板",
+      "formula_count": 123,
+      "sheets": [
+        "墙顶水平位移",
+        "立柱水平位移"
+      ],
+      "cases": [
+        {
+          "resolver": {
+            "L2": 5.0
+          },
+          "rand": 0.5,
+          "value": 5.0,
+          "applied": false,
+          "amount": 0.0,
+          "note": "noise=0 ⇒ new=5 ⇒ excessNow=0、excessCum=MAX(0,5-9.5)=0 ⇒ correction=0"
+        },
+        {
+          "resolver": {
+            "L2": 10.0
+          },
+          "rand": 0.5,
+          "value": 9.5,
+          "applied": true,
+          "amount": 0.5,
+          "note": "new=10 ⇒ excessCum=MAX(0,10-9.5)=0.5>excessNow=0 ⇒ correction=SIGN(new)*CEILING(0.5,0.5)=1*0.5=0.5 ⇒ ROUND(10-0.5,2)=9.5"
+        }
+      ]
+    },
+    {
+      "shape_id": "f6cc92ccb93cb14f",
+      "name": "用户模板·坑外水位（mm 单位族 · mf 带兜底 · 单段越限差）",
+      "formula": "=_xlfn.LET(_xlpm.NoiseMin_mm,-30,_xlpm.NoiseMax_mm,30,_xlpm.MaxDeviation_mm,800,_xlpm.CorrectionStep_mm,50,_xlpm.Unit_mm,1000,_xlpm.lz,L2,_xlpm.mf,IF(ISNUMBER(OFFSET(F2,0,5)),OFFSET(F2,0,5),_xlpm.lz),_xlpm.noise_m,(RAND()*(_xlpm.NoiseMax_mm-_xlpm.NoiseMin_mm)+_xlpm.NoiseMin_mm)/_xlpm.Unit_mm,_xlpm.dev_mm,(_xlpm.lz+_xlpm.noise_m-_xlpm.mf)*_xlpm.Unit_mm,_xlpm.excess_mm,MAX(0,ABS(_xlpm.dev_mm)-_xlpm.MaxDeviation_mm),_xlpm.correction_mm,SIGN(_xlpm.dev_mm)*CEILING(_xlpm.excess_mm,_xlpm.CorrectionStep_mm),ROUND(_xlpm.lz+_xlpm.noise_m-_xlpm.correction_mm/_xlpm.Unit_mm,2))",
+      "source": "坑外水位!F2",
+      "source_label": "用户模板",
+      "formula_count": 36,
+      "sheets": [
+        "坑外水位"
+      ],
+      "cases": [
+        {
+          "resolver": {
+            "L2": 100.0,
+            "K2": 100.0
+          },
+          "rand": 0.5,
+          "value": 100.0,
+          "applied": false,
+          "amount": 0.0,
+          "note": "noise_mm=0.5*60-30=0 ⇒ dev_mm=0 ⇒ excess_mm=0 ⇒ correction_mm=0 ⇒ ROUND(100,2)=100"
+        },
+        {
+          "resolver": {
+            "L2": 100.0,
+            "K2": 99.0
+          },
+          "rand": 0.5,
+          "value": 99.8,
+          "applied": true,
+          "amount": 200.0,
+          "note": "dev_mm=(100-99)*1000=1000 ⇒ excess_mm=1000-800=200 ⇒ correction_mm=SIGN*CEILING(200,50)=200 ⇒ ROUND(100-0.2,2)=99.8"
+        },
+        {
+          "resolver": {
+            "L2": 100.0
+          },
+          "rand": 0.5,
+          "value": 100.0,
+          "applied": false,
+          "amount": 0.0,
+          "note": "⚠ 对照列（OFFSET(F2,0,5)=K2）**为空** ⇒ ISNUMBER=False ⇒ mf 退回 lz ⇒ dev=0 ⇒ 无修正（覆盖 ISNUMBER 兜底分支）"
+        }
+      ]
+    }
+  ]
+}

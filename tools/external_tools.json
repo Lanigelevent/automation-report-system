@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "note": "外部安全工具的**可重建清单**（§372）。sha256 是 2026-11-20 首次经 gh-proxy 下载后的实测值；换版本必须同步更新本文件并在提交信息写明理由。下载一律走当前 env 的 HTTPS_PROXY，不写死端口。",
+  "tools": {
+    "gitleaks": {
+      "version": "8.30.1",
+      "asset": "gitleaks_8.30.1_windows_x64.zip",
+      "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_windows_x64.zip",
+      "mirrors": ["https://gh-proxy.com/{url}"],
+      "kind": "zip",
+      "entry": "gitleaks.exe",
+      "target": "gitleaks.exe",
+      "sha256": "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e",
+      "target_sha256": "17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c"
+    },
+    "osv-scanner": {
+      "version": "2.7.1",
+      "asset": "osv-scanner_windows_amd64.exe",
+      "url": "https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_windows_amd64.exe",
+      "mirrors": ["https://gh-proxy.com/{url}"],
+      "kind": "raw",
+      "target": "osv-scanner.exe",
+      "sha256": "7121dcf420aefbbf89a7f0050c4d3094e079ff93afd334dfc96f16b02ec85800",
+      "target_sha256": "7121dcf420aefbbf89a7f0050c4d3094e079ff93afd334dfc96f16b02ec85800"
+    },
+    "osv-db-pypi": {
+      "version": "2026-11-20-snapshot",
+      "asset": "PyPI/all.zip",
+      "url": "https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip",
+      "mirrors": [],
+      "kind": "raw",
+      "target": "osv-scalibr/PyPI/all.zip",
+      "sha256": "ebdd9c9077bc1ec3807d7b054fff2c4a15fe1ac860ad6074d6e6b3f94634b607",
+      "target_sha256": "ebdd9c9077bc1ec3807d7b054fff2c4a15fe1ac860ad6074d6e6b3f94634b607",
+      "note": "漏洞库快照（会随时间变大/更新）。sha 钉死本次实测值，换库必须显式改这里并在提交写明；离线扫描用 OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY 指向 tools/bin，工具按 osv-scalibr/PyPI/all.zip 找它。"
+    }
+  }
+}

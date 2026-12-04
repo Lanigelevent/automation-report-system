@@ -1,0 +1,174 @@
+# === Python 字节码缓存（可重生，禁止入库） ===
+__pycache__/
+*.py[cod]
+*$py.class
+
+# === 测试/工具运行产物 ===
+.pytest_cache/
+# hypothesis 的属性测试缓存（W1-3；自带 .gitignore，这里再显式兜一道）
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+# pytest 的 --basetemp 落点（R0-1：显式 basetemp 绕开 Windows 收尾期
+# `pytest-current` 符号链接 unlink 的 PermissionError；详见 .gitea/workflows/ci.yml
+# 「统一测试门禁」步与 tests/run_all_tests.py::run_one 的注释）。
+.pytest-tmp/
+
+# === 构建产物（可由源码重新生成） ===
+build/
+dist/
+*.spec.bak
+*.exe.bak
+
+# === 编辑器 / 操作系统 ===
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# === 用户业务数据（2026-09-02 上线前全检 · 交付卫生） ===
+# data/ 与 archive/ 存放的是真实工程文件（监测汇总表、日报表、模板及其历史变体）。
+# 这些是**用户的业务数据而非源码**：一旦入库，后续任何 clone / 打包 / 外发都会
+# 连带泄露工程现场信息。只保留代码与文档，数据一律不入库。
+data/
+# ⚠ `archive/` 必须是 `/archive/`（**前导斜杠 = 仅限仓库根**）：
+# 不带前导斜杠的目录规则会匹配**任意层级**的同名目录。历史踩坑：原 `archive/`
+# 把**已入库的 `docs/archive/`（4 份历史审查报告；项目总览 §七 明确把它列为正式
+# 文档层级）一并忽略** —— 表现为 `git ls-files -i -c` 能列出「已跟踪却被忽略」的文件，
+# 且今后任何新增的 `docs/archive/*.md` 都会被 `git add` **静默拒收**。
+# 同类风险已全量审计（2026-10-06）：其余目录规则 build/ dist/ logs/ backups/ data/
+# 当前磁盘与索引中均无同名嵌套目录命中，故保持原样不做无证据的改动；
+# `web/frontend/dist/` 已由下方 Web 段显式覆盖，不受此处影响。
+/archive/
+
+# === 运行日志（含绝对路径，脱敏前的文件尤甚） ===
+logs/
+*.log
+
+# === 过程材料（审查报告 / 决策包草稿等，**刻意不入库**） ===
+# AGENTS.md「不入库」清单里一直列着 `deliverables/`，但 .gitignore 此前**没有这一条**
+# ⇒ 它长期以 `??` 形态挂在 `git status` 里：① 一次 `git add -A` 就会把过程材料（含
+#    项目现场信息）吞进版本库；② 凭据工具的"工作树是否干净"判定被它污染 ——
+#    §155 写真机证据时它就报了「有 1 个未提交改动 ⇒ 本轮结果不可从提交复现」，
+#    而那 1 项正是这个**本就不该入库**的目录。补上规则，两处后果一起消。
+/deliverables/
+
+# §372：外部安全工具（gitleaks/osv-scanner）的落盘目录 —— 版本与 sha256 在入库的 tools/external_tools.json，随时可用 `_bootstrap_external_tools.py --apply` 重建；忽略它只为避免把 30~60MB 二进制误提交，不代表它可缺失。
+/tools/bin/
+
+# === 自动备份（写盘前自动生成，属用户数据） ===
+backups/
+*.自动备份_*.xlsm
+
+# === 运行期偏好（含上次使用的文件路径，属本机隐私） ===
+config/settings.json
+
+# === Web 端（2026-09-17 新增） ===
+# 依赖与运行产物一律不入库，与上面的 build/ dist/ 同一口径：
+#   · .venv / node_modules —— 依赖树，可由 requirements.txt / package.json 重建
+#   · .data               —— 运行期存储（JSON 库、上传件、报表产物），属用户数据
+#   · app/static          —— 前端构建产物，由 `cd web/frontend && npm run build` 生成
+# 注意：这些规则都作用于**目录整体**，若将来要放行其中某个文件，
+# 必须写 `web/backend/.data/*` + `!web/backend/.data/README.md` 的形式，
+# 只写 `web/backend/.data/` 时 Git 不再递归，`!` 否定规则不会生效。
+web/backend/.venv/
+web/backend/.data/
+web/backend/app/static/
+web/frontend/node_modules/
+web/frontend/dist/
+
+# === 临时/诊断输出 ===
+__verify*/
+_MEI*/
+_测试输出/
+_defender_result.txt
+.coverage
+.coverage.*
+# 【R1-1】增量覆盖率门禁的产物（CI 在仓库根生成，可由源码随时重算）
+coverage-*.json
+web/frontend/coverage/
+# 【2026-10-22】CI「统一测试门禁」步在仓库根生成的 junit XML（同上：产物，可重算）
+# ⚠ 此前两者都**没登记** ⇒ 本地照抄 CI 的覆盖率命令跑一遍就会留下未跟踪文件、
+#   把 `git status` 弄脏（已在本地复现）。
+junit-main.xml
+junit-contract.xml
+junit-shell.xml
+
+# === UAT/测试运行备份（含本机路径，不入库） ===
+*.uat_bak
+
+# === 发布包（二进制产物，不入库） ===
+# 2026-09-16：仅放行索引 `release/README.md`（版本指针 + 发版流水线权威命令表），
+# 其余（zip / 随包手册副本 / archive/）仍不入库。
+#
+# ⚠ 必须写 `release/*` 而不是 `release/`：父目录一旦被**整体**排除，Git 不再递归
+# 进入该目录，子文件上的 `!` 否定规则不会生效（这是本次放行能成立的前提）。
+release/*
+!release/README.md
+
+# 验收补验的真机产物（含 PDF/xlsm 二进制，且是每次跑都变的证据，不入库；
+# 需要复查时用 --keep 现场生成）
+_测试输出_验收补验/
+
+# === 调试临时文件（2026-09-28 新增） ===
+# 背景：根目录曾遗留 .tmp_dbg.xlsx / .tmp_dbg2.xlsx 并被**误入仓**（代码零引用）。
+# 加规则防止同类文件再次被 git add 带进来。
+*.tmp
+.tmp_*
+*_dbg*.xlsx
+
+# 2026-10-06：工作区临时探针/中间产物不得入库（.workbuddy/memory/ 仍需跟踪）
+.workbuddy/tmp_*/
+
+# 2026-10-16：把「QA 工作目录不入库」的既有**惯例**落成规则。
+# .workbuddy/qa2|qa3/（探针脚本 / 结果 txt / 截图 / 模板副本，合计约 49 MB）自建立起
+# 就按「保持 untracked 不提交」执行（依据见 docs/reports/双向验收报告_20261015.md §五），
+# 但那只是纪律，git status 长期挂着两条 ?? 噪音、且存在被 `git add -A` 误收的风险。
+# ⚠ **不可删除（理由已于 §128 N4 更新）**：
+#   · .workbuddy/qa3/ 仍被 tests/verify_shell_real_machine.py 写入 shell_launch_out.txt
+#     （该测试自带 makedirs ⇒ 删了不会崩，但会丢掉历史留痕）；
+#   · 两目录里的原始日志 / 探针 marker / 渲染截图是
+#     docs/reports/真机取证结论入库_20261028.md 的**一手出处** —— 结论已入库，
+#     原始 stdout 只在本机可查 ⇒ 删掉就再也无法核对蒸馏稿有没有走样。
+#   （§128 之前此处写「被 template_patch.py / template_recog.py / desktop_shell.py 的
+#    注释指针引用 ⇒ 删掉会悬空」：那些外链已全部改指入库文档，代码侧命中数归零。）
+# 故只忽略、不清理。
+.workbuddy/qa*/
+
+# --- 凭据类（2026-10-19 新增：防止误提交密钥/令牌）---
+.env
+.env.*
+!.env.example
+*.pem
+*.ppk
+id_rsa*
+id_ed25519*
+*凭据*
+*密钥*
+*credentials*
+
+# --- 代码签名材料（2026-10-31 W1-1 新增）---
+# 内部 CA 的私钥 / 证书 / PFX **绝不入库**：
+#   生成器默认把产物写到仓库外（tools/make_signing_cert.py 会拒绝仓库内路径），
+#   这里再兜一层"手滑复制进仓库"。*.cer 是公钥证书，泄漏本身无害，但它只应通过
+#   部署渠道分发（随发布物一起 = 版本漂移），故同样忽略。
+*.pfx
+*.p12
+*.cer
+*.key
+
+# --- SSH ????????2026-10-19?????? ---
+SSH_RELAY*
+*_WITH_KEYS*
+win_key
+win_key.pub
+
+# --- Mimosa 安全插件（2026-10-27 §125 轮）---
+# 只入库项目安全策略（威胁模型的机器可读声明）；其余为插件运行时状态（本机）。
+.mimosa/*
+!.mimosa/security-policy.json
+
+# 安全/供应链工具二进制（79MB，不入库；见 deliverables/实施方案手册）
+tools/bin/
+wheelhouse/

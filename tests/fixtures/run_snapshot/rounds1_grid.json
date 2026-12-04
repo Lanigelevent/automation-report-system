@@ -1,0 +1,78 @@
+{
+  "case": "rounds1_grid",
+  "directOpens": 0,
+  "error": null,
+  "macroCalls": [
+    "'汇总表.xlsm'!MF_AppendNextDateColumn"
+  ],
+  "pdfExports": 0,
+  "result": {
+    "alert_errors": 0,
+    "appended_dates": [],
+    "contract_state": "未满足",
+    "macro_ok": true,
+    "macro_repatch_done": false,
+    "macro_repatch_error": null,
+    "mode": "single",
+    "pdf_exported": 0,
+    "pdf_failed": false,
+    "rounds_done": 0,
+    "rounds_requested": 1,
+    "rounds_saved": 0,
+    "saved_ok": true,
+    "stop_reason": null,
+    "watchdog_exit": null,
+    "weather_ok": null,
+    "zero_append": false
+  },
+  "saved": {
+    "dwb": 0,
+    "wb": 0
+  },
+  "startAppCalls": 1,
+  "stdout": [
+    "PDF 导出：COM 直出（无弹窗）",
+    "看门狗时限：14400 秒（约 4.0 小时，1 轮 × 单轮预估 47 秒）",
+    "⚠ 模板契约未满足：工作簿里没有天气表（按内容指纹认不出：第 1 行需含「天气/气温/风速」等关键词）—— 本次运行的天气栏会是空的，日报表封面天气将为 0 或 N/A。",
+    "预运行备份（独立于自动备份轮转池）：<PATH>",
+    "宏执行结束。",
+    "【单趟】耗时：追加 <ELAPSED> | 刷新 <ELAPSED> | 导出 <ELAPSED> | 合计 <ELAPSED>",
+    "汇总表已保存。",
+    "! 汇总表关闭失败（WPS 可能仍需手动关闭）：FakeGridBook.Close() got an unexpected keyword argument 'SaveChanges'. Did you mean 'save_changes'?",
+    "执行模式：单趟批量追加",
+    "宏执行：完成",
+    "数据落盘：汇总表已保存",
+    "! 模板契约未满足：工作簿里没有天气表（按内容指纹认不出：第 1 行需含「天气/气温/风速」等关键词）—— 本次运行的天气栏会是空的，日报表封面天气将为 0 或 N/A。",
+    "模板契约：未满足",
+    "! 回读对账未完成：打开失败（BadZipFile: File is not a zip file）（不影响已保存的数据，请自行打开文件核对）",
+    "! 值级回读未完成：打开失败（BadZipFile: File is not a zip file）（未做任何数值校验，不等于数值正确）",
+    "限差判定：未完成（打开失败（BadZipFile: File is not a zip file））—— 未验证，非正常",
+    "完成。"
+  ],
+  "writes": [
+    [
+      "_WeatherConfig",
+      2,
+      2,
+      "1"
+    ],
+    [
+      "_WeatherConfig",
+      3,
+      2,
+      "4"
+    ],
+    [
+      "_WeatherConfig",
+      2,
+      2,
+      "true"
+    ],
+    [
+      "_WeatherConfig",
+      2,
+      2,
+      "1"
+    ]
+  ]
+}

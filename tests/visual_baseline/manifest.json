@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "created": "2026-11-16",
+  "tool": "tools/_visual_regression.py",
+  "engine": "msedge",
+  "engine_version": "157.0.4341.46",
+  "playwright_note": "venv 内 Python Playwright（非 npm 依赖）；浏览器用系统 Edge 通道",
+  "viewport": [
+    1440,
+    900
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "scenarios": [
+    "home",
+    "import",
+    "task-list",
+    "task-detail",
+    "settings"
+  ],
+  "clock": "2026-09-17T10:00:00+08:00",
+  "template_stub": true,
+  "pixel_delta": 8,
+  "max_changed_ratio": 5e-05,
+  "noise_floor_ratio": 0.0,
+  "shots": [
+    {
+      "scenario": "home",
+      "theme": "light",
+      "file": "home.light.png",
+      "sha256": "b1fed267ce8f6a3e6c2dca23bb4ad6ee64369d2cd388a751a2baca8c26242b86",
+      "bytes": 182885,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "scenario": "home",
+      "theme": "dark",
+      "file": "home.dark.png",
+      "sha256": "c5fdd75a1bb07f7161028d6a736bc093fc3f0bff4fd79e86db0f7f0dc85a5595",
+      "bytes": 188879,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "scenario": "import",
+      "theme": "light",
+      "file": "import.light.png",
+      "sha256": "314ed39bb1d906ac725da2f8e0d8a507a9d8c0ba7ba68d0343860c59770e0347",
+      "bytes": 188060,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "scenario": "import",
+      "theme": "dark",
+      "file": "import.dark.png",
+      "sha256": "7bc026504bd87b54f3554c148dd85a8d44b0c6531bbf3a4bb1398766c1135012",
+      "bytes": 194517,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "scenario": "task-list",
+      "theme": "light",
+      "file": "task-list.light.png",
+      "sha256": "67c552cd639f993b0888f38b2c3af23eaebdcf364586b4c37073663bb6e20c12",
+      "bytes": 141754,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "scenario": "task-list",
+      "theme": "dark",
+      "file": "task-list.dark.png",
+      "sha256": "38e4df778e1b3c3f83289efa6368b6546d2bc59c1aebe01d320a3561a3589e56",
+      "bytes": 147720,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "scenario": "task-detail",
+      "theme": "light",
+      "file": "task-detail.light.png",
+      "sha256": "8dd39b4e7cc298b479ba45fee532c5b8e857b177ad353e9535eab2df669d7273",
+      "bytes": 207742,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "scenario": "task-detail",
+      "theme": "dark",
+      "file": "task-detail.dark.png",
+      "sha256": "b112eccd6d15c2a3e0bc9ae11f61c209677076086fd3b629025e9b70b3284da7",
+      "bytes": 212847,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "scenario": "settings",
+      "theme": "light",
+      "file": "settings.light.png",
+      "sha256": "9c2cb3af207b38991d7850aa59b4484d9d071bf7e706749b964bebf6ea09a4de",
+      "bytes": 175949,
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "scenario": "settings",
+      "theme": "dark",
+      "file": "settings.dark.png",
+      "sha256": "4d0b74b0f085f40ba71afc2d7b9ea20d05dbeb8e0df0c25f75c80d249eb6b70c",
+      "bytes": 183967,
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

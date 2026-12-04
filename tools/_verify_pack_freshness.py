@@ -1,0 +1,322 @@
+"""产物校验（PACK）这一环的凭据新鲜度与说法对账守卫（Wave 3 · W3-2）。
+
+为什么是它（不是"再写一个凭据文件"）
+------------------------------------
+`release-gate` 每晚那一班**确实验**打包产物：探针步在两格里输出 `--with-pack`
+（WPS 空闲 = `--with-e2e --with-pack`，被人工占用 = 只摘 `--with-e2e`），批次跑完把读数写进
+`logs/e2e_evidence.json`（含 `verdict` / `args` / `dist` 产物快照）。§203 现量时抓到四处文档写着
+「CI **从不跑** `--with-pack`」——那是**低报覆盖**（同一族里"高报"的反面，两者都会骗人）。
+所以缺的不是凭据，而是**没人盯着这份凭据**：它新鲜吗？它背书的是现在这枚 exe 吗？
+文档今天还在说别的吗？三问各一条判据。
+
+判据
+----
+  F1 **输入面 fail-closed**：`logs/` 在（= 这是一台真跑过批次的工作机）而凭据读不到 / 解析不了 ⇒ 判红；
+     `logs/` 根本不在 ⇒ 显式 **rc=2 跳过**并说明（CI 的新克隆就是这种，绝不当"验过"）。
+  F2 **它到底验没验 PACK**：`verdict` 必须是 `EXECUTED` **且** `args` 里有 `--with-pack` ⇒
+     否则判红并点名 `verdict` / `args` 原值（`SKIPPED` 不是通过，`--with-e2e` 单独跑也不含产物校验）。
+  F3 **新鲜度**：`timestamp` 距 `now` ≤ `MAX_AGE_DAYS`（3 天）。上限的来源不是拍脑袋：`ci.yml` 的
+     `schedule` cron 是 `0 18 * * *-`（每日一次），3 天 = 每晚一班的两次缓冲 + 一天余量。
+  F4 **它背书的是现在这枚字节吗**：凭据里的 `dist.build` / `dist.sha256` ⇄ 现在 `dist/` 里那枚 exe
+     ——读法**直接 import `_verify_evidence_reconciliation` 的现成函数**（`exe_build_and_sha` ‖ `same_build`），
+     不重写规则、不造第二套信任锚；`dist/` 不在场 ⇒ 这一格显式记 SKIP 并打印（不静默、也不算通过）。
+  F5 **文档的说法 ⇄ `ci.yml` 的事实**：按 YAML 解析 `release-gate` —— `if` 必须含 `schedule` 与
+     `workflow_dispatch`，且探针步的两处 `args` 输出里至少一处含 `--with-pack`；同时全仓活动文档里
+     **不许再出现**「CI 从不跑 `--with-pack`」这类已被证伪的覆盖范围句（§203 订正过一次，别再漂回去），
+     并必须仍能读到一句带「`release-gate` 那一班」的实话（README ‖ CONTRIBUTING 至少一处）。
+     ⇒ 这一条就是 §1.1g 里 W3-2 第④条要的「一句话 ⇄ 配置文件」对账：不做 = 下一轮又会漂。
+
+退出码：`0` 全过 ‖ `1` 任一判据红 ‖ `2` 前置不满足（没有 `logs/`、YAML 解析器不在、CI 里没有该文件）。
+用法：`py -3 tools/_verify_pack_freshness.py`（现取）‖ `--selftest`（判别力自检，合成树，不碰真仓）
+      ‖ `--now 2030-01-01T00:00:00`（给 F3 一个可控时钟，让"超龄"这一格真的能被验到）。
+"""
+from __future__ import annotations
+
+try:  # 控制台编码兜底：中文 Windows 默认 cp936，打印 ⇒/✗ 会 UnicodeEncodeError ⇒ 崩与判红不可分
+    import sys as _sys_c
+
+    for _st_c in (_sys_c.stdout, _sys_c.stderr):
+        getattr(_st_c, "reconfigure", lambda **_k: None)(errors="replace")
+except Exception:
+    pass
+
+import argparse
+import datetime as _dt
+import json
+import os
+import re
+import sys
+import tempfile
+
+_TOOLS = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(_TOOLS)
+sys.path.insert(0, _TOOLS)
+
+# 产物读回与构建号比较**复用三方对账守卫的实现**（同一套口径 ⇒ 不造第二套信任锚）
+import _verify_evidence_reconciliation as er
+
+EVIDENCE_REL = er.EVIDENCE_REL
+CI_REL = os.path.join(".gitea", "workflows", "ci.yml")
+MAX_AGE_DAYS = 3                       # 来源见 docstring F3（cron 每日一次 + 缓冲）
+FALSE_CLAIM_RE = re.compile(r"CI\s*\**\s*从不跑\s*`?--with-pack")
+TRUE_CLAIM_RE = re.compile(r"release-gate[^\n]{0,40}那一班")
+
+
+def _load_evidence(root: str) -> tuple[dict | None, str | None]:
+    """读凭据 ⇒ `(内容, 失效原因)`；`logs/` 不在场是"环境不满足"，不是红。"""
+    log_dir = os.path.join(root, "logs")
+    if not os.path.isdir(log_dir):
+        return None, "NO_LOGS_DIR"
+    path = os.path.join(root, EVIDENCE_REL)
+    if not os.path.isfile(path):
+        return None, "凭据文件不在场：%s（本机有 logs/ 目录却没有凭据 ⇒ 要么批次没跑完写盘，要么被删）" % EVIDENCE_REL
+    try:
+        with open(path, "rb") as fh:
+            return json.loads(fh.read().decode("utf-8", errors="replace")), None
+    except (OSError, ValueError) as exc:
+        return None, "凭据解析失败：%s" % exc
+
+
+def parse_ci(root: str) -> tuple[dict | None, str | None]:
+    """按 YAML 解析 `ci.yml` 的 `release-gate` ⇒ `(job, 失效原因)`（grep 到的注释不算判据）。"""
+    try:
+        import yaml
+    except ImportError:
+        return None, "NO_YAML"
+    path = os.path.join(root, CI_REL)
+    if not os.path.isfile(path):
+        return None, "读不到 %s ⇒ 判据没有扫描面" % CI_REL
+    try:
+        with open(path, "rb") as fh:
+            doc = yaml.safe_load(fh.read().decode("utf-8", errors="replace"))
+    except Exception as exc:
+        return None, "ci.yml 解析失败：%s" % exc
+    job = (doc or {}).get("jobs", {}).get("release-gate")
+    if not isinstance(job, dict):
+        return None, "ci.yml 里没有 jobs.release-gate ⇒ 这一班被改名或删了（文档那句要跟着改）"
+    return job, None
+
+
+def ci_pack_claims(job: dict) -> tuple[str, list[str]]:
+    """从 `release-gate` 里取「触发条件」与「两处 args 输出」。"""
+    cond = str(job.get("if") or "")
+    args_out = []
+    for step in job.get("steps") or []:
+        if not isinstance(step, dict):
+            continue
+        for line in str(step.get("run") or "").splitlines():
+            if "GITHUB_OUTPUT" in line and "args=" in line:
+                args_out.append(line.strip())
+    return cond, args_out
+
+
+def scan_docs(root: str) -> tuple[list[str], list[str], int]:
+    """活动文档面：假陈述的残留（红）+ 实话那句在不在（一条都没有 ⇒ 红）。"""
+    false_hits: list[str] = []
+    true_hits: list[str] = []
+    scanned = 0
+    for rel in ("README.md", "CONTRIBUTING.md", os.path.join("docs", "维护者指南.md"),
+                os.path.join("docs", "项目总览.md"), os.path.join("docs", "故障排查Runbook.md")):
+        path = os.path.join(root, rel)
+        if not os.path.isfile(path):
+            continue
+        scanned += 1
+        try:
+            with open(path, "rb") as fh:
+                text = fh.read().decode("utf-8", errors="replace")
+        except OSError:
+            continue
+        for i, line in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
+            if FALSE_CLAIM_RE.search(line):
+                false_hits.append("%s:%d" % (rel.replace(os.sep, "/"), i))
+            if TRUE_CLAIM_RE.search(line):
+                true_hits.append("%s:%d" % (rel.replace(os.sep, "/"), i))
+    return false_hits, true_hits, scanned
+
+
+def judge(root: str, now: _dt.datetime | None = None) -> tuple[int, list[str], list[str]]:
+    """跑五判 ⇒ `(退出码, 判红项, 只列出不判红的说明)`。"""
+    now = now or _dt.datetime.now()
+    reds: list[str] = []
+    notes: list[str] = []
+
+    ev, why = _load_evidence(root)
+    if why == "NO_LOGS_DIR":
+        return 2, [], ["没有 logs/ 目录 ⇒ 这不是一台跑过批次的工作机，本守卫无扫描面（不等于通过）"]
+    if why:
+        return 1, ["F1 凭据读不到：%s" % why], []
+
+    verdict = str(ev.get("verdict") or "")
+    args = str(ev.get("args") or "")
+    if verdict != "EXECUTED" or "--with-pack" not in args:
+        _why = ""
+        if verdict == "EXECUTED-PARTIAL":
+            _why = ("（本轮有套件被跳过 ⇒ 凭据是**部分执行**，见 skippedSuites；"
+                    "关掉占用后重跑真机方能转 EXECUTED）")
+        reds.append("F2 这一轮**没有**验产物：verdict=%r ‖ args=%r（要 EXECUTED 且 args 含 --with-pack）%s"
+                    % (verdict, args, _why))
+    ts = str(ev.get("timestamp") or "")
+    try:
+        age = (now - _dt.datetime.fromisoformat(ts)).total_seconds() / 86400.0
+    except ValueError:
+        age = None
+        reds.append("F3 凭据时间戳读不出：%r" % ts)
+    if age is not None and age > MAX_AGE_DAYS:
+        reds.append("F3 凭据已超龄：%.1f 天 > %d 天（夜间每班产一次 ⇒ 说明这几天没有成功的产物校验轮次）"
+                    % (age, MAX_AGE_DAYS))
+    elif age is not None:
+        notes.append("凭据龄期 %.1f 天（上限 %d）‖ verdict=%s ‖ args=%s" % (age, MAX_AGE_DAYS, verdict, args))
+
+    dist = ev.get("dist") or {}
+    exe_rel = str(dist.get("exe") or "")
+    exe_abs = os.path.join(root, *exe_rel.split("/")) if exe_rel else ""
+    if exe_rel and os.path.isfile(exe_abs):
+        live_build, live_sha, _live_note = er.exe_build_and_sha(exe_abs)
+        if not er.same_build(str(dist.get("build") or ""), str(live_build or "")):
+            reds.append("F4 凭据背书的是构建号 %r 的字节，而 dist 里现在是 %r ⇒ 这份凭据不给现在这枚 exe 背书"
+                        % (dist.get("build"), live_build))
+        elif live_sha and str(dist.get("sha256") or "") != live_sha:
+            reds.append("F4 同一构建号但 sha256 不同（凭据 %s… ‖ 现在 %s…）⇒ 字节被换过"
+                        % (str(dist.get("sha256"))[:8], live_sha[:8]))
+        else:
+            notes.append("F4 凭据与 dist 同一枚字节（%s ‖ sha %s…）" % (live_build, live_sha[:8]))
+    else:
+        notes.append("F4 记 SKIP：dist 里那枚 exe 不在场（%s）⇒ 不算通过，只报数" % (exe_rel or "未登记路径"))
+
+    job, cwhy = parse_ci(root)
+    if cwhy == "NO_YAML":
+        notes.append("F5 记 SKIP：本机没有 PyYAML ⇒ 解析不了 ci.yml（不 grep 注释充数）")
+    elif cwhy:
+        reds.append("F5 %s" % cwhy)
+    else:
+        cond, outs = ci_pack_claims(job or {})
+        if "schedule" not in cond or "workflow_dispatch" not in cond:
+            reds.append("F5 release-gate 的触发条件变了（%r）⇒ 文档那句「夜间/手动那一班」不再成立" % cond)
+        if not any("--with-pack" in o for o in outs):
+            reds.append("F5 release-gate 里两处 args 输出都不含 --with-pack 了：%s ⇒ 产物校验不在这班了，"
+                        "文档与 README 的覆盖范围句必须一起改" % " ‖ ".join(outs) or "（一条都没找到）")
+        else:
+            notes.append("F5 ci.yml 侧成立：if=%s ‖ %d 处 args 输出含 --with-pack" % (cond, len(outs)))
+        false_hits, true_hits, scanned = scan_docs(root)
+        if false_hits:
+            reds.append("F5 活动文档里又出现被证伪的覆盖范围句（CI 从不跑 --with-pack）：%s"
+                        % " ‖ ".join(false_hits))
+        if not true_hits:
+            reds.append("F5 扫了 %d 份活动文档，没有一处还在说实话「产物校验只在 release-gate 那一班」⇒ "
+                        "这句被删/改后本判据失去比对对象，宁可判红也别静默" % scanned)
+        else:
+            notes.append("F5 文档侧在位：%s（共扫 %d 份活动文档）" % (" ‖ ".join(true_hits[:3]), scanned))
+    return (1 if reds else 0), reds, notes
+
+
+def _write(path: str, text: str) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as fh:
+        fh.write(text.replace("\n", "\r\n").encode("utf-8"))
+
+
+def selftest() -> int:
+    """合成一棵小树（凭据 + ci.yml + 两份文档），逐格验"改坏了会不会红"。"""
+    rows: list[tuple] = []
+
+    def tree(tmp: str, evidence: str | None, ci: str | None, readme: str) -> str:
+        root = os.path.join(tmp, os.path.basename(tempfile.mkdtemp()))
+        os.makedirs(os.path.join(root, "logs"), exist_ok=True)
+        if evidence is not None:
+            _write(os.path.join(root, EVIDENCE_REL), evidence)
+        if ci is not None:
+            _write(os.path.join(root, CI_REL), ci)
+        _write(os.path.join(root, "README.md"), readme)
+        return root
+
+    good_ev = json.dumps({"verdict": "EXECUTED", "args": "--with-e2e --with-pack",
+                          "timestamp": "2026-11-04T09:46:35", "dist": {"exe": "dist/nope.exe",
+                                                                       "build": "2026.11.4.0906",
+                                                                       "sha256": "aa"}},
+                         ensure_ascii=False)
+    good_ci = ("jobs:\n  release-gate:\n    if: github.event_name == 'workflow_dispatch' "
+               "|| github.event_name == 'schedule'\n    steps:\n      - name: 探针\n        run: |\n"
+               "          echo \"args=--with-e2e --with-pack\" >> \"$GITHUB_OUTPUT\"\n"
+               "          echo \"args=--with-pack\" >> \"$GITHUB_OUTPUT\"\n")
+    good_doc = "# T\n\n产物校验只在 `release-gate` 那一班跑（夜间定时或手动）。\n"
+    now = _dt.datetime(2026, 11, 5, 12, 0, 0)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        rc, _reds, notes = judge(tree(tmp, good_ev, good_ci, good_doc), now)
+        rows.append(("① 全绿基线（含 F4 因 exe 不在场而记 SKIP，不静默）", rc == 0
+                     and any("SKIP" in n for n in notes)))
+
+        # logs/ 在、凭据不在 ⇒ 这才是「有工作现场却没有凭据」的形状（区别于下一格的「没有 logs/」）
+        root = tree(tmp, None, good_ci, good_doc)
+        rc2, reds2, _n = judge(root, now)
+        rows.append(("② 有 logs/ 却没凭据 ⇒ F1 判红（不静默放行）",
+                     rc2 == 1 and any("F1" in r for r in reds2)))
+
+        no_logs = os.path.join(tmp, "bare")
+        os.makedirs(no_logs, exist_ok=True)
+        rc3, _r3, n3 = judge(no_logs, now)
+        rows.append(("③ 没有 logs/ ⇒ rc=2 显式跳过（绝不当通过）", rc3 == 2 and bool(n3)))
+
+        skip_ev = good_ev.replace("EXECUTED", "SKIPPED")
+        rc4, reds4, _n4 = judge(tree(tmp, skip_ev, good_ci, good_doc), now)
+        rows.append(("④ verdict=SKIPPED ⇒ 判红（跳过不等于验过）",
+                     rc4 == 1 and any("F2" in r for r in reds4)))
+
+        pack_less = good_ev.replace("--with-e2e --with-pack", "--with-e2e")
+        rc5, reds5, _n5 = judge(tree(tmp, pack_less, good_ci, good_doc), now)
+        rows.append(("⑤ args 里没有 --with-pack ⇒ 判红（这一轮只跑真机，产物没验）",
+                     rc5 == 1 and any("F2" in r for r in reds5)))
+
+        old_ev = good_ev.replace("2026-11-04T09:46:35", "2026-10-20T09:46:35")
+        rc6, reds6, _n6 = judge(tree(tmp, old_ev, good_ci, good_doc), now)
+        rows.append(("⑥ 凭据超龄 ⇒ 判红（可控时钟喂进来，不是靠系统时间碰运气）",
+                     rc6 == 1 and any("F3" in r for r in reds6)))
+
+        ci_changed = good_ci.replace("|| github.event_name == 'schedule'", "")
+        rc7, reds7, _n7 = judge(tree(tmp, good_ev, ci_changed, good_doc), now)
+        rows.append(("⑦ ci.yml 的触发条件少了 schedule ⇒ 判红（文档那句失效）",
+                     rc7 == 1 and any("F5" in r for r in reds7)))
+
+        ci_nopack = good_ci.replace("args=--with-e2e --with-pack", "args=--with-e2e").replace(
+            "args=--with-pack", "args=--with-e2e")
+        rc8, reds8, _n8 = judge(tree(tmp, good_ev, ci_nopack, good_doc), now)
+        rows.append(("⑧ 两处 args 输出都不含 --with-pack ⇒ 判红", rc8 == 1 and any("F5" in r for r in reds8)))
+
+        rc9, reds9, _n9 = judge(tree(tmp, good_ev, good_ci,
+                                     "# T\n\nCI 从不跑 `--with-pack`。\n"), now)
+        rows.append(("⑨ 文档又写回被证伪的那句 ⇒ 判红", rc9 == 1 and any("F5" in r for r in reds9)))
+
+        rc10, reds10, _n10 = judge(tree(tmp, good_ev, good_ci, "# T\n\n只字不提覆盖范围。\n"), now)
+        rows.append(("⑩ 实话那句被删光 ⇒ 判红（宁可不静默，也不让判据对着空集自嗨）",
+                     rc10 == 1 and any("F5" in r for r in reds10)))
+
+    ok = 0
+    for row in rows:
+        name, passed = row[0], row[1]
+        extra = row[2] if len(row) > 2 and not passed else ""
+        print("  [%s] %s%s" % ("OK  " if passed else "FAIL", name, ("  —— " + extra) if extra else ""))
+        ok += 1 if passed else 0
+    print("[SELFTEST] %d/%d 格合预期" % (ok, len(rows)))
+    return 0 if ok == len(rows) else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="产物校验（PACK）凭据新鲜度与说法对账（W3-2）")
+    ap.add_argument("--selftest", action="store_true", help="判别力自检（合成树，不碰真仓）")
+    ap.add_argument("--now", default=None, help="可控时钟（ISO），只用于自检/复现超龄那一格")
+    args = ap.parse_args(argv)
+    if args.selftest:
+        return selftest()
+    now = _dt.datetime.fromisoformat(args.now) if args.now else None
+    rc, reds, notes = judge(ROOT, now)
+    print("===== _verify_pack_freshness =====")
+    for n in notes:
+        print("  · %s" % n)
+    for r in reds:
+        print("  FAIL  %s" % r)
+    print("----- 结果：%s -----" % {0: "PASS", 1: "FAIL", 2: "SKIP（无 logs/ 目录，不等于通过）"}[rc])
+    return rc
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
