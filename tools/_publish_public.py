@@ -117,11 +117,15 @@ EXCLUDE_PARTS = {
     ".pytest_cache", ".ruff_cache", ".mypy_cache",
 }
 
-#: 扩展名排除（二进制 / 业务文档 / 产物）
+#: 扩展名排除（业务文档 / 产物 / 凭据容器）
+#:
+#: ⚠ 图片与字体**不在此列**：`packaging/app.ico`、`tests/visual_baseline/*.png`、
+#: 前端 `public/` 下的图标都是**源码资产**，排除会让镜像缺件（§515 实测：第一版把
+#: .png/.ico 一起排除，视觉基线与应用图标都没进镜像）。业务图片在 `data/` 下，
+#: 已由前缀排除挡住。
 EXCLUDE_EXT = (
     ".pyc", ".pyo", ".log", ".xlsm", ".xlsx", ".xls", ".pdf", ".exe", ".msi",
-    ".zip", ".7z", ".png", ".jpg", ".jpeg", ".ico", ".gif", ".webp", ".bmp",
-    ".woff", ".woff2", ".ttf", ".eot", ".p12", ".pfx", ".cer", ".crt", ".key",
+    ".zip", ".7z", ".p12", ".pfx", ".cer", ".crt", ".key",
 )
 
 #: 脱敏替换表（只加不删；顺序有意义：长的模式先替换）
