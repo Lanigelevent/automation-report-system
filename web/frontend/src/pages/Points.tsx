@@ -2,7 +2,7 @@ import {
   memo, useCallback, useEffect, useMemo, useRef, useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
-import { Button, Card, Chip, SectionHead, StateBlock } from '../components/ui'
+import { Button, Card, Chip, PageHeader, StateBlock } from '../components/ui'
 import { api } from '../lib/api'
 import { errorMessage } from '../lib/errors'
 import { useToast } from '../toast'
@@ -33,14 +33,10 @@ import {
  *    未保存改动在切模板 / 重新识别 / 关窗口前一律确认，绝不静默丢弃。
  */
 
-const INPUT =
-  'w-full rounded-1 border border-line bg-surface px-2.5 py-1.5 t-body text-right tabular-nums ' +
-  'outline-none transition-colors duration-base focus:border-blue disabled:opacity-60'
+const INPUT = 'table-field'
 
 /** 批量行内的输入框：与数据列同一 colgroup，宽度交给表格而不是硬编码 92px。 */
-const BULK_INPUT =
-  'w-full rounded-1 border border-line bg-surface px-2 py-1 t-caption text-right tabular-nums ' +
-  'outline-none focus:border-blue'
+const BULK_INPUT = 'table-field !min-h-8 !px-2 !py-1 !text-xs'
 
 type BulkDraft = Partial<Record<Field, number | null>>
 
@@ -419,33 +415,34 @@ export function Points({ data }: { data: AppData }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <Card>
-        <SectionHead
-          title="测点参数"
-          extra={<span className="t-caption">按文件里的数据工作表分页，逐测点设随机范围与报警线</span>}
-          action={
-            <div className="action-primary">
-              <Button variant="quiet" onClick={reload}
-                      disabled={loading || saving}>重新识别</Button>
-              <Button variant="quiet" onClick={() => void exportCsv()}
-                      disabled={!effectiveTplId}>导出 CSV</Button>
-              <Button variant="quiet" onClick={discardAll}
-                      disabled={!dirtyItems.length || saving}>撤销改动</Button>
-              <Button onClick={() => void save()} disabled={!dirtyItems.length || saving}
-                      title={dirtyItems.length
-                        ? '把改动写入逐点配置（只提交改动过的测点）'
-                        : '先修改任意测点的参数，才能保存'}>
-                {saving ? '保存中…' : dirtyItems.length ? `保存 ${dirtyItems.length} 处改动` : '保存'}
-              </Button>
-            </div>
-          }
-        />
+      <PageHeader
+        eyebrow="测点参数 · 逐点覆盖"
+        title="测点参数"
+        description="按文件里的数据工作表分页，逐测点设置随机范围与报警线；留空即沿用表级参数。"
+        actions={(
+          <div className="action-primary">
+            <Button variant="quiet" onClick={reload}
+                    disabled={loading || saving}>重新识别</Button>
+            <Button variant="quiet" onClick={() => void exportCsv()}
+                    disabled={!effectiveTplId}>导出 CSV</Button>
+            <Button variant="quiet" onClick={discardAll}
+                    disabled={!dirtyItems.length || saving}>撤销改动</Button>
+            <Button variant="primary" onClick={() => void save()} disabled={!dirtyItems.length || saving}
+                    title={dirtyItems.length
+                      ? '把改动写入逐点配置（只提交改动过的测点）'
+                      : '先修改任意测点的参数，才能保存'}>
+              {saving ? '保存中…' : dirtyItems.length ? `保存 ${dirtyItems.length} 处改动` : '保存'}
+            </Button>
+          </div>
+        )}
+      />
 
-        <div className="mt-3 flex flex-wrap items-center gap-3">
+      <Card className="card-flat">
+        <div className="flex flex-wrap items-center gap-3">
           <label className="t-title" htmlFor="points-tpl">汇总表</label>
           <select
             id="points-tpl"
-            className="rounded-1 border border-line bg-surface px-3 py-2 t-body"
+            className="field min-w-0 sm:w-[280px]"
             value={effectiveTplId}
             onChange={(e) => switchTemplate(e.target.value)}
             disabled={saving}
@@ -576,7 +573,7 @@ export function Points({ data }: { data: AppData }) {
             <div className="flex flex-col gap-1">
               <label className="t-caption" htmlFor="points-search">查找测点</label>
               <input id="points-search"
-                     className="w-[180px] rounded-1 border border-line bg-surface px-2.5 py-1.5 t-body"
+                     className="field w-full sm:w-[220px]"
                      placeholder="点号 / 深度 / 埋深" value={query}
                      onChange={(e) => setQuery(e.target.value)} />
             </div>

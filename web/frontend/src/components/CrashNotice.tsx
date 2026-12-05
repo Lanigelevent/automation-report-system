@@ -80,7 +80,7 @@ export function CrashNotice({
     <div
       role="alert"
       aria-label="崩溃记录提示"
-      className="mb-4 flex flex-col gap-2 rounded-1 border border-warn bg-warn-soft px-3 py-2.5 md:flex-row md:items-start md:gap-3"
+      className="mb-4 flex flex-col gap-3 rounded-3 border border-warn/30 bg-warn-soft/70 p-4 md:flex-row md:items-start md:gap-4"
     >
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="t-title text-warn">

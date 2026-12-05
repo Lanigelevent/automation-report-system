@@ -53,7 +53,7 @@ export default {
         warn: { DEFAULT: 'rgb(var(--c-warn) / <alpha-value>)', soft: 'rgb(var(--c-warn-soft) / <alpha-value>)' },
         danger: { DEFAULT: 'rgb(var(--c-danger) / <alpha-value>)', soft: 'rgb(var(--c-danger-soft) / <alpha-value>)' },
       },
-      borderRadius: { 1: '10px', 2: '16px', 3: '22px', 4: '28px' },
+      borderRadius: { 1: '12px', 2: '18px', 3: '22px', 4: '26px' },
       boxShadow: {
         0: 'var(--sh-0)',
         1: 'var(--sh-1)',
@@ -74,8 +74,8 @@ export default {
         progress: '900ms',
       },
       fontFamily: {
-        cjk: ['PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Source Han Sans SC', 'system-ui', 'sans-serif'],
-        latin: ['-apple-system', 'SF Pro Text', 'Inter', 'Segoe UI', 'system-ui', 'sans-serif'],
+        cjk: ['-apple-system', 'BlinkMacSystemFont', 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', 'system-ui', 'sans-serif'],
+        latin: ['-apple-system', 'BlinkMacSystemFont', 'SF Pro Text', 'Inter', 'Segoe UI', 'system-ui', 'sans-serif'],
       },
       keyframes: {
         itemIn: { from: { opacity: '0', transform: 'translateY(16px)' }, to: { opacity: '1', transform: 'none' } },

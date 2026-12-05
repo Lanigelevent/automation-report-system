@@ -137,7 +137,7 @@ function SideExtras({ onNavigate, collapsed, templates }: {
   return (
     <>
       <div className="relative mt-4 flex flex-col gap-1.5" role="group" aria-label="最近任务">
-        <span aria-hidden className="px-[15px] pt-1 text-[11px] font-medium tracking-wide text-white/75">最近任务</span>
+        <span aria-hidden className="px-[15px] pt-1 text-[11px] font-medium tracking-wide text-muted2">最近任务</span>
         {t3.map((t) => (
           <button key={t.id} type="button" className="side-link"
             aria-label={`最近任务：${t.title}`}
@@ -148,11 +148,11 @@ function SideExtras({ onNavigate, collapsed, templates }: {
           </button>
         ))}
         {!t3.length ? (
-          <span aria-hidden className="px-[15px] text-[11px] text-white/60">暂无任务</span>
+          <span aria-hidden className="px-[15px] text-[11px] text-muted2">暂无任务</span>
         ) : null}
       </div>
       <div className="relative mt-3 flex flex-col gap-1.5" role="group" aria-label="常用模板">
-        <span aria-hidden className="px-[15px] pt-1 text-[11px] font-medium tracking-wide text-white/75">常用模板</span>
+        <span aria-hidden className="px-[15px] pt-1 text-[11px] font-medium tracking-wide text-muted2">常用模板</span>
         {p3.map((p) => (
           <button key={p.id} type="button" className="side-link"
             aria-label={`模板：${p.name}`}
@@ -165,7 +165,7 @@ function SideExtras({ onNavigate, collapsed, templates }: {
           </button>
         ))}
         {!p3.length ? (
-          <span aria-hidden className="px-[15px] text-[11px] text-white/60">暂无模板</span>
+          <span aria-hidden className="px-[15px] text-[11px] text-muted2">暂无模板</span>
         ) : null}
       </div>
     </>
@@ -203,7 +203,7 @@ function SideNav({ route, onNavigate, collapsed, onToggle, onOpenPalette, templa
       ) : (
         <div className="relative flex items-center gap-2.5">
           <span className="logo-box"><Icons.mark className="h-5 w-5" /></span>
-          <span className="min-w-0 truncate t-title text-white">监测报表自动化平台</span>
+          <span className="min-w-0 truncate t-title text-ink">监测报表自动化平台</span>
         </div>
       )}
 
@@ -242,7 +242,7 @@ function SideNav({ route, onNavigate, collapsed, onToggle, onOpenPalette, templa
             {!collapsed ? (
               <>
                 <span className="side-label">搜索 / 命令</span>
-                <kbd className="ml-auto shrink-0 rounded border border-white/20 px-1.5 py-0.5 font-mono text-[10px] leading-none text-white/65">
+                <kbd className="ml-auto shrink-0 rounded-md border border-line bg-surface2 px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted">
                   Ctrl K
                 </kbd>
               </>
@@ -263,7 +263,7 @@ function SideNav({ route, onNavigate, collapsed, onToggle, onOpenPalette, templa
       <div className={`relative flex gap-3 ${collapsed ? 'flex-col items-center' : 'flex-col'}`}>
         <div className={`flex items-center gap-3 ${collapsed ? 'flex-col' : ''}`}>
           {/* 折叠态用单键循环形态：三段组宽 104px，塞进 64px 图标栏会横向溢出 */}
-          <ThemeSwitch onDark compact={collapsed} />
+          <ThemeSwitch compact={collapsed} />
           <span className="avatar" role="img" aria-label="用户头像（静态标识）" />
         </div>
         {collapsed ? (
@@ -297,7 +297,7 @@ function SubNav({ project, engine, onGenerate }: {
   project?: Project | null; engine?: EngineInfo | null; onGenerate: () => void
 }) {
   return (
-    <div className="glass-light relative z-10 hidden h-[52px] shrink-0 items-center border-b border-linesoft md:flex">
+    <div className="glass-light relative z-10 hidden h-16 shrink-0 items-center border-b border-linesoft md:flex">
       <div className={`${BAR_INNER} gap-3`}>
         {/* 2026-09-25 用户视角审查：项目维度当前没有创建/关联入口，「未选择项目」是
             一句无处解决的提示 —— 有项目上下文时才展示，否则整段隐去。 */}
@@ -324,7 +324,7 @@ function AppBar({ title, onBack, engine, onOpenPalette }: {
   onOpenPalette?: () => void
 }) {
   return (
-    <div className="glass-light z-20 flex h-[54px] shrink-0 items-center gap-3 border-b border-linesoft px-5 md:hidden">
+    <div className="glass-light z-20 flex h-[58px] shrink-0 items-center gap-3 border-b border-linesoft px-5 md:hidden">
       {onBack ? (
         <button className="text-blue py-[3px]" onClick={onBack} aria-label="返回"><Icons.back /></button>
       ) : null}
@@ -359,7 +359,7 @@ function TabBar({ route, onNavigate }: { route: string; onNavigate: (r: string) 
     // px-2 → px-5：原实现首/末个标签距屏幕边缘只有 **8px**（全站最贴边的可点区域），
     // 而它正上方的吸附操作栏用的是 px-5（20px）—— 两条叠在一起的栏内距不一致。
     // 现统一到与正文/顶栏相同的 20px 边距，首末标签不再紧贴屏幕边。
-    <nav className="glass-light flex h-16 shrink-0 items-stretch border-t border-linesoft px-5 md:hidden" role="tablist">
+    <nav className="glass-light flex h-[68px] shrink-0 items-stretch border-t border-linesoft px-3 pb-[env(safe-area-inset-bottom)] md:hidden" role="tablist">
       {ROUTES.map(({ value, label, Icon }, i) => (
         <button
           key={value}
@@ -409,8 +409,8 @@ function ActionBar({ config }: { config: ActionBarConfig }) {
       ? 'btn btn-quiet btn-block'
       : 'btn btn-primary btn-block'
   return (
-    <div className="glass-light flex shrink-0 border-t border-linesoft px-5 pb-4 pt-3 md:hidden">
-      <button className={cls} onClick={config.onClick} disabled={disabled}>{config.label}</button>
+    <div className="glass-light flex shrink-0 border-t border-linesoft px-5 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3 md:hidden">
+      <button className={`${cls} !min-h-12`} onClick={config.onClick} disabled={disabled}>{config.label}</button>
     </div>
   )
 }
@@ -457,7 +457,7 @@ export function Shell({ route, onNavigate, project, engine, title, onBack, actio
         <main className="scroll-area relative flex-1 overflow-y-auto overflow-x-hidden">
           {/* 氛围层：顶部极淡蓝色洗染，随内容滚动，给平铺内容一点纵深 */}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-[380px]" style={{ background: 'var(--ambient)' }} />
-          <div className="relative mx-auto w-full max-w-[1440px] px-5 py-6 md:px-10 md:py-8">
+          <div className="relative mx-auto w-full max-w-[1320px] px-5 py-6 md:px-8 md:py-8">
             {settingsSyncError ? (
               <div className="mb-5 rounded-2 border border-line bg-warn-soft px-4 py-3 t-xs text-warn">
                 外观偏好未能同步到后端（{settingsSyncError}）；本地设置仍然生效。

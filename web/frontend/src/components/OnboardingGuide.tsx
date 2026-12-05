@@ -139,7 +139,7 @@ function StepCard({
   action: ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-2 rounded-2 border border-line bg-surface2 p-3.5">
+    <div className="flex flex-col gap-2.5 rounded-2 bg-surface2 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-solid text-xs font-semibold text-white">
           {index}

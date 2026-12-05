@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Card, ConfirmDialog, Eyebrow, Hint, Icons, SectionHead, Segmented, StateBlock } from '../components/ui'
+import { Button, Card, ConfirmDialog, Hint, Icons, PageHeader, SectionHead, Segmented, StateBlock } from '../components/ui'
 import { Dropzone, RuleCard, RowSkeleton, Stepper, ValidationPanel } from '../components/blocks'
 import { ConfigPanel } from '../components/ConfigPanel'
 import { ImportWizard } from '../components/ImportWizard'
@@ -529,15 +529,11 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
             · 紧跟一条工具条回答「怎么用」（左：模式切换；右：进度指示）。
           进度指示放在工具条里而不是标题旁，是因为它描述的是**下面的流程**，
           贴在内容上方比挂在标题右侧更符合阅读顺序。 */}
-      <header className="flex flex-col gap-2">
-        <Eyebrow label="数据">自动校验 · 阈值预警 · 一键生成</Eyebrow>
-        <h1 className="m-0 text-[30px] font-semibold leading-[1.3] tracking-[-.018em] md:text-[40px]">
-          导入原始监测数据
-        </h1>
-        <p className="page-sub">
-          选择 .xlsm / .xlsx / .xls 文件，工具会核对测点与超限情况，再生成报表。
-        </p>
-      </header>
+      <PageHeader
+        eyebrow="数据 · 自动校验 · 阈值预警 · 一键生成"
+        title="导入原始监测数据"
+        description="选择 .xlsm / .xlsx / .xls 文件，工具会核对测点与超限情况，再生成报表。"
+      />
 
       {/* 工具条：模式是「怎么用这页」，进度是「走到哪一步」—— 同一行里左模式右进度。 */}
       <div className="mt-1 flex flex-col gap-3 border-b border-linesoft pb-4 md:flex-row md:items-center md:justify-between">
@@ -711,7 +707,7 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
                 type="search"
                 placeholder="按文件名搜索…"
                 aria-label="搜索数据批次"
-                className="w-[220px] rounded-1 border border-line bg-surface2 px-3 py-2 text-sm outline-none transition-colors duration-base focus:border-blue"
+                className="field w-full sm:w-[260px]"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />

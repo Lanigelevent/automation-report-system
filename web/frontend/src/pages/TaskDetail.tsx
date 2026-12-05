@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Card, Chip, Eyebrow, Icons, SectionHead, StateBlock } from '../components/ui'
+import { Button, Card, Chip, Icons, PageHeader, SectionHead, StateBlock } from '../components/ui'
 import { EventLog, ProgressPanel, ResultSummaryBar } from '../components/blocks'
 import { TaskDetailSide } from '../components/TaskDetailSide'
 import { DroppedParamsNotice } from '../components/DroppedParamsNotice'
@@ -299,39 +299,33 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onGen
 
   return (
     <div className="flex flex-col gap-6 md:gap-8">
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="flex flex-col gap-2">
-          <Eyebrow label="报表任务">
-            {projectName(data.projects, merged.projectId)}
-          </Eyebrow>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="m-0 text-[30px] font-semibold leading-[1.3] tracking-[-.018em] md:text-[40px]">
-              {merged.title}
-            </h1>
-            <Chip tone={statusMeta.tone}>
-              {running ? <span className="dot dot--pulse" /> : null}
-              {statusMeta.label}
-            </Chip>
-          </div>
-          <p className="page-sub">
-            {fmtDateTime(merged.createdAt)} 开始 · 数据批次 {datasetName || '已不可用'}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          {running ? (
-            <Button variant="danger" icon={<Icons.stop />} onClick={() => void handleCancel()}>停止任务</Button>
-          ) : (
-            <Button variant="quiet" onClick={() => onRetry(merged)}>重新执行</Button>
-          )}
-          {merged.files[0] ? (
-            <a className="btn btn-primary" href={api.taskFileUrl(merged.id, merged.files[0].name)} download>
-              下载报表
-            </a>
-          ) : (
-            <Button variant="primary" disabled>下载报表</Button>
-          )}
-        </div>
-      </header>
+      <PageHeader
+        eyebrow={`报表任务 · ${projectName(data.projects, merged.projectId)}`}
+        title={merged.title}
+        description={`${fmtDateTime(merged.createdAt)} 开始 · 数据批次 ${datasetName || '已不可用'}`}
+        status={(
+          <Chip tone={statusMeta.tone}>
+            {running ? <span className="dot dot--pulse" /> : null}
+            {statusMeta.label}
+          </Chip>
+        )}
+        actions={(
+          <>
+            {running ? (
+              <Button variant="danger" icon={<Icons.stop />} onClick={() => void handleCancel()}>停止任务</Button>
+            ) : (
+              <Button variant="quiet" icon={<Icons.refresh />} onClick={() => onRetry(merged)}>重新执行</Button>
+            )}
+            {merged.files[0] ? (
+              <a className="btn btn-primary" href={api.taskFileUrl(merged.id, merged.files[0].name)} download>
+                <Icons.download />下载报表
+              </a>
+            ) : (
+              <Button variant="primary" disabled>下载报表</Button>
+            )}
+          </>
+        )}
+      />
 
       <ProgressPanel
         title={running ? '正在生成报表' : merged.status === 'succeeded' ? '报表生成完成' : '任务已结束'}
@@ -347,9 +341,9 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onGen
         eta={etaText}
         footer={
           <>
-            <span>开始 <b className="text-white">{merged.startedAt ? merged.startedAt.slice(11, 19) : '—'}</b></span>
-            <span>耗时 <b className="text-white">{elapsed ? fmtDuration(elapsed) : '—'}</b></span>
-            <span>输出 <b className="text-white">{merged.files.length} 个文件</b></span>
+            <span>开始 <b className="text-ink">{merged.startedAt ? merged.startedAt.slice(11, 19) : '—'}</b></span>
+            <span>耗时 <b className="text-ink">{elapsed ? fmtDuration(elapsed) : '—'}</b></span>
+            <span>输出 <b className="text-ink">{merged.files.length} 个文件</b></span>
             {outcome ? <span className={outcome.cls}>结论 <b>{outcome.label}</b></span> : null}
           </>
         }

@@ -1,0 +1,16 @@
+# 统一换行（2026-09-02 交付卫生）
+# 项目在 Windows 上开发，但源码要能在任意平台 checkout。
+# `* text=auto` 让 Git 入库时统一成 LF、检出时按平台还原，
+# 消除「整文件因换行符变化而显示为已修改」的噪音 diff。
+* text=auto
+
+# 二进制一律不做换行转换（否则 .xlsm/.exe 会被写坏）
+*.xlsm binary
+*.xlsx binary
+*.xls binary
+*.pdf binary
+*.exe binary
+*.dll binary
+*.zip binary
+*.png binary
+*.jpg binary

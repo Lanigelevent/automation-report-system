@@ -37,10 +37,10 @@ export function Dropzone({ onPick, onFiles }: { onPick: () => void; onFiles?: (f
     >
       {/* 图标语义：这里是「把 Excel 数据放进工具」，用 upload（箭头+托盘）而不是
           camera —— 相机图形会被读成「拍照/截图」，与导入表格毫无关系（§334 审查）。 */}
-      <span className="dz-icon text-blue"><Icons.upload className="w-[46px] h-[46px]" /></span>
+      <span className="dz-icon text-blue"><Icons.upload className="h-8 w-8" /></span>
       {/* 标题层级：原来是 h3 却排在页面的 h2 区块之前（H1→H3→H2 跳级）。
           这块内容是"上传区"的标题，与后面的 H2 区块同级，故用 h2。 */}
-      <h2 className="m-0 w-full px-1 text-[22px] font-normal tracking-[-.01em] md:text-[28px]">把监测原始数据拖到这里</h2>
+      <h2 className="m-0 w-full px-1 text-[20px] font-semibold tracking-[-.02em] md:text-[24px]">把监测原始数据拖到这里</h2>
       <p className="m-0 w-full px-1 t-body">或点击选择文件 · 单次最多 20 个文件 · 单文件不超过 50 MB</p>
       <div className="mt-1.5 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
         {/* 2026-09-25 审查：曾并排一个「从项目模板导入」，实际与「选择文件」共用同一

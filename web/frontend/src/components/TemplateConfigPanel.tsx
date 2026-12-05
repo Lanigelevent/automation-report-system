@@ -33,9 +33,7 @@ const KIND_LABEL: Record<string, string> = {
   inline: '内联随机式',
 }
 
-const INPUT =
-  'rounded-1 border border-line bg-surface2 px-3 py-2.5 text-sm outline-none ' +
-  'transition-colors duration-base focus:border-blue'
+const INPUT = 'field'
 
 const GEN_PRIMARY = ['GEN_PERIODS', 'GEN_INTERVAL_DAYS', 'GEN_START_DATE', 'GEN_DATE_LIST']
 

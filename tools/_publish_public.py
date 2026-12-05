@@ -81,7 +81,7 @@ WHITELIST_DIRS = (
 #: 单文件导出（构建/配置/说明）—— **漏一个就可能让镜像装不上或构建不了**
 WHITELIST_FILES = (
     "README.md", "README.en.md", "LICENSE", "AGENTS.md", "CONTRIBUTING.md",
-    ".gitignore", "pyproject.toml",
+    ".gitignore", ".gitattributes", ".editorconfig", "pyproject.toml",
     "requirements.txt", "requirements-dev.txt",
     "web/frontend/package.json", "web/frontend/package-lock.json",
     "web/frontend/tsconfig.json", "web/frontend/vite.config.ts",

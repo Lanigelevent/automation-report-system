@@ -31,9 +31,9 @@ export function ShortcutMap({ open, onClose }: { open: boolean; onClose: () => v
 
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-5">
+    <div className="dialog-overlay">
       <div
-        className="absolute inset-0 bg-black/45 backdrop-blur-[2px]"
+        className="dialog-backdrop"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -42,7 +42,7 @@ export function ShortcutMap({ open, onClose }: { open: boolean; onClose: () => v
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${baseId}-title`}
-        className="card relative z-10 max-h-[82vh] w-full max-w-[640px] overflow-y-auto !p-6 md:!p-7"
+        className="dialog-surface max-h-[86vh] max-w-[640px] overflow-y-auto p-6"
       >
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>

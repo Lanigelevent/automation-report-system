@@ -60,8 +60,16 @@ jobs:
         # 白名单**显式列出**而不是跑全量：全量里有大量真机/COM 用例，在无 WPS 的 runner 上
         # 必然失败。列白名单的代价是"新增纯逻辑测试不会自动纳入"，故维护约定写在
         # `tools/_publish_public.py` 的 docstring 里（该白名单与它同源维护）。
+        #
+        # 失败时把 tail 逐行打成 `::error::`：GitHub 会把它们变成 **annotation**，
+        # 这样即使拿不到 job 日志（下载被代理拦），也能通过 API 读到失败原因。
+        shell: pwsh
         run: |
-          python -m pytest -q tests/test_block_header.py tests/test_affected_selection.py tests/test_archive_cleanup_plan.py tests/test_backup_retention.py
+          python -m pytest -q tests/test_block_header.py tests/test_affected_selection.py tests/test_archive_cleanup_plan.py tests/test_backup_retention.py 2>&1 | Tee-Object -FilePath pytest.log
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content pytest.log -Tail 40 | ForEach-Object { Write-Host "::error::$_" }
+            exit 1
+          }
 
   frontend:
     name: Frontend · tsc + eslint + vitest
@@ -89,4 +97,10 @@ jobs:
         run: npm run lint
 
       - name: Unit tests (vitest run)
-        run: npm test
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee vitest.log || {
+            tail -40 vitest.log | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          }

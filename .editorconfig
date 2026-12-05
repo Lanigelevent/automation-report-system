@@ -1,0 +1,33 @@
+# EditorConfig —— 统一基础编辑风格（编辑器需装对应插件）
+# 仅在编辑器层生效；Python 代码的规范由 ruff（pyproject.toml）把关，
+# 前端由 ESLint / Prettier（若有）把关，此处只约定最基础的换行与编码。
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# Python / 配置：4 空格
+[*.{py,pyi,spec,toml,cfg,ini}]
+indent_size = 4
+
+# 前端与 Web：2 空格
+[*.{ts,tsx,js,jsx,json,yml,yaml,css,html,vue}]
+indent_size = 2
+
+# Markdown：尾部空格在 Markdown 里有语义（换行），故不裁剪
+[*.md]
+trim_trailing_whitespace = false
+
+# Makefile 必须用 Tab
+[Makefile]
+indent_style = tab
+
+# Windows 批处理保留 CRLF（否则可能无法执行）
+[*.{bat,cmd,ps1}]
+end_of_line = crlf

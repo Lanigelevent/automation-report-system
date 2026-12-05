@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, Chip, Eyebrow, Icons, SectionHead, Segmented } from '../components/ui'
+import { Button, Card, Chip, Icons, PageHeader, SectionHead, Segmented, Toggle } from '../components/ui'
 import { useTheme, type Density } from '../theme'
 import { useToast } from '../toast'
 import { api } from '../lib/api'
@@ -82,13 +82,11 @@ export function Settings({ data, onOpenShortcuts, onChanged }: {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8">
-      <header className="flex flex-col gap-2">
-        <Eyebrow label="设置">本机偏好与运行环境</Eyebrow>
-        <h1 className="m-0 text-[30px] font-semibold leading-[1.3] tracking-[-.018em] md:text-[40px]">设置</h1>
-        <p className="page-sub">
-          这里的每一项都立即生效并落在本机；不涉及账号、不上传任何数据。
-        </p>
-      </header>
+      <PageHeader
+        eyebrow="设置 · 本机偏好与运行环境"
+        title="设置"
+        description="这里的每一项都立即生效并落在本机；不涉及账号、不上传任何数据。"
+      />
 
       {/* ---------------- 外观 ---------------- */}
       {/* 【§334 审查】原排布有三套规则混在一个卡片里：
@@ -137,20 +135,12 @@ export function Settings({ data, onOpenShortcuts, onChanged }: {
               关闭位移与交错动画，只保留 ≤140ms 的透明度过渡；系统级「减少动态效果」也会自动生效。
             </span>
           </div>
-          <label className="flex shrink-0 cursor-pointer items-center gap-2.5 select-none">
-            <span className={`relative h-6 w-11 rounded-full transition-colors duration-base ease-std ${lowMotion ? 'bg-blue-solid' : 'bg-linesoft'}`}>
-              <input
-                type="checkbox"
-                className="sr-only"
-                checked={lowMotion}
-                onChange={(e) => setLowMotion(e.target.checked)}
-              />
-              <span
-                className={`absolute top-[3px] h-[18px] w-[18px] rounded-full bg-white shadow-0 transition-transform duration-slow ease-spring ${lowMotion ? 'translate-x-[23px]' : 'translate-x-[3px]'}`}
-              />
-            </span>
-            <span className="t-body">{lowMotion ? '已开启' : '已关闭'}</span>
-          </label>
+          <Toggle
+            id="low-motion"
+            checked={lowMotion}
+            label={lowMotion ? '已开启' : '已关闭'}
+            onChange={setLowMotion}
+          />
         </div>
 
         {/* 行 3：列表密度（W1-6）：只改行内距令牌（index.css 的 --row-pad-y 等），

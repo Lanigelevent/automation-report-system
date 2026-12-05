@@ -14,19 +14,18 @@
 :root {
   color-scheme: light;
 
-  --c-canvas: 244 244 246;
+  /* iOS 式系统底色：内容画布略灰，分组面板保持纯白，层次靠留白与细分隔线建立。 */
+  --c-canvas: 242 242 247;
   --c-surface: 255 255 255;
-  --c-surface-2: 250 250 252;
-  --c-surface-3: 247 247 249;
-  --c-line: 227 227 230;
-  --c-line-soft: 240 240 242;
+  --c-surface-2: 247 247 250;
+  --c-surface-3: 236 236 241;
+  --c-line: 226 226 232;
+  --c-line-soft: 238 238 243;
 
-  --c-ink: 22 23 26;
-  --c-ink-2: 58 58 62;
-  /* 次要文字两档：**按对比度取值，不按"看起来轻"取值**（2026-09-17 审计整改）。
-     两档都必须在白卡 #FFF 与画布 #F4F4F6 上 ≥4.5:1。
-     实测教训：原 --c-muted-2 = #8E8E93 在白卡 3.26、画布 2.97，**四个组合全不达标**。 */
-  --c-muted: 88 88 93;
+  --c-ink: 28 28 30;
+  --c-ink-2: 58 58 60;
+  /* 次要文字仍按对比度取值，不为了"更轻"牺牲可读性。 */
+  --c-muted: 99 99 104;
   --c-muted-2: 110 110 115;
 
   --c-tile: 22 23 26;
@@ -41,26 +40,27 @@
      踩坑记录：原先 .btn-primary / .step-current 直接用 --c-blue。浅色 #0066CC 恰好够用，
      但暗色 --c-blue 会翻成 #2997FF（那是为**前景**选的明度）→ 白字只有 3.02:1，
      一次审计命中 28 个场景。 */
+  /* 前景蓝保留足够对比度；实心底使用略深的系统蓝，确保白字达到 AA。 */
   --c-blue: 0 102 204;
-  --c-blue-accent: 41 151 255;
-  --c-blue-accent-hover: 92 174 255;
+  --c-blue-accent: 0 122 255;
+  --c-blue-accent-hover: 64 156 255;
   --c-blue-solid: 0 102 204;
   --c-blue-solid-hover: 0 113 227;
   --c-blue-solid-press: 0 85 179;
   --c-blue-hover: 0 113 227;
   --c-blue-press: 0 85 179;
-  --c-blue-soft: 234 242 252;
-  --c-blue-glow: 0 102 204;
+  --c-blue-soft: 232 240 255;
+  --c-blue-glow: 0 122 255;
 
   /* ── 排版令牌（2026-09-18 统一化；来源：多视角审查 C 维度实测）─────────────
      实测问题：字号用了 11 种、行高 1.12–1.33 偏挤、正文 12/14 混用且主次相反、
      行高 < 1.4 共 158 处。令牌化后：字号收敛 6 档、行高按角色、正文单一档。 */
-  --fs-caption: 12px;   /* 唯一小字档（辅助/徽标）——不得更小 */
-  --fs-body: 14px;      /* 正文基准 */
+  --fs-caption: 12px;   /* 辅助 / 徽标 */
+  --fs-body: 15px;      /* 正文基准，接近 iOS 正文阅读尺寸 */
   --fs-body-lg: 16px;   /* 重点正文 / 表单 */
-  --fs-title: 20px;     /* 卡片 / 区块标题 */
-  --fs-h1: 30px;        /* 页面主标题（窄屏） */
-  --fs-h1-wide: 40px;   /* 页面主标题（宽屏） */
+  --fs-title: 17px;     /* 卡片 / 区块标题 */
+  --fs-h1: 32px;        /* 页面主标题（窄屏） */
+  --fs-h1-wide: 38px;   /* 页面主标题（宽屏） */
   --fs-metric: 40px;    /* 仅 KPI 大数字 */
   --lh-caption: 1.5;    /* 辅助行高 */
   --lh-body: 1.6;       /* 正文行高（中文可读下沿之上） */
@@ -80,13 +80,13 @@
   --c-shim-1: 230 231 235;
   --c-shim-2: 245 246 248;
 
-  --sh-0: 0 1px 2px rgb(16 18 22 / .04);
-  --sh-1: 0 2px 6px rgb(16 18 22 / .05), 0 12px 28px rgb(16 18 22 / .07);
-  --sh-2: 0 4px 12px rgb(16 18 22 / .07), 0 24px 56px rgb(16 18 22 / .11);
-  --sh-blue: 0 8px 22px rgb(0 102 204 / .30);
-  --sh-dark: 0 18px 46px rgb(0 0 0 / .34);
+  --sh-0: 0 1px 2px rgb(28 28 30 / .04);
+  --sh-1: 0 6px 18px rgb(28 28 30 / .07);
+  --sh-2: 0 18px 48px rgb(28 28 30 / .14);
+  --sh-blue: 0 8px 20px rgb(0 102 204 / .22);
+  --sh-dark: 0 18px 46px rgb(0 0 0 / .28);
 
-  --ambient: radial-gradient(1100px 380px at 50% -8%, rgb(0 102 204 / .085), transparent 72%);
+  --ambient: radial-gradient(900px 320px at 50% -10%, rgb(0 122 255 / .055), transparent 72%);
   --tile-glow: radial-gradient(closest-side, rgb(41 151 255 / .30), transparent 70%);
 
   --stagger: 55ms;
@@ -102,35 +102,33 @@
 .dark {
   color-scheme: dark;
 
-  --c-canvas: 12 13 15;
-  --c-surface: 26 27 30;
-  --c-surface-2: 34 35 39;
-  --c-surface-3: 30 31 35;
-  --c-line: 46 47 51;
-  --c-line-soft: 38 39 43;
+  --c-canvas: 0 0 0;
+  --c-surface: 28 28 30;
+  --c-surface-2: 44 44 46;
+  --c-surface-3: 58 58 60;
+  --c-line: 56 56 58;
+  --c-line-soft: 42 42 44;
 
   --c-ink: 245 245 247;
-  --c-ink-2: 210 210 215;
-  --c-muted: 154 154 160;
-  --c-muted-2: 138 138 146;      /* 原 #6E6E73 在暗卡 3.40、暗画布 3.83，均不达标 */
+  --c-ink-2: 215 215 220;
+  --c-muted: 174 174 178;
+  --c-muted-2: 152 152 157;
 
   --c-tile: 0 0 0;
   --c-tile-line: 52 53 58;
   --c-on-dark: 255 255 255;
   --c-on-dark-muted: 168 168 174;
 
-  --c-blue: 41 151 255;
-  --c-blue-accent: 41 151 255;        /* 与浅色同值：深色底上的强调蓝与主题无关 */
-  --c-blue-accent-hover: 92 174 255;
-  --c-blue-solid: 10 111 216;         /* 白字 4.91:1（#2997FF 只有 3.02） */
-  /* 暗色下"实心底"不能靠加亮做悬停：白字要 ≥4.5 就必须压住明度，
-     加亮会把它拉回 3.9 甚至 2.3。故暗色悬停改为**同底 + 抬升 + 光晕**表达（见 .btn-primary:hover）。 */
-  --c-blue-solid-hover: 10 111 216;
-  --c-blue-solid-press: 8 87 168;     /* 按压可以更暗（白字 7.15:1），但不能更亮 */
+  --c-blue: 64 156 255;
+  --c-blue-accent: 0 122 255;
+  --c-blue-accent-hover: 64 156 255;
+  --c-blue-solid: 0 102 204;
+  --c-blue-solid-hover: 0 113 227;
+  --c-blue-solid-press: 0 85 179;
   --c-blue-hover: 92 174 255;
   --c-blue-press: 20 130 235;
-  --c-blue-soft: 30 58 92;
-  --c-blue-glow: 41 151 255;
+  --c-blue-soft: 20 54 94;
+  --c-blue-glow: 0 122 255;
 
   --c-ok: 63 207 107;
   --c-ok-soft: 22 53 37;
@@ -142,13 +140,13 @@
   --c-shim-1: 40 41 46;
   --c-shim-2: 52 53 59;
 
-  --sh-0: 0 1px 2px rgb(0 0 0 / .50);
-  --sh-1: 0 2px 8px rgb(0 0 0 / .55), 0 14px 32px rgb(0 0 0 / .45);
-  --sh-2: 0 6px 16px rgb(0 0 0 / .60), 0 28px 64px rgb(0 0 0 / .50);
-  --sh-blue: 0 8px 22px rgb(41 151 255 / .34);
-  --sh-dark: 0 18px 46px rgb(0 0 0 / .60);
+  --sh-0: 0 1px 2px rgb(0 0 0 / .32);
+  --sh-1: 0 8px 24px rgb(0 0 0 / .34);
+  --sh-2: 0 20px 56px rgb(0 0 0 / .48);
+  --sh-blue: 0 8px 20px rgb(0 122 255 / .24);
+  --sh-dark: 0 18px 46px rgb(0 0 0 / .52);
 
-  --ambient: radial-gradient(1100px 380px at 50% -8%, rgb(41 151 255 / .13), transparent 72%);
+  --ambient: radial-gradient(900px 320px at 50% -10%, rgb(0 122 255 / .08), transparent 72%);
   --tile-glow: radial-gradient(closest-side, rgb(41 151 255 / .40), transparent 70%);
 }
 
@@ -167,15 +165,17 @@ html[data-density="compact"] {
   body {
     @apply bg-canvas text-ink font-cjk antialiased;
     margin: 0;
-    font-size: 17px;
+    font-size: 15px;
     line-height: 1.5;
+    letter-spacing: -.012em;
     transition: background-color 320ms cubic-bezier(.22, 1, .36, 1), color 320ms cubic-bezier(.22, 1, .36, 1);
   }
   ::selection { background: rgb(var(--c-blue-soft)); color: rgb(var(--c-ink)); }
-  :focus-visible { outline: 2px solid rgb(var(--c-blue-hover)); outline-offset: 2px; border-radius: 4px; }
-  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-  a { color: inherit; text-decoration: none; }
+  :focus-visible { outline: 3px solid rgb(var(--c-blue) / .38); outline-offset: 2px; border-radius: 8px; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  a { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
   input, select, textarea { font: inherit; color: inherit; }
+  input::placeholder, textarea::placeholder { color: rgb(var(--c-muted-2)); }
 
   /* 细滚动条，深浅色自适应 */
   .scroll-area { scrollbar-width: thin; scrollbar-color: rgb(var(--c-line)) transparent; }
@@ -231,10 +231,48 @@ html.low-motion { --stagger: 0ms; }
   /* ---------------------------------------------------------------------- */
   .t-body { @apply text-sm text-muted; line-height: var(--lh-body); }         /* 14 / 1.6 */
   .t-caption { @apply text-xs text-muted; line-height: var(--lh-caption); line-height: var(--lh-caption); }  /* 12 / 1.5（覆盖 text-xs 自带的 1.33） */
-  .t-title { @apply text-sm font-semibold; line-height: var(--lh-title); }    /* 14 / 1.3 */
+  .t-title { @apply text-[15px] font-semibold; line-height: var(--lh-title); }
   /* 只管字号与行高、**不管颜色** —— 用于把裸 text-xs（自带 1.33）收敛到令牌行高，
      同时不改变原来各自的颜色类（muted / muted2 / ink 等）。 */
-  .t-xs { @apply text-xs; line-height: var(--lh-caption); line-height: var(--lh-caption); }
+  .t-xs { @apply text-xs; line-height: var(--lh-caption); }
+
+  /* iOS 式大标题页头： eyebrow / 标题 / 说明形成稳定三级，操作区独立靠右。 */
+  .page-header { @apply flex flex-col gap-4 md:flex-row md:items-end md:justify-between; }
+  .page-header-main { @apply flex min-w-0 flex-col gap-1.5; }
+  .page-eyebrow { @apply m-0 text-xs font-medium tracking-[.02em] text-muted; line-height: var(--lh-caption); }
+  .page-title { @apply m-0 text-[32px] font-semibold leading-[1.18] tracking-[-.035em] md:text-[38px]; }
+  .page-description { @apply m-0 max-w-[66ch] text-[15px] leading-relaxed text-muted; }
+  .page-header-actions { @apply flex shrink-0 flex-wrap items-center gap-2 md:justify-end; }
+
+  /* 主流程卡：用柔和蓝色而不是深色重块，强调"下一步"，不压迫内容。 */
+  .flow-card {
+    @apply relative overflow-hidden rounded-3 border border-blue/15 bg-surface p-5 shadow-0 md:p-6;
+    background: linear-gradient(135deg, rgb(var(--c-blue-soft)), rgb(var(--c-surface)) 62%);
+  }
+  .flow-icon {
+    @apply flex h-12 w-12 shrink-0 items-center justify-center rounded-2 bg-surface text-blue shadow-0;
+    box-shadow: inset 0 0 0 1px rgb(var(--c-blue) / .10);
+  }
+  .field {
+    @apply min-h-11 rounded-1 border border-line bg-surface px-3.5 py-2.5 text-[15px] text-ink outline-none transition-[border-color,box-shadow,background-color] duration-base;
+  }
+  .field:focus { border-color: rgb(var(--c-blue) / .65); box-shadow: 0 0 0 4px rgb(var(--c-blue) / .10); }
+  .field:disabled { @apply bg-surface2 text-muted2; }
+  .table-field {
+    @apply min-h-9 w-full rounded-[10px] border border-line bg-surface px-2.5 py-1.5 text-right text-sm tabular-nums outline-none transition-[border-color,box-shadow] duration-base;
+  }
+  .table-field:focus { border-color: rgb(var(--c-blue) / .65); box-shadow: 0 0 0 3px rgb(var(--c-blue) / .10); }
+  .table-field:disabled { @apply bg-surface2 text-muted2; }
+
+  .quality-ring {
+    --quality: 50%;
+    @apply relative flex h-28 w-28 shrink-0 items-center justify-center rounded-full;
+    background: conic-gradient(rgb(var(--c-blue)) var(--quality), rgb(var(--c-line-soft)) 0);
+  }
+  .quality-ring::before {
+    content: ''; position: absolute; inset: 9px; border-radius: inherit; background: rgb(var(--c-surface));
+  }
+  .quality-ring > span { @apply relative z-[1] flex flex-col items-center; }
 
 
   /* ---------------------------------------------------------------------- */
@@ -244,11 +282,11 @@ html.low-motion { --stagger: 0ms; }
   /*   · 命中区仍 >= 24px：action-secondary 的按钮 py-2 + text-xs = 34px       */
   /* ---------------------------------------------------------------------- */
   /* 【Tailwind4】@apply 不再能引用 components 层自定义类，展开 t-body 等价样式 */
-  .page-sub { @apply text-sm text-muted max-w-[62ch]; line-height: var(--lh-body); margin: 0; }
-  .action-primary { @apply flex flex-wrap items-center gap-2; }
+  .page-sub { @apply max-w-[66ch] text-[15px] leading-relaxed text-muted; margin: 0; }
+  .action-primary { @apply flex flex-wrap items-center gap-2.5; }
   .action-secondary { @apply flex flex-wrap items-center gap-2; }
-  .action-secondary .btn { @apply px-3.5 py-2 text-xs; }
-  .card-compact { @apply p-[18px]; }
+  .action-secondary .btn { @apply min-h-9 px-3.5 py-2 text-[13px]; }
+  .card-compact { @apply p-5; }
   /* §270 高级设置二级菜单：summary 命中区 >= 24px，展开指示用原生 marker */
   .adv-group { @apply rounded-3 bg-surface shadow-[inset_0_0_0_1px_rgb(var(--c-line))]; }
   .adv-summary {
@@ -263,10 +301,10 @@ html.low-motion { --stagger: 0ms; }
 
   /* · 按钮 · 五态齐备：默认 / 悬停 / 按压 / 聚焦 / 不可用 */
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-full whitespace-nowrap
-           text-sm font-medium px-5 py-2.5 select-none
-           transition-[background-color,color,box-shadow,transform,border-color]
-           duration-base ease-std active:scale-95 disabled:cursor-not-allowed;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-full whitespace-nowrap
+           text-[15px] font-medium px-[18px] py-2.5 select-none
+           transition-[background-color,color,box-shadow,transform,border-color,opacity]
+           duration-base ease-std active:scale-[.97] disabled:cursor-not-allowed;
   }
   /* 实心主按钮：底用 --c-blue-solid（**不是**前景蓝）。
      悬停/按压缩放色由 --c-blue-solid-hover / -press 承担；暗色下 hover 与实底同值 ——
@@ -277,25 +315,25 @@ html.low-motion { --stagger: 0ms; }
     background: rgb(var(--c-blue-solid-hover)); @apply -translate-y-px shadow-blue;
   }
   .btn-primary:active:not(:disabled) { background: rgb(var(--c-blue-solid-press)); }
-  .btn-ghost { @apply text-blue shadow-[inset_0_0_0_1px_currentColor] bg-transparent; }
-  .btn-ghost:hover:not(:disabled) { @apply bg-blue/10 -translate-y-px; }
-  .btn-quiet { @apply bg-surface2 text-ink2 shadow-[inset_0_0_0_1px_rgb(var(--c-line-soft))]; }
-  .btn-quiet:hover:not(:disabled) { @apply bg-surface3 shadow-[inset_0_0_0_1px_rgb(var(--c-line))]; }
-  .btn-danger { @apply text-danger shadow-[inset_0_0_0_1px_currentColor] bg-transparent; }
+  .btn-ghost { @apply bg-transparent text-blue; }
+  .btn-ghost:hover:not(:disabled) { @apply bg-blue/10; }
+  .btn-quiet { @apply bg-surface2 text-ink; }
+  .btn-quiet:hover:not(:disabled) { @apply bg-surface3; }
+  .btn-danger { @apply bg-transparent text-danger; }
   .btn-danger:hover:not(:disabled) { @apply bg-danger-soft; }
-  .btn:disabled { @apply bg-surface2 text-muted2 shadow-[inset_0_0_0_1px_rgb(var(--c-line-soft))] translate-y-0; }
+  .btn:disabled { @apply bg-surface2 text-muted2 opacity-60 translate-y-0; }
   .btn-block { @apply w-full; }
 
   /* · 卡片 · 静态只用 hairline，阴影仅出现在悬停态（守住既定美术风格） */
   .card {
-    @apply bg-surface rounded-3 p-[26px] shadow-[inset_0_0_0_1px_rgb(var(--c-line)),var(--sh-0)]
-           transition-[transform,box-shadow,background-color] duration-slow ease-rise;
+    @apply bg-surface rounded-3 p-5 shadow-[inset_0_0_0_1px_rgb(var(--c-line)),var(--sh-0)]
+           transition-[transform,box-shadow,background-color] duration-slow ease-rise md:p-6;
   }
-  .card-hover:hover { @apply -translate-y-[3px] shadow-[inset_0_0_0_1px_rgb(var(--c-line)),var(--sh-1)]; }
+  .card-hover:hover { @apply -translate-y-0.5 shadow-[inset_0_0_0_1px_rgb(var(--c-line)),var(--sh-1)]; }
   /* 【Tailwind4】展开 card/card-hover，避免 @apply 自定义类 */
-  .card-interactive { @apply bg-surface rounded-3 p-[26px] shadow-[inset_0_0_0_1px_rgb(var(--c-line)),var(--sh-0)] transition-[transform,box-shadow,background-color] duration-slow ease-rise cursor-pointer; }
-  .card-interactive:hover { @apply -translate-y-[3px] shadow-[inset_0_0_0_1px_rgb(var(--c-line)),var(--sh-1)]; }
-  .card-flat { @apply bg-surface rounded-3 p-[26px] shadow-[inset_0_0_0_1px_rgb(var(--c-line)),var(--sh-0)] transition-[transform,box-shadow,background-color] duration-slow ease-rise; }
+  .card-interactive { @apply bg-surface rounded-3 p-5 shadow-[inset_0_0_0_1px_rgb(var(--c-line)),var(--sh-0)] transition-[transform,box-shadow,background-color] duration-slow ease-rise cursor-pointer md:p-6; }
+  .card-interactive:hover { @apply -translate-y-0.5 shadow-[inset_0_0_0_1px_rgb(var(--c-line)),var(--sh-1)]; }
+  .card-flat { @apply bg-surface rounded-3 p-5 shadow-[inset_0_0_0_1px_rgb(var(--c-line)),var(--sh-0)] transition-[transform,box-shadow,background-color] duration-slow ease-rise md:p-6; }
   .card-flat:hover { @apply translate-y-0 shadow-[inset_0_0_0_1px_rgb(var(--c-line))]; }
 
   /* 深色主面板：加深 + 蓝色径向光晕，是全局唯一的高对比焦点 */
@@ -313,7 +351,7 @@ html.low-motion { --stagger: 0ms; }
 
   /* · 标签 · 状态切换只做底色与文字色交叉过渡，不做位移（避免列表抖动） */
   .chip {
-    @apply inline-flex items-center gap-1.5 rounded-full px-[11px] py-[5px]
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1
            text-xs font-semibold leading-tight whitespace-nowrap
            transition-[background-color,color,transform] duration-base ease-std; line-height: var(--lh-caption);
   }
@@ -329,11 +367,11 @@ html.low-motion { --stagger: 0ms; }
      窄屏必须换成两段式（信息整行 / 操作另起一行两端对齐），否则 chip + 按钮
      会把行撑出横向滚动。basis-full 负责强制换行，md 以上恢复单行。 */
   .row {
-    @apply flex flex-wrap items-center gap-x-4 gap-y-2.5 py-[var(--row-pad-y)] border-b border-linesoft rounded-1
+    @apply flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-1 px-2 py-[var(--row-pad-y)]
            transition-[background-color] duration-base ease-std;
   }
-  .row:last-child { @apply border-b-0; }
-  .row:hover { @apply bg-surface3; }
+  .row + .row { box-shadow: inset 0 1px 0 rgb(var(--c-line-soft)); }
+  .row:hover { @apply bg-surface2; }
   /* 只用 flex-grow / flex-shrink / flex-basis 长写，绝不用 flex-1 简写：
      flex-1 会展开成 flex:1 1 0%，覆盖掉 basis-full，换行规则就静默失效了。 */
   .row-main { @apply flex min-w-0 grow shrink basis-full flex-col gap-1 md:basis-auto; }
@@ -380,8 +418,8 @@ html.low-motion { --stagger: 0ms; }
   .eyebrow { @apply flex items-center gap-2.5 text-xs font-semibold tracking-[.08em] uppercase text-blue; line-height: var(--lh-caption); }
   .eyebrow span { @apply normal-case tracking-normal font-normal text-muted; }
 
-  .section-head { @apply flex items-center gap-4 mb-4 flex-wrap; }
-  .section-head h2 { @apply m-0 text-[22px] font-semibold tracking-[-.01em]; }
+  .section-head { @apply mb-4 flex flex-wrap items-center gap-3; }
+  .section-head h2 { @apply m-0 text-[17px] font-semibold tracking-[-.018em]; }
   .section-head .link { @apply ml-auto; }
 
   /* · 玻璃层 · 顶栏与二级导航 */
@@ -391,10 +429,10 @@ html.low-motion { --stagger: 0ms; }
   .dark .glass-light { background: rgb(var(--c-surface) / .72); }
 
   /* · 分段控件 · 滑动指示器 */
-  .seg { @apply relative inline-flex p-[3px] rounded-full; background: rgb(var(--c-ink) / .06); }
+  .seg { @apply relative inline-flex p-[3px] rounded-full; background: rgb(var(--c-ink) / .055); }
   .dark .seg { background: rgb(255 255 255 / .08); }
   .seg button {
-    @apply relative z-[2] rounded-full px-[14px] py-[6px] text-xs
+    @apply relative z-[2] min-h-8 rounded-full px-[15px] py-[6px] text-[13px]
            transition-colors duration-base ease-std; line-height: var(--lh-caption);
     color: rgb(var(--c-muted));
   }
@@ -412,53 +450,58 @@ html.low-motion { --stagger: 0ms; }
   .seg-on-dark { background: rgb(255 255 255 / .08); }
 
   /* · 平台标签（跟随系统 / 亮色 / 暗色） */
-  .theme-switch { @apply inline-flex items-center gap-1 rounded-full p-[3px]; background: rgb(var(--c-ink) / .06); }
+  .theme-switch { @apply inline-flex items-center gap-0.5 rounded-full p-[3px]; background: rgb(var(--c-ink) / .055); }
   .dark .theme-switch { background: rgb(255 255 255 / .08); }
-  .theme-switch button { @apply rounded-full p-[6px] transition-colors duration-base ease-std; color: rgb(var(--c-muted)); }
+  .theme-switch button { @apply flex h-8 w-8 items-center justify-center rounded-full transition-colors duration-base ease-std; color: rgb(var(--c-muted)); }
   .theme-switch button:hover { color: rgb(var(--c-ink)); }
   .theme-switch button[aria-pressed='true'] { @apply bg-surface text-blue shadow-0; }
 
   /* · 步骤指示器 · 当前步高亮并轻微放大 */
-  .step { @apply rounded-full px-[15px] py-[7px] text-xs font-semibold whitespace-nowrap
-                 bg-surface text-muted shadow-[inset_0_0_0_1px_rgb(var(--c-line))]
+  .step { @apply min-h-8 rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap
+                 bg-surface2 text-muted
                  transition-[background-color,color,box-shadow,transform] duration-slow ease-rise; line-height: var(--lh-caption); }
-  .step-done { @apply text-ok shadow-[inset_0_0_0_1px_currentColor] bg-ok-soft; }
-  .step-current { @apply bg-blue-solid text-white scale-[1.04] shadow-blue; }
+  .step-done { @apply bg-ok-soft text-ok; }
+  .step-current { @apply bg-blue-solid text-white shadow-blue; }
 
   /* · 拖拽上传区 */
   .dropzone {
     @apply flex flex-col items-center justify-center gap-3 text-center cursor-pointer
-           bg-surface shadow-[inset_0_0_0_1px_rgb(var(--c-line))] rounded-4
-           transition-[box-shadow,transform,background-color] duration-slow ease-rise;
+           rounded-3 border border-dashed border-blue/35 bg-blue-soft/35
+           transition-[box-shadow,transform,background-color,border-color] duration-slow ease-rise;
   }
-  .dropzone:hover { @apply -translate-y-0.5 bg-surface2 shadow-1; box-shadow: inset 0 0 0 1.5px rgb(var(--c-blue) / .45), var(--sh-1); }
-  .dropzone:hover .dz-icon { transform: translateY(-4px) scale(1.06); }
-  .dz-icon { transition: transform 620ms cubic-bezier(.34, 1.4, .64, 1); }
+  .dropzone:hover { @apply -translate-y-0.5 border-blue/60 bg-blue-soft/60 shadow-1; }
+  .dropzone:hover .dz-icon { transform: translateY(-3px) scale(1.04); }
+  .dz-icon {
+    @apply flex h-16 w-16 items-center justify-center rounded-2 bg-surface text-blue shadow-0;
+    box-shadow: inset 0 0 0 1px rgb(var(--c-blue) / .08);
+    transition: transform 620ms cubic-bezier(.34, 1.4, .64, 1);
+  }
 
-  /* · 进度轨道 · 宽度过渡 900ms，深色面板内的发光条 */
-  .track { @apply h-2 rounded-full overflow-hidden; background: rgb(255 255 255 / .14); }
-  .dark .track { background: rgb(255 255 255 / .10); }
+  /* · 进度轨道 · 浅色系统面板中的细进度条 */
+  .track { @apply h-2 rounded-full overflow-hidden; background: rgb(var(--c-line-soft)); }
   .track > i {
     @apply block h-full rounded-full transition-[width] duration-progress ease-rise;
-    background: linear-gradient(90deg, rgb(var(--c-blue-press)), rgb(var(--c-blue)));
-    box-shadow: 0 0 18px rgb(var(--c-blue-glow) / .55);
+    background: rgb(var(--c-blue));
   }
 
-  /* · 进度环（W2-1 §4.4）· 深色面板内，运行中显示已跑轮次与 ETA 的锚点
-     环心数字与环同源：stroke-dashoffset 用真实 percent，数字用 count-up 值。 */
-  .progress-ring { @apply relative shrink-0; width: 108px; height: 108px; }
+  /* · 进度环 · 环心数字与环同源，颜色随明暗主题切换 */
+  .progress-ring { @apply relative shrink-0; width: 112px; height: 112px; }
   .progress-ring-svg { @apply block h-full w-full; transform: rotate(-90deg); }
-  .progress-ring-track { fill: none; stroke: rgb(255 255 255 / .14); stroke-width: 8; }
+  .progress-ring-track { fill: none; stroke: rgb(var(--c-line-soft)); stroke-width: 8; }
   .progress-ring-fill {
-    fill: none; stroke: rgb(var(--c-blue-accent)); stroke-width: 8; stroke-linecap: round;
+    fill: none; stroke: rgb(var(--c-blue)); stroke-width: 8; stroke-linecap: round;
     transition: stroke-dashoffset 900ms cubic-bezier(.22, 1, .36, 1);
-    filter: drop-shadow(0 0 8px rgb(var(--c-blue-glow) / .55));
   }
   .progress-ring-value {
-    @apply absolute inset-0 flex flex-col items-center justify-center font-latin tabular-nums; color: #fff;
+    @apply absolute inset-0 flex flex-col items-center justify-center font-latin tabular-nums; color: rgb(var(--c-ink));
   }
-  .progress-ring-value b { @apply text-[22px] font-semibold tracking-[-.02em]; line-height: 1.1; }
-  .progress-ring-value em { @apply text-[11px] not-italic text-ondarkmuted; line-height: 1.2; }
+  .progress-ring-value b { @apply text-[23px] font-semibold tracking-[-.025em]; line-height: 1.1; }
+  .progress-ring-value em { @apply text-[11px] not-italic text-muted; line-height: 1.2; }
+
+  .progress-panel {
+    @apply relative overflow-hidden rounded-3 border border-line bg-surface p-5 shadow-0 md:p-7;
+    background: linear-gradient(135deg, rgb(var(--c-blue-soft) / .55), rgb(var(--c-surface)) 58%);
+  }
 
   /* · 时间线 */
   .tl-row { @apply flex items-center gap-3 px-2.5 py-[var(--tl-row-pad-y)] rounded-1 transition-colors duration-base ease-std; }
@@ -483,98 +526,70 @@ html.low-motion { --stagger: 0ms; }
     background-size: 400% 100%;
   }
 
-  /* · 移动端底部标签栏 · 选中态用一层柔和的软底而非硬描边 */
+  /* · 移动端底部标签栏 · iOS 式无底色选中态 */
   .tab {
-    @apply relative flex-1 flex flex-col items-center justify-center gap-1 rounded-2
-           text-xs font-medium transition-colors duration-slow ease-rise; line-height: var(--lh-caption);
+    @apply relative flex-1 flex flex-col items-center justify-center gap-0.5
+           text-[10px] font-medium transition-colors duration-slow ease-rise; line-height: 1.2;
     color: rgb(var(--c-muted));
   }
-  .tab svg { @apply w-[22px] h-[22px] transition-transform duration-slow ease-spring; }
-  .tab::before {
-    content: ''; position: absolute; inset: 8px 14px; border-radius: 16px; background: rgb(var(--c-blue-soft));
-    opacity: 0; transform: scale(.86);
-    transition: opacity 320ms cubic-bezier(.22, 1, .36, 1), transform 320ms cubic-bezier(.34, 1.4, .64, 1);
-  }
+  .tab svg { @apply h-[23px] w-[23px] transition-transform duration-slow ease-spring; }
   .tab > * { position: relative; }
   .tab:active svg { transform: scale(.9); }
-  .tab[aria-selected='true'] { color: rgb(var(--c-blue)); }
-  /* §215 · W3-7①（对比度令牌判定第一次跑就抓到的真实缺口）：选中态文字压在 .tab::before
-     的 --c-blue-soft 软底上，暗色侧 --c-blue 只有 3.84（12px 小字要 4.5）。补偿沿用本仓
-     已有形状（.dark .chip-blue 同理）：暗色提一档到 --c-blue-hover ⇒ 实测 4.93。浅色侧本来
-     就 4.93，不动 —— 改动面只影响暗色移动布局。 */
-  .dark .tab[aria-selected='true'] { color: rgb(var(--c-blue-hover)); }
-  .tab[aria-selected='true']::before { opacity: 1; transform: none; }
+  .tab[aria-selected='true'], .dark .tab[aria-selected='true'] { color: rgb(var(--c-blue)); }
   .tab[aria-selected='true'] svg { transform: translateY(-1px); }
 
-  /* · 左侧固定导航（2026-09-18）·
-     原 `.nav-link`（顶栏横向药丸）已随顶部一级导航一并删除 —— 决策四同步：
-     一级导航迁入侧栏后，旧类的引用为 0，留着就是死样式。
-     侧栏用真实令牌：深色底 = --c-tile 家族（#16171A）做纵向渐变；
-     左上角溢光直接用 --tile-glow（原本就是为深色底准备的蓝色辉光）；
-     选中态 = --c-blue-accent 16% 底 + 30% 描边 + 左侧 3×20 强调条。 */
-  .side-nav { background: linear-gradient(180deg, rgb(28 29 33) 0%, rgb(16 17 22) 100%); }
-  .dark .side-nav { background: linear-gradient(180deg, rgb(23 24 28) 0%, rgb(14 15 18) 100%); }
+  /* · 左侧固定导航 · 半透明系统面板，而不是传统后台的深色侧栏 */
+  .side-nav {
+    background: rgb(var(--c-surface) / .88);
+    backdrop-filter: blur(30px) saturate(180%);
+    -webkit-backdrop-filter: blur(30px) saturate(180%);
+  }
   .side-glow {
-    /* ⚠ left 不能用负值：负偏移会让元素矩形越出视口左缘，UI 门禁的「横向零溢出」
-       判定的是**元素矩形**（不是视觉是否被裁切），实测就这么被判红过。
-       父级 overflow:hidden 只裁视觉，不会让 getBoundingClientRect 变小。
-       故这里左对齐到 0，靠 width 控制溢光范围。 */
-    position: absolute; left: 0; top: -60px; width: 260px; height: 220px;
-    background: var(--tile-glow); pointer-events: none;
+    position: absolute; left: 0; top: -80px; width: 260px; height: 240px;
+    background: radial-gradient(closest-side, rgb(var(--c-blue) / .10), transparent 72%);
+    pointer-events: none;
   }
   .theme-cycle {
-    @apply flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px]
+    @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-full
            transition-colors duration-base ease-std;
-    color: rgb(255 255 255 / .50);
+    color: rgb(var(--c-muted));
   }
-  .theme-cycle:hover { color: #fff; background: rgb(255 255 255 / .10); }
+  .theme-cycle:hover { color: rgb(var(--c-ink)); background: rgb(var(--c-surface-3)); }
   .side-edge {
     position: absolute; right: 0; top: 0; bottom: 0; width: 1px;
-    background: rgb(255 255 255 / .08); pointer-events: none;
+    background: rgb(var(--c-line)); pointer-events: none;
   }
   .logo-box {
-    @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-white;
-    background: rgb(255 255 255 / .07);
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12);
+    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] text-blue;
+    background: rgb(var(--c-blue-soft));
+    box-shadow: inset 0 0 0 1px rgb(var(--c-blue) / .08);
   }
-  /* 导航行：208×46（折叠态 40×40）—— 命中区远大于 WCAG 2.5.8 的 24×24 */
   .side-link {
-    @apply relative flex h-[46px] w-full items-center gap-3 rounded-[10px] px-3
-           text-sm font-medium transition-colors duration-base ease-std;
-    color: rgb(255 255 255 / .66);
+    @apply relative flex h-11 w-full items-center gap-3 rounded-[12px] px-3
+           text-[15px] font-medium transition-colors duration-base ease-std;
+    color: rgb(var(--c-muted));
   }
-  .side-link::before {
-    content: ''; position: absolute; left: 0; top: 50%; translate: 0 -50%;
-    width: 3px; height: 20px; border-radius: 2px;
-    background: rgb(var(--c-blue-accent));
-    opacity: 0; transition: opacity 200ms cubic-bezier(.4, 0, .2, 1);
-  }
-  .side-link:hover { color: #fff; background: rgb(255 255 255 / .07); }
+  .side-link::before { display: none; }
+  .side-link:hover { color: rgb(var(--c-ink)); background: rgb(var(--c-surface-3) / .72); }
   .side-link[aria-current='page'] {
-    color: #fff;
-    background: rgb(var(--c-blue-accent) / .16);
-    box-shadow: inset 0 0 0 1px rgb(var(--c-blue-accent) / .30);
+    color: rgb(var(--c-blue));
+    background: rgb(var(--c-blue-soft));
   }
-  .side-link[aria-current='page']::before { opacity: 1; }
-  /* 折叠态：40×40 图标格。
-     ⚠ 必须用「后定义的同优先级类」覆盖，不能靠 class 属性里 `h-10` 去压 `h-[46px]` ——
-     Tailwind 的胜负由**生成样式表里的顺序**决定，与 class 属性书写顺序无关，
-     那样写会时灵时不灵。故这里显式定义一个 rail 变体，放在 .side-link 之后。 */
-  .side-link--rail { @apply h-10 justify-center rounded-[10px] px-0; }
+  .side-link--rail { @apply h-11 justify-center rounded-[12px] px-0; }
   .side-ico { @apply flex h-5 w-5 shrink-0 items-center justify-center; }
   .side-label { @apply min-w-0 truncate; }
   .collapse-btn {
-    @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px]
+    @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-full
            transition-colors duration-base ease-std;
-    color: rgb(255 255 255 / .50);
+    color: rgb(var(--c-muted));
   }
-  .collapse-btn:hover { color: #fff; background: rgb(255 255 255 / .10); }
+  .collapse-btn:hover { color: rgb(var(--c-ink)); background: rgb(var(--c-surface-3)); }
   .collapse-row {
-    @apply flex h-8 w-full shrink-0 items-center gap-2 rounded-[8px] px-2
+    @apply flex h-9 w-full shrink-0 items-center gap-2 rounded-full px-2.5
            text-xs font-medium transition-colors duration-base ease-std; line-height: var(--lh-caption);
-    color: rgb(255 255 255 / .50);
+    color: rgb(var(--c-muted));
   }
-  .collapse-row:hover { color: #fff; background: rgb(255 255 255 / .10); }
+  .collapse-row:hover { color: rgb(var(--c-ink)); background: rgb(var(--c-surface-3)); }
 
   /* 注：原 .nav-icon（搜索 / 通知图标）已随那两个**假控件**一并移除 ——
      它们没有按钮外壳、没有 onClick，却带 cursor:pointer 与悬停动效，
@@ -607,8 +622,15 @@ html.low-motion { --stagger: 0ms; }
   .rule { @apply h-px bg-linesoft; }
   .rule-dark { @apply h-px bg-tileline; }
 
+  /* · 浮层 · 更轻的遮罩与更大的圆角，移动端呈现底部动作面板感 */
+  .dialog-overlay { @apply fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-5; }
+  .dialog-backdrop { @apply absolute inset-0 bg-black/35; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .dialog-surface {
+    @apply relative z-10 w-full rounded-[24px] border border-line bg-surface shadow-2;
+  }
+
   .toast-item {
-    @apply inline-flex items-center gap-3 rounded-full px-5 py-[11px] text-sm bg-tile text-ondark shadow-2;
+    @apply inline-flex items-center gap-3 rounded-[18px] px-4 py-3 text-sm bg-tile text-ondark shadow-2;
     border: 1px solid rgb(var(--c-tile-line));
     animation: toastIn 320ms cubic-bezier(.34, 1.4, .64, 1) both;
   }
@@ -635,4 +657,10 @@ html.low-motion { --stagger: 0ms; }
 
   .mini-row { @apply flex items-center justify-between gap-4 text-sm; }
   .mini-row .mv { @apply font-latin font-medium tabular-nums; }
+}
+
+@media (max-width: 833px) {
+  .toast-item { max-width: min(92vw, 36rem); }
+  .dialog-overlay { align-items: flex-end; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .dialog-surface { border-radius: 26px; }
 }

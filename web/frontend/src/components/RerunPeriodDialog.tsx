@@ -19,7 +19,7 @@ import { useEffect, useState } from 'react'
 import type { TplRerunOptions } from '../types'
 import { api } from '../lib/api'
 import { errorMessage } from '../lib/errors'
-import { Button, ConfirmDialog } from './ui'
+import { ConfirmDialog } from './ui'
 
 export function RerunPeriodDialog({
   templateId, open, onClose, onConfirm,
@@ -119,9 +119,7 @@ export function RerunPeriodDialog({
           </p>
         </div>
       )}
-      <div className="mt-3 flex justify-end">
-        <Button variant="ghost" onClick={onClose}>取消</Button>
-      </div>
+
     </ConfirmDialog>
   )
 }

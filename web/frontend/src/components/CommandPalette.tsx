@@ -123,9 +123,9 @@ export function CommandPalette({ open, commands, onClose }: Props) {
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-5 pt-[12vh]">
+    <div className="dialog-overlay items-start pt-[10vh]">
       <div
-        className="absolute inset-0 bg-black/45 backdrop-blur-[2px]"
+        className="dialog-backdrop"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -134,7 +134,7 @@ export function CommandPalette({ open, commands, onClose }: Props) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${baseId}-title`}
-        className="card relative z-10 flex w-full max-w-[640px] flex-col overflow-hidden !p-0"
+        className="dialog-surface flex max-w-[640px] flex-col overflow-hidden"
       >
         <h2 id={`${baseId}-title`} className="sr-only">命令面板</h2>
         <div className="border-b border-linesoft px-4 py-3">

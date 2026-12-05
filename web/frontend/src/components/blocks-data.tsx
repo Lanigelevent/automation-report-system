@@ -15,7 +15,7 @@ import type { Dataset } from '../types'
 /* --------------------------------------------------------------------------- */
 /* 指标卡                                                                        */
 /* --------------------------------------------------------------------------- */
-export function KpiCard({ label, value, unit, foot, footTone = 'muted', bar, barColor, decimals = 0 }: {
+export function KpiCard({ label, value, unit, foot, footTone = 'muted', bar, barColor, decimals = 0, icon }: {
   label: string
   value: number
   unit: string
@@ -24,21 +24,23 @@ export function KpiCard({ label, value, unit, foot, footTone = 'muted', bar, bar
   bar: number
   barColor: string
   decimals?: number
+  icon?: ReactNode
 }) {
   const shown = useCountUp(value, decimals)
   const toneCls = footTone === 'muted' ? 'text-muted' : `text-${footTone}`
   return (
-    <Card hover className="flex flex-col gap-2.5">
-      <span className="t-body">{label}</span>
-      <span className="flex items-baseline gap-2">
-        <b className="metric-kpi">{shown}</b>
-        <span className="t-body">{unit}</span>
+    <Card hover className="relative flex flex-col gap-3">
+      <span className="t-body font-medium text-muted">{label}</span>
+      {icon ? <span aria-hidden className="absolute right-5 top-5 flex h-8 w-8 items-center justify-center rounded-[10px] bg-surface2 text-muted md:right-6 md:top-6">{icon}</span> : null}
+      <span className="flex items-baseline gap-1.5">
+        <b className="metric-kpi !text-[40px]">{shown}</b>
+        <span className="text-sm text-muted">{unit}</span>
       </span>
-      <span className="h-[5px] overflow-hidden rounded-full bg-linesoft">
+      <span className="h-1 overflow-hidden rounded-full bg-linesoft">
         <i className="block h-full rounded-full transition-[width] duration-progress ease-rise"
            style={{ width: `${bar}%`, background: barColor }} />
       </span>
-      <span className={`text-sm ${toneCls}`}>{foot}</span>
+      <span className={`t-caption ${toneCls}`}>{foot}</span>
     </Card>
   )
 }

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Button, Card, Chip, Eyebrow, Icons, SectionHead, StateBlock } from '../components/ui'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Button, Card, Chip, Icons, PageHeader, SectionHead, StateBlock } from '../components/ui'
 import { DataRow, KpiCard, RowSkeleton } from '../components/blocks'
 import { OnboardingGuide } from '../components/OnboardingGuide'
 import { RerunPeriodDialog } from '../components/RerunPeriodDialog'
@@ -154,25 +154,36 @@ export function Dashboard({
 
   return (
     <div className="flex flex-col gap-6 md:gap-8">
-      <header className="flex flex-col gap-3 md:flex-row md:items-end md:gap-6">
-        <div className="flex flex-col gap-2">
-          <Eyebrow label="工作台">{today()}</Eyebrow>
-          <h1 className="m-0 text-[30px] font-semibold leading-[1.3] tracking-[-.018em] md:text-[40px]">
-            {hourGreeting()}，今日概览
-          </h1>
-          <p className="page-sub">
-            {stats
-              ? `${stats.monitoredProjects ? `${stats.monitoredProjects} 个在监项目 · ` : ''}${stats.totalDatasets} 个数据批次 · 校验通过率 ${stats.validatedRatio}%`
-              : '正在读取项目概况…'}
-          </p>
-        </div>
-        <div className="flex flex-col items-start gap-2 md:ml-auto md:items-end md:pb-1">
-          {/* 主路径：选一份汇总表 → 直接生成。两个控件同组，一眼看出是一步操作。 */}
-          <div className="action-primary">
+      <PageHeader
+        eyebrow={`工作台 · ${today()}`}
+        title={`${hourGreeting()}，今日概览`}
+        description={stats
+          ? `${stats.monitoredProjects ? `${stats.monitoredProjects} 个在监项目 · ` : ''}${stats.totalDatasets} 个数据批次 · 校验通过率 ${stats.validatedRatio}%`
+          : '正在读取项目概况…'}
+        actions={(
+          <Button variant="quiet" icon={<Icons.download />} disabled={exporting} onClick={() => void handleExport()}>
+            {exporting ? '正在导出…' : '导出总览'}
+          </Button>
+        )}
+      />
+
+      {/* 主路径单独成卡：选模板与生成是同一个动作，低频操作退到下方。 */}
+      <section className="flow-card" aria-label="生成新报表">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="flow-icon"><Icons.doc className="h-6 w-6" /></span>
+            <div className="flex min-w-0 flex-col gap-1">
+              <h2 className="m-0 text-[19px] font-semibold tracking-[-.02em]">从汇总表生成新报表</h2>
+              <p className="m-0 max-w-[56ch] text-sm leading-relaxed text-muted">
+                选择一份汇总表，直接追加数据并导出 PDF；不需要先上传现场数据。
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               ref={selectRef}
               aria-label="汇总表（仅模板运行用）"
-              className="rounded-1 border border-line bg-surface2 px-3 py-2.5 text-sm outline-none transition-colors duration-base focus:border-blue"
+              className="field min-w-0 sm:w-[240px]"
               value={effTplId}
               onChange={(e) => setTplId(e.target.value)}
               disabled={!tplOptions.length}
@@ -184,6 +195,7 @@ export function Dashboard({
             </select>
             <Button
               variant="primary"
+              icon={<Icons.plus />}
               disabled={!effTplId}
               onClick={() => void onGenerateFromTemplate(effTplId)}
               title="直接用这份汇总表追加数据并出 PDF，不需要先上传现场数据"
@@ -191,27 +203,20 @@ export function Dashboard({
               直接用汇总表生成
             </Button>
           </div>
-          {/* §270 低频操作退到第二行并降级：不再与主 CTA 抢视线，核心操作仍直达。
-              【§335】两行右边缘本来就齐，但**左边缘参差**（上一行有下拉框更宽）⇒
-              看起来像"没对齐"。不能靠改宽度硬凑（那会挤压主按钮），改用一条细分隔线
-              明确「这是另一个操作组」—— 分组比对齐更能解释这种宽度差。 */}
-          <div className="action-secondary mt-0.5 border-t border-linesoft pt-2 md:w-full md:justify-end"
-               aria-label="其他操作">
-            {/* 【§96】重跑某一期：某期数据不对时，不必整批重跑 */}
-            <Button
-              variant="quiet"
-              disabled={!effTplId}
-              onClick={() => setRerunOpen(true)}
-              title="回到某一期之前的状态，把该期及其后续期次重跑（该期之前的数据不变）"
-            >
-              重跑某一期
-            </Button>
-            <Button variant="quiet" disabled={exporting} onClick={() => void handleExport()}>
-              {exporting ? '正在导出…' : '导出总览'}
-            </Button>
-          </div>
         </div>
-      </header>
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-blue/10 pt-3">
+          <span className="t-caption text-muted">需要修正某一期？</span>
+          <Button
+            variant="ghost"
+            className="!min-h-8 !px-2 !py-1 t-caption"
+            disabled={!effTplId}
+            onClick={() => setRerunOpen(true)}
+            title="回到某一期之前的状态，把该期及其后续期次重跑（该期之前的数据不变）"
+          >
+            重跑某一期
+          </Button>
+        </div>
+      </section>
 
       {/* 【W2-1 §4.2】首启三步引导：横幅式（不遮罩），可跳过；判据全部取真实扫描结果 */}
       {showOnboarding && onDismissOnboarding ? (
@@ -231,23 +236,27 @@ export function Dashboard({
           foot={stats?.pendingToday ? `其中 ${stats.pendingToday} 批今日到期` : '暂无今日到期批次'}
           footTone={stats?.pendingToday ? 'warn' : 'muted'}
           bar={Math.min(100, (stats?.pendingDatasets ?? 0) * 12)} barColor="rgb(var(--c-warn))"
+          icon={<Icons.clock className="h-4 w-4" />}
         />
         <KpiCard
           label="生成中报表" value={stats?.runningTasks ?? 0} unit="份"
           foot={stats?.runningTasks ? '任务队列执行中' : '当前无排队任务'}
           bar={Math.min(100, (stats?.runningTasks ?? 0) * 34)} barColor="rgb(var(--c-blue))"
+          icon={<Icons.refresh className="h-4 w-4" />}
         />
         <KpiCard
           label="本周已交付" value={stats?.deliveredThisWeek ?? 0} unit="份"
           foot="自动登记交付台账"
           footTone="ok"
           bar={Math.min(100, (stats?.deliveredThisWeek ?? 0) * 12)} barColor="rgb(var(--c-ok))"
+          icon={<Icons.checkCircle className="h-4 w-4" />}
         />
         <KpiCard
           label="超限预警" value={stats?.overLimit ?? 0} unit="处"
           foot={stats?.overLimit ? '需现场复核确认' : '全部测点在阈值内'}
           footTone={stats?.overLimit ? 'danger' : 'muted'}
           bar={Math.min(100, (stats?.overLimit ?? 0) * 8)} barColor="rgb(var(--c-danger))"
+          icon={<Icons.alert className="h-4 w-4" />}
         />
       </div>
 
@@ -306,8 +315,18 @@ export function Dashboard({
             rule-dark / link-on-dark）—— 它们在浅底上都是错的。 */}
         <Card>
           <SectionHead title="数据质量" />
-          <div className="metric-xl">{stats ? stats.validatedRatio.toFixed(1) : '0.0'}%</div>
-          <div className="mt-2 t-body">本周校验通过率（全部在监项目）</div>
+          <div className="flex items-center gap-5">
+            <div className="quality-ring" style={{ '--quality': `${stats?.validatedRatio ?? 0}%` } as CSSProperties}>
+              <span>
+                <b className="metric !text-[26px]">{stats ? stats.validatedRatio.toFixed(1) : '0.0'}%</b>
+                <small className="t-caption text-muted">通过率</small>
+              </span>
+            </div>
+            <div className="min-w-0">
+              <div className="text-[15px] font-semibold">本周校验通过率</div>
+              <p className="m-0 mt-1 t-caption leading-relaxed text-muted">全部在监项目的实时汇总，异常批次会同步出现在待处理列表中。</p>
+            </div>
+          </div>
           <div className="rule my-4" />
           <div className="flex flex-col gap-2.5">
             {[

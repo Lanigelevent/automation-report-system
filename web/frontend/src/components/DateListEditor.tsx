@@ -15,7 +15,7 @@ import { Button } from './ui'
 import { errorMessage } from '../lib/errors'
 import type { TplConfigField } from '../types'
 
-const INPUT = 'rounded-1 border border-line bg-surface px-2.5 py-1.5 t-body'
+const INPUT = 'field font-mono !text-sm'
 
 /** 与后端同一正则口径：YYYY-MM-DD / YYYY/MM/DD / YYYY年M月D日（随本组件从面板搬来） */
 const DATE_TOKEN = /(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?/g

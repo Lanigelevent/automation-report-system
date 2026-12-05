@@ -10,9 +10,7 @@ import { Segmented, Toggle } from './ui'
 import { isPerRound } from '../lib/runparams'
 import type { RunParams } from '../types'
 
-const INPUT =
-  'rounded-1 border border-line bg-surface2 px-3 py-2.5 text-sm outline-none ' +
-  'transition-colors duration-base focus:border-blue'
+const INPUT = 'field'
 
 export function RunParamsFields({
   runParams,
@@ -33,7 +31,7 @@ export function RunParamsFields({
           <label className="t-title" htmlFor="k">逐轮轮数 K</label>
           <input
             id="k" type="number" min={1} max={365} step={1}
-            className="w-[120px] rounded-1 border border-line bg-surface2 px-3 py-2.5 text-sm outline-none transition-colors duration-base focus:border-blue"
+            className="field w-[120px]"
             value={runParams.rounds}
             onChange={(e) => onSave({ rounds: Number(e.target.value) })}
           />

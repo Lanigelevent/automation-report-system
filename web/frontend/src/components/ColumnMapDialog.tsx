@@ -46,7 +46,7 @@ export function ColumnMapDialog({
                 <span className="w-[110px] shrink-0 t-title">{label}</span>
                 <select
                   aria-label={label}
-                  className="min-w-0 flex-1 rounded-1 border border-line bg-surface2 px-3 py-2 text-sm outline-none transition-colors duration-base focus:border-blue"
+                  className="field min-w-0 flex-1"
                   value={mapping[key]}
                   onChange={(e) => setMapping((m) => ({ ...m, [key]: e.target.value }))}
                 >

@@ -161,6 +161,44 @@ export const Icons = {
       <path d="M10.4 10.8v6M13.6 10.8v6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
     </svg>
   ),
+  plus: ({ className = base }: IconProps) => (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  ),
+  clock: ({ className = base }: IconProps) => (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M12 7.5V12l3.2 2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
+  checkCircle: ({ className = base }: IconProps) => (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.8" />
+      <path d="m8.4 12.2 2.3 2.3 4.9-5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
+  alert: ({ className = base }: IconProps) => (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M10.3 4.9 3.1 17.2A1.8 1.8 0 0 0 4.7 20h14.6a1.8 1.8 0 0 0 1.6-2.8L13.7 4.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M12 9v4.2M12 16.7h.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  ),
+  folder: ({ className = base }: IconProps) => (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2h6a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+    </svg>
+  ),
+  download: ({ className = base }: IconProps) => (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 4v11m0 0 4-4m-4 4-4-4M5 16v3h14v-3" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
+  chevronRight: ({ className = 'w-4 h-4' }: IconProps) => (
+    <svg className={className} viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path d="m7.5 5 5 5-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
 }
 
 /* --------------------------------------------------------------------------- */
@@ -281,7 +319,7 @@ export function Toggle({ id, checked, label, disabled = false, onChange }: {
       htmlFor={id}
       className={`flex select-none items-center gap-2.5 ${disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'}`}
     >
-      <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors duration-base ease-std ${checked ? 'bg-blue-solid' : 'bg-linesoft'}`}>
+      <span className={`relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-base ease-std ${checked ? 'bg-blue-solid' : 'bg-linesoft'}`}>
         <input
           id={id}
           type="checkbox"
@@ -291,7 +329,7 @@ export function Toggle({ id, checked, label, disabled = false, onChange }: {
           onChange={(e) => onChange(e.target.checked)}
         />
         <span
-          className={`absolute top-[3px] h-[18px] w-[18px] rounded-full bg-white shadow-0 transition-transform duration-slow ease-spring ${checked ? 'translate-x-[23px]' : 'translate-x-[3px]'}`}
+          className={`absolute top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-0 transition-transform duration-slow ease-spring ${checked ? 'translate-x-[22px]' : 'translate-x-[2px]'}`}
         />
       </span>
       <span className={`text-sm ${disabled ? 'text-muted2' : ''}`}>{label}</span>
@@ -409,6 +447,34 @@ export function SectionHead({ title, extra, action }: {
   )
 }
 
+/** 全站统一的 iOS 式大标题页头，保证所有操作页面的信息层级一致。 */
+export function PageHeader({ eyebrow, meta, title, description, actions, status }: {
+  eyebrow?: string
+  meta?: ReactNode
+  title: ReactNode
+  description?: ReactNode
+  actions?: ReactNode
+  status?: ReactNode
+}) {
+  return (
+    <header className="page-header">
+      <div className="page-header-main">
+        {eyebrow || meta ? (
+          <p className="page-eyebrow">
+            {eyebrow}{meta ? <span>{meta}</span> : null}
+          </p>
+        ) : null}
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <h1 className="page-title">{title}</h1>
+          {status}
+        </div>
+        {description ? <p className="page-description">{description}</p> : null}
+      </div>
+      {actions ? <div className="page-header-actions">{actions}</div> : null}
+    </header>
+  )
+}
+
 export function Eyebrow({ label, children }: { label: string; children?: ReactNode }) {
   return (
     <div className="eyebrow">
@@ -510,9 +576,9 @@ export function ConfirmDialog({
 
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-5">
+    <div className="dialog-overlay">
       <div
-        className="absolute inset-0 bg-black/45 backdrop-blur-[2px]"
+        className="dialog-backdrop"
         onClick={() => { if (!busy) onCancel() }}
         aria-hidden="true"
       />
@@ -521,11 +587,11 @@ export function ConfirmDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
-        className="card relative z-10 w-full max-w-[560px] !p-6 md:!p-7"
+        className="dialog-surface max-w-[560px] p-6"
       >
-        <h2 id="confirm-title" className="m-0 mb-3 text-[22px] font-semibold tracking-[-.01em]">{title}</h2>
-        <div className="text-sm leading-relaxed text-ink2">{children}</div>
-        <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+        <h2 id="confirm-title" className="m-0 mb-3 text-[20px] font-semibold tracking-[-.02em]">{title}</h2>
+        <div className="text-[15px] leading-relaxed text-ink2">{children}</div>
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button ref={cancelRef} variant="quiet" disabled={busy} onClick={onCancel}>{cancelLabel}</Button>
           <Button variant="danger" disabled={busy || confirmDisabled} onClick={onConfirm}>
             {busy ? '正在执行…' : confirmLabel}

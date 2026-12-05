@@ -116,7 +116,7 @@ export function ConfigPanel({
           <label className="t-title" htmlFor="tpl">报表模板（汇总表）</label>
           <select
             id="tpl"
-            className="rounded-1 border border-line bg-surface2 px-3 py-2.5 text-sm outline-none transition-colors duration-base focus:border-blue"
+            className="field"
             value={templateId}
             onChange={(e) => onTemplateId(e.target.value)}
           >
@@ -147,7 +147,7 @@ export function ConfigPanel({
           <label className="t-title" htmlFor="daily">日报表（可选）</label>
           <select
             id="daily"
-            className="rounded-1 border border-line bg-surface2 px-3 py-2.5 text-sm outline-none transition-colors duration-base focus:border-blue"
+            className="field"
             value={runParams.dailyPath ?? ''}
             onChange={(e) => onSave({ dailyPath: e.target.value || null })}
           >

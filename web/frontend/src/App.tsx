@@ -683,7 +683,7 @@ export function App() {
         {offline ? (
           <div
             role="alert"
-            className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-1 border border-danger bg-danger-soft px-3 py-2.5"
+            className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-3 border border-danger/25 bg-danger-soft/70 px-4 py-3"
           >
             <span className="t-title text-danger">与后端连接中断</span>
             <span className="t-caption">{offline}</span>

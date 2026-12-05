@@ -95,16 +95,16 @@ export function ProgressPanel({ title, percent, stepText, running, simulated, fo
 }) {
   const shown = useCountUp(percent, 0, 700)
   return (
-    <div className="card-dark relative overflow-hidden rounded-4 !p-6 md:!p-8">
-      <div className="flex items-center justify-between gap-6">
-        <div>
-          <div className="flex items-center gap-2.5 text-[21px] font-semibold tracking-[-.01em]">
+    <div className="progress-panel">
+      <div className="flex items-center justify-between gap-5">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5 text-[20px] font-semibold tracking-[-.02em]">
             {title}
-            {simulated ? <span className="chip chip-dark">沙箱模拟</span> : null}
+            {simulated ? <span className="chip chip-warn">沙箱模拟</span> : null}
           </div>
-          <div className="mt-1.5 text-sm text-ondarkmuted">{stepText}</div>
+          <div className="mt-1.5 text-sm text-muted">{stepText}</div>
           {running && eta ? (
-            <div className="mt-1 text-xs text-ondarkmuted" data-testid="progress-eta">{eta}</div>
+            <div className="mt-1 t-caption text-muted" data-testid="progress-eta">{eta}</div>
           ) : null}
         </div>
         {/* 运行中改用进度环（W2-1 §4.4）：环心百分比，环下轮次。
@@ -117,7 +117,7 @@ export function ProgressPanel({ title, percent, stepText, running, simulated, fo
         )}
       </div>
       <div className="track mt-5"><i style={{ width: `${percent}%` }} /></div>
-      <div className="mt-4 flex flex-wrap items-center gap-x-8 gap-y-2 text-sm text-ondarkmuted">
+      <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         {footer}
         {action ? <span className="ml-auto">{action}</span> : null}
       </div>

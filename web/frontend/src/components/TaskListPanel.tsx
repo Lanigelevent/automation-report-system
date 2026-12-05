@@ -12,7 +12,7 @@
  * 原依赖模板数是早期复制粘贴的残留，行数变化才是该触发重排的信号。
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Card, Chip, ConfirmDialog, Eyebrow, Icons, SectionHead, StateBlock } from './ui'
+import { Button, Card, Chip, ConfirmDialog, Icons, PageHeader, SectionHead, StateBlock } from './ui'
 import { RowSkeleton } from './blocks'
 import { isTaskRunning } from '../constants/status'
 import { useStagger } from '../hooks'
@@ -103,13 +103,14 @@ export function TaskListPanel({
 
   return (
     <div className="flex flex-col gap-6 md:gap-8">
-      <header className="flex flex-col gap-2">
-        <Eyebrow label="报表任务">执行队列与历史</Eyebrow>
-        <h1 className="m-0 text-[30px] font-semibold leading-[1.3] tracking-[-.018em] md:text-[40px]">报表任务</h1>
-        <p className="page-sub">
-          进度会自动更新；网络短暂中断后接着显示，不用重新打开。
-        </p>
-      </header>
+      <PageHeader
+        eyebrow="报表任务 · 执行队列与历史"
+        title="报表任务"
+        description="进度会自动更新；网络短暂中断后接着显示，不用重新打开。"
+        actions={items.length ? (
+          <Button variant="primary" icon={<Icons.plus />} onClick={() => onNavigate('import')}>去创建任务</Button>
+        ) : undefined}
+      />
 
       <Card className="card-flat">
         <SectionHead
@@ -120,9 +121,7 @@ export function TaskListPanel({
               {/* 列表为空时不显示「去创建任务」：空状态块里已有同一目的地的主按钮
                   （「去导入数据」）。两个按钮相隔几十像素却做同一件事，
                   用户会以为它们不同 —— 留一个更清楚。有任务时才作为头部快捷入口保留。 */}
-              {items.length ? (
-                <Button onClick={() => onNavigate('import')}>去创建任务</Button>
-              ) : null}
+
               {/* 【§336d · A】「清空全部记录」是**不可逆**的破坏性动作，此前与左侧
                   「去创建任务」同为普通描边按钮，只在文案上区分 ⇒ 视觉层级把两者
                   摆在同一位阶（实测基线截图：两个按钮边框色、字号完全一致）。
@@ -187,7 +186,7 @@ export function TaskListPanel({
               type="search"
               placeholder="按标题搜索任务…"
               aria-label="搜索报表任务"
-              className="w-full rounded-1 border border-line bg-surface2 px-3 py-2 text-sm outline-none transition-colors duration-base focus:border-blue md:w-[320px]"
+              className="field w-full md:w-[320px]"
               value={taskQuery}
               onChange={(e) => setTaskQuery(e.target.value)}
             />
