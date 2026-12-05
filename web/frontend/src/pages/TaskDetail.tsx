@@ -310,7 +310,7 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onGen
           </Chip>
         )}
         actions={(
-          <>
+          <div className="hidden items-center gap-2 md:flex">
             {running ? (
               <Button variant="danger" icon={<Icons.stop />} onClick={() => void handleCancel()}>停止任务</Button>
             ) : (
@@ -323,7 +323,7 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onGen
             ) : (
               <Button variant="primary" disabled>下载报表</Button>
             )}
-          </>
+          </div>
         )}
       />
 

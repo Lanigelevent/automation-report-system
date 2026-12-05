@@ -83,7 +83,7 @@ export function ConfigPanel({
             ⚠ 不缩写标题、不缩字号：「汇总表配置与报表生成参数」每个词各对应一处真实配置，
             砍掉哪个都会让用户以为少了一项；字号是卡片标题的视觉基线，单独改会显得"这不是标题"。 */}
         <div className="section-head flex-col items-stretch gap-1 md:flex-row md:items-center md:gap-4">
-          <h2 className="m-0 text-[22px] font-semibold tracking-[-.01em]">汇总表配置与报表生成参数</h2>
+          <h2 className="m-0 text-[18px] font-semibold tracking-[-.02em]">汇总表配置与报表生成参数</h2>
           {/* `items-start` + 展开控件的 `mt-[3px]`：摘要可能折成两行（模板名长时），
               展开控件若垂直居中会悬在第二行基线旁、看起来像"配错了行"。
               顶对齐 + 3px 微调 = 与摘要**首行**基线齐平（`t-body` 17px 与 `t-caption`

@@ -1016,21 +1016,18 @@ describe('侧栏主题控件', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(true)
   })
 
-  it('移动端顶栏也有同一套主题控件，不只桌面端能改', async () => {
-    window.localStorage.setItem('monitor-theme', 'light')
-    mocked.patchSettings.mockResolvedValue({ theme: 'dark', lowMotion: false })
-    const user = userEvent.setup()
+  it('移动端顶栏不再重复放置主题控件，外观统一由设置页修改', () => {
     renderShell({ route: 'home' })
 
-    await user.click(within(mobileBar()).getByRole('button', { name: '暗色' }))
-
-    await waitFor(() => expect(mocked.patchSettings).toHaveBeenCalledWith({ theme: 'dark' }))
+    expect(within(mobileBar()).queryByRole('group', { name: '外观主题' })).toBeNull()
+    expect(within(mobileBar()).queryByRole('button', { name: '暗色' })).toBeNull()
+    expect(within(mobileBar()).getByRole('button', { name: '打开命令面板' })).toBeTruthy()
   })
 
   it('静态头像只是标识，不假装能点', () => {
     renderShell({ route: 'home' })
-    // 侧栏与顶栏各一个
-    expect(screen.getAllByRole('img', { name: '用户头像（静态标识）' })).toHaveLength(2)
+    // iOS 式移动端顶栏做减法：头像只保留在桌面侧栏，移动端不再重复占位。
+    expect(screen.getAllByRole('img', { name: '用户头像（静态标识）' })).toHaveLength(1)
   })
 })
 

@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "created": "2026-11-16",
+  "created": "2026-12-05",
   "tool": "tools/_visual_regression.py",
   "engine": "msedge",
-  "engine_version": "157.0.4341.46",
+  "engine_version": "158.0.4370.45",
   "playwright_note": "venv 内 Python Playwright（非 npm 依赖）；浏览器用系统 Edge 通道",
   "viewport": [
     1440,
@@ -30,8 +30,8 @@
       "scenario": "home",
       "theme": "light",
       "file": "home.light.png",
-      "sha256": "b1fed267ce8f6a3e6c2dca23bb4ad6ee64369d2cd388a751a2baca8c26242b86",
-      "bytes": 182885,
+      "sha256": "3a233bcb847da61523387dcd032c9c98d594bbe64a87a4c649f0c911459d6572",
+      "bytes": 186156,
       "width": 1440,
       "height": 900
     },
@@ -39,8 +39,8 @@
       "scenario": "home",
       "theme": "dark",
       "file": "home.dark.png",
-      "sha256": "c5fdd75a1bb07f7161028d6a736bc093fc3f0bff4fd79e86db0f7f0dc85a5595",
-      "bytes": 188879,
+      "sha256": "1e3d850948d33078747b3bfc41d62208e346886a577bab0147ed108265d53156",
+      "bytes": 206966,
       "width": 1440,
       "height": 900
     },
@@ -48,8 +48,8 @@
       "scenario": "import",
       "theme": "light",
       "file": "import.light.png",
-      "sha256": "314ed39bb1d906ac725da2f8e0d8a507a9d8c0ba7ba68d0343860c59770e0347",
-      "bytes": 188060,
+      "sha256": "55d17120d69dd0dd0392e0defe83521426f719ffea078b1f6385416d6b6c2143",
+      "bytes": 153112,
       "width": 1440,
       "height": 900
     },
@@ -57,8 +57,8 @@
       "scenario": "import",
       "theme": "dark",
       "file": "import.dark.png",
-      "sha256": "7bc026504bd87b54f3554c148dd85a8d44b0c6531bbf3a4bb1398766c1135012",
-      "bytes": 194517,
+      "sha256": "2839e407f9e56834c1775500215c50900c99801d52cdb70bde8860a8eabd29bc",
+      "bytes": 150688,
       "width": 1440,
       "height": 900
     },
@@ -66,8 +66,8 @@
       "scenario": "task-list",
       "theme": "light",
       "file": "task-list.light.png",
-      "sha256": "67c552cd639f993b0888f38b2c3af23eaebdcf364586b4c37073663bb6e20c12",
-      "bytes": 141754,
+      "sha256": "98eedd7fc14a456a2de72868b2dae0c55d685a3af450675c400f4219b8353ee2",
+      "bytes": 111231,
       "width": 1440,
       "height": 900
     },
@@ -75,8 +75,8 @@
       "scenario": "task-list",
       "theme": "dark",
       "file": "task-list.dark.png",
-      "sha256": "38e4df778e1b3c3f83289efa6368b6546d2bc59c1aebe01d320a3561a3589e56",
-      "bytes": 147720,
+      "sha256": "2000613a146be601432de617a4a94008b2cd1bef9daa8856840c268c3d0c0d3b",
+      "bytes": 108908,
       "width": 1440,
       "height": 900
     },
@@ -84,8 +84,8 @@
       "scenario": "task-detail",
       "theme": "light",
       "file": "task-detail.light.png",
-      "sha256": "8dd39b4e7cc298b479ba45fee532c5b8e857b177ad353e9535eab2df669d7273",
-      "bytes": 207742,
+      "sha256": "842ed8a61df91fae77525c20a786adc8bc414b9e307ee1b1b3dc45db76a9938c",
+      "bytes": 224330,
       "width": 1440,
       "height": 900
     },
@@ -93,8 +93,8 @@
       "scenario": "task-detail",
       "theme": "dark",
       "file": "task-detail.dark.png",
-      "sha256": "b112eccd6d15c2a3e0bc9ae11f61c209677076086fd3b629025e9b70b3284da7",
-      "bytes": 212847,
+      "sha256": "85c4f3240e99539765e1a3f0d791a250492da51d02b29c9ef834e19112ffbdf4",
+      "bytes": 206759,
       "width": 1440,
       "height": 900
     },
@@ -102,8 +102,8 @@
       "scenario": "settings",
       "theme": "light",
       "file": "settings.light.png",
-      "sha256": "9c2cb3af207b38991d7850aa59b4484d9d071bf7e706749b964bebf6ea09a4de",
-      "bytes": 175949,
+      "sha256": "36f85778683ab4314051c83fadd0daf997bfbbf1ae7d5f589f60db0b9d78de08",
+      "bytes": 148226,
       "width": 1440,
       "height": 900
     },
@@ -111,8 +111,8 @@
       "scenario": "settings",
       "theme": "dark",
       "file": "settings.dark.png",
-      "sha256": "4d0b74b0f085f40ba71afc2d7b9ea20d05dbeb8e0df0c25f75c80d249eb6b70c",
-      "bytes": 183967,
+      "sha256": "029ae0e448401ef5cbd6018885588abb161ddf4193191289d991df7ca388ee53",
+      "bytes": 147664,
       "width": 1440,
       "height": 900
     }

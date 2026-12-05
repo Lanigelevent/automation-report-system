@@ -344,8 +344,6 @@ function AppBar({ title, onBack, engine, onOpenPalette }: {
         {/* 移动端此前**完全没有**引擎模式标记（桌面端有，移动端整缺）——
             而"这份报表是沙箱模拟跑的还是真 WPS 跑的"必须无法被误读，是本项目红线。 */}
         <EngineBadge engine={engine} compact />
-        <ThemeSwitch />
-        <span className="avatar !h-[30px] !w-[30px]" role="img" aria-label="用户头像（静态标识）" />
       </div>
     </div>
   )

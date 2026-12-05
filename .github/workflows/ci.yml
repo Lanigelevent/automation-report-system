@@ -67,7 +67,9 @@ jobs:
         run: |
           python -m pytest -q tests/test_block_header.py tests/test_affected_selection.py tests/test_archive_cleanup_plan.py tests/test_backup_retention.py 2>&1 | Tee-Object -FilePath pytest.log
           if ($LASTEXITCODE -ne 0) {
-            Get-Content pytest.log -Tail 40 | ForEach-Object { Write-Host "::error::$_" }
+            # annotation 每步有数量上限 ⇒ 只打**关键行**（错误/断言/失败用例），别被代码片段挤掉
+            Get-Content pytest.log | Select-String -Pattern 'FAILED|^E |Error|assert' |
+              Select-Object -Last 8 | ForEach-Object { Write-Host "::error::$($_.Line.Trim())" }
             exit 1
           }
 
@@ -83,7 +85,9 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # 22 而不是 20：本仓前端工具链（vite 8 / vitest 5）的 engines 要求高版本，
+          # Node 20 下 vitest 起来就在 undici 里崩（§515 实测）；本机开发也是 v22。
+          node-version: "22"
           cache: npm
           cache-dependency-path: web/frontend/package-lock.json
 
