@@ -1017,7 +1017,7 @@ describe('侧栏主题控件', () => {
   })
 
   it('移动端顶栏不再重复放置主题控件，外观统一由设置页修改', () => {
-    renderShell({ route: 'home' })
+    renderShell({ route: 'home', onOpenPalette: vi.fn() })
 
     expect(within(mobileBar()).queryByRole('group', { name: '外观主题' })).toBeNull()
     expect(within(mobileBar()).queryByRole('button', { name: '暗色' })).toBeNull()
