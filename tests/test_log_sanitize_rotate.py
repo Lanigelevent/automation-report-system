@@ -42,7 +42,7 @@ import pytest  # noqa: E402
 # 脱敏的契约本身是「`<盘>:/Users/<用户名>/` → `~`」，**与当前账户无关**，
 # 故按该形态自建占位样本 —— 同时让三条用例在任何账户下都判定同一件事。
 # （占位名不是真实账号，不触发 PII 守卫；`test_settings_pii` 查的是落盘 settings。）
-_SAMPLE_HOME = "C:/Users/样例用户"
+_SAMPLE_HOME = "<user>"
 
 
 def test_sanitize_hides_home():
@@ -306,7 +306,7 @@ def test_home_pattern_only_whitelists_home_longer_than_three(monkeypatch):
     monkeypatch.setattr(_log.os.path, "expanduser", lambda *a, **k: "HOM")    # 3 字符
     pat3 = _log._build_home_pattern()
     assert "HOM" not in pat3.pattern, "3 字符不得进精确分支（否则盘符会被当账号抹掉）"
-    assert pat3.search("D:/Users/someone/x") is not None, "兜底正则必须仍在"
+    assert pat3.search("<user>/x") is not None, "兜底正则必须仍在"
 
 
 def test_exact_secret_pattern_min_length_is_inclusive(monkeypatch):

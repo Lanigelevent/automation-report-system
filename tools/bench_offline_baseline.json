@@ -1,0 +1,21 @@
+{
+  "note": "离线纯函数基准（§515）。只抓算法级退化：慢于基线 3.0× 判红；快于 0.3× 只提示。机器=本机（同时是 CI runner self-hosted）。",
+  "measured": "2026-12-05",
+  "unit": "us_per_call (median of 3 repeats)",
+  "us_per_call": {
+    "expect_nj": 0.149,
+    "expect_refs(3合1)": 0.8119,
+    "infer_round": 0.8525,
+    "parse_cur_base": 0.3415,
+    "coerce_*(7合1)": 0.4965,
+    "random_params_problem": 7.9188
+  },
+  "iterations": {
+    "expect_nj": 400000,
+    "expect_refs(3合1)": 200000,
+    "infer_round": 200000,
+    "parse_cur_base": 200000,
+    "coerce_*(7合1)": 100000,
+    "random_params_problem": 50000
+  }
+}

@@ -5,7 +5,7 @@
 
 > **性质**：`docs/` 树内唯一导航。回答「读哪份、哪份权威、旧文档去哪了」。
 > 维护规则：同一事实只在权威处写正文，其余位置只放指针；失效/被取代的文档不删，原文进 `records/`（归档非删除）。
-> **合并说明**：2026-12-03 本次合并由 60+ 份说明性文档收敛为 8 份日常文档 + `THIRD-PARTY.md` + `records/` 原文；映射见 §7 与 [MIGRATION-2026-12-03.md](MIGRATION-2026-12-03.md)。
+> **合并说明**：2026-12-03 本次合并由 60+ 份说明性文档收敛为 8 份日常文档 + `THIRD-PARTY.md` + `records/` 原文；映射见 §7 与 `MIGRATION-2026-12-03.md`（内部记录，未随公开仓发布）。
 
 ## 1. 阅读路径
 
@@ -13,7 +13,7 @@
 |---|---|
 | **要用它**（最终用户） | 根 [README.md](../README.md) → [USAGE.md](USAGE.md) → 卡住查 [TROUBLESHOOTING.md](TROUBLESHOOTING.md) §2 |
 | **要改它**（维护者） | [ARCHITECTURE.md](ARCHITECTURE.md) → [CONTRIBUTING.md](CONTRIBUTING.md) → [TESTING.md](TESTING.md) → [DECISIONS.md](DECISIONS.md) |
-| **要装/发它**（发版执行者） | [OPERATIONS.md](OPERATIONS.md) → `release/README.md`（未随公开仓发布） → [TROUBLESHOOTING.md](TROUBLESHOOTING.md) §7–§8 |
+| **要装/发它**（发版执行者） | [OPERATIONS.md](OPERATIONS.md) → `release/README.md`（内部记录，未随公开仓发布） → [TROUBLESHOOTING.md](TROUBLESHOOTING.md) §7–§8 |
 | **要评估它** | 根 README（边界）→ ARCHITECTURE §1/§8（局限）→ TESTING §9（门禁边界） |
 | **接手** | 根 [AGENTS.md](../AGENTS.md) → `memory/工作现场.md`（内部记录，未随公开仓发布） → `records/TODO.md`（内部记录，未随公开仓发布） → `records/开发日志.md`（内部记录，未随公开仓发布） 最近一轮「诚实边界」 |
 
@@ -31,7 +31,7 @@
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 铁律、红线、作用域纪律、提交、改动联动清单、审查自查、注释规范、归档条款、安全、陷阱 A 类清单 | 技术机制（ARCHITECTURE） |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | 症状→定位→处置→预防、用户速查、更新/门禁排障、陷阱稳定条目 | 陷阱台账原文（records/archive-…/工程陷阱清单.md） |
 | [THIRD-PARTY.md](THIRD-PARTY.md) | 公开项目引用台账：来源与仓库地址、引用部分、位置、许可证、依据 | 各上游条款与 lock |
-| [MIGRATION-2026-12-03.md](MIGRATION-2026-12-03.md) | 本次合并策略、文件映射、去重、待确认、验证、回滚 | 日常事实 |
+| `MIGRATION-2026-12-03.md`（内部记录，未随公开仓发布） | 本次合并策略、文件映射、去重、待确认、验证、回滚 | 日常事实 |
 
 **根目录保留的权威原文（不并入日常文档）**：
 
@@ -39,7 +39,7 @@
 |---|---|
 | [AGENTS.md](../AGENTS.md) | 会话约束/命令/真机 E2E 纪律/作用域纪律的**唯一权威正文**（docs/CONTRIBUTING.md 为读者视图） |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | 门禁/审查清单/注释规范/归档条款全文（docs/CONTRIBUTING.md 为摘要） |
-| `release/README.md`（未随公开仓发布） | 发版流水线命令、判据与次序的**唯一权威** |
+| `release/README.md`（内部记录，未随公开仓发布） | 发版流水线命令、判据与次序的**唯一权威** |
 | `memory/`（内部记录，未随公开仓发布） | 仓内跨会话记忆（M1 工作现场 / M3 口径与偏好 / M4 会话日志）；不复制 `docs/` 事实 |
 | `web/README.md` | Web 组件契约（接口一览与运行方式），保留原位 |
 | [LICENSE](../LICENSE) | 许可证全文（⚠ 与 README 声明的 Apache-2.0 待同步，见 MIGRATION 待确认 #1） |
@@ -123,7 +123,7 @@
 | `records/TODO.md` + `records/TODO_归档_已关闭.md` | 待办唯一源 + 已关闭历史台账 | 只追加；完成时回填判据 |
 | `records/开发日志.md` + `records/开发日志_卷1~卷29.md` | 逐轮工作历史（主文件 + 29 卷） | 逐字冻结，不回改标题 |
 | `records/releases/` | 157 份发布说明 + 120 份 SBOM + 121 份 SHA256SUMS（共 398 份） | 只增不改 |
-| `records/reports/` | 56 份审查/验收/评审报告 + `icons/` 资产 49 份 | 只增不改 |
+| `records/reports/` | 58 份审查/验收/评审报告 + `icons/` 资产 49 份 | 只增不改 |
 | `records/archive/` | 旧 `docs/archive/`（51 份，含 engineering-assurance 目录） | 冻结 |
 | `records/memory/会话日志/` | 16 份按日会话日志快照 | 冻结（活动副本在 memory/） |
 | `records/archive-2026-12-03-doc-restructure/` | 本次合并前的说明性文档原文（45 份，含 analysis/） | 历史快照，不用于现场决策 |

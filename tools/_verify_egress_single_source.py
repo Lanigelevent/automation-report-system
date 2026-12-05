@@ -92,16 +92,22 @@ def tracked_py() -> list[str]:
 
 
 def _is_egress_call(node: ast.Call) -> bool:
-    """这个 Call 是不是"真的把请求发出去"的形状：直接调 urlopen，或 getattr 取 urlopen。"""
+    """"真的把请求发出去"的形状：urlopen / build_opener，或 getattr 取它们。
+
+    §514：netguard 为逐跳校验重定向改成 `build_opener(_GuardedRedirect(...)).open(...)`，
+    "出口"的实现形态变了但**收口边界没变** ⇒ 判据同步认两种形态（不是放宽：全仓受控目录
+    里出现任一形态仍只在单源文件里被允许，别处出现一律判红）。
+    """
     fn = node.func
-    if isinstance(fn, ast.Attribute) and fn.attr == "urlopen":
+    names = ("urlopen", "build_opener")
+    if isinstance(fn, ast.Attribute) and fn.attr in names:
         return True
-    if isinstance(fn, ast.Name) and fn.id == "urlopen":
+    if isinstance(fn, ast.Name) and fn.id in names:
         return True
-    # 绕过形态：getattr(mod, "urlopen")（外层调的是 getattr，参数里有 "urlopen" 字面量）
+    # 绕过形态：getattr(mod, "urlopen"/"build_opener")（外层调 getattr，参数带字面量）
     name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else "")
     if name == "getattr":
-        return any(isinstance(a, ast.Constant) and a.value == "urlopen" for a in node.args)
+        return any(isinstance(a, ast.Constant) and a.value in names for a in node.args)
     return False
 
 
@@ -180,7 +186,7 @@ def check(hits: dict[str, int], policy: dict, probed: dict[str, bool]) -> list[s
             problems.append("登记了出口但文件里已数不到：%s ⇒ 豁免条目要删掉（陈旧登记也是红，"
                             "否则豁免面只会越积越大）" % f)
     if hits.get(src_rel, 0) < 1:
-        problems.append("单源 %s 里数不到 urlopen ⇒ 扫描面或单源实现塌了 ⇒ **不许**把零发现当通过"
+        problems.append("单源 %s 里数不到出口（urlopen / build_opener）⇒ 扫描面或单源实现塌了 ⇒ **不许**把零发现当通过"
                         % src_rel)
 
     # ② 出口层实测
@@ -251,7 +257,7 @@ def run_selftest() -> int:
         ("陈旧豁免（文件已无出口）→ 必须判红", True,
          check({src_rel: 1}, pol(egressExemptions=[
              {"file": "tools/_gone.py", "sites": 1, "reason": "x"}]), probed)),
-        ("单源塌掉（netguard 里数不到 urlopen）→ 必须判红", True,
+        ("单源塌掉（netguard 里数不到出口形态）→ 必须判红", True,
          check({"tools/_probe_a.py": 1}, pol(), probed)),
         ("出口层实测失败 → 必须判红", True,
          check(clean_hits, pol(), {"schemeHostWhitelist": False, "iriToUriEscape": True})),

@@ -37,7 +37,7 @@ VALIDATION = FRONTEND / "src" / "components" / "ValidationCard.tsx"
 STORAGE = FRONTEND / "src" / "components" / "StorageCard.tsx"
 SETTINGS = FRONTEND / "src" / "pages" / "Settings.tsx"
 TEST = "src/pages/Settings.test.tsx"
-NODE = r"C:\Users\ZCX\AppData\Local\node-portable\node-v22.20.0-win-x64\node.exe"
+NODE = r"<user>\AppData\Local\node-portable\node-v22.20.0-win-x64\node.exe"
 
 MUTATIONS = [
     (

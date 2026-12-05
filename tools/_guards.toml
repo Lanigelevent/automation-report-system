@@ -1040,6 +1040,15 @@ selftest = true
 local_consumer = false
 
 [[guard]]
+id = "_verify_except_trace"
+path = "tools/_verify_except_trace.py"
+purpose = "宽捕获『有没有说明理由』的棘轮守卫（§514 · 承接全量审查 P1-2）。判据只看结构：Exception/BaseException/bare 分支体内须有 raise / 日志族调用 / 注释三者之一，否则记「未说明」；与 `tools/_except_trace_baseline.json`（**按分支代码指纹**，不含行号）比多重集 ⇒ 新增即判红、收敛只提示。语法错误的文件直接判红（少扫的部分永不会命中）。--selftest 五格。手跑：py -3 -X utf8 tools/_verify_except_trace.py --selftest"
+scope = "static"
+ci_form = "selftest"
+selftest = true
+local_consumer = false
+
+[[guard]]
 # 【评审报告 2026-10-25 P1-4 · §125 轮】本地/CI 两通道**结论对账**：
 #   本地 run_all_tests（逐文件子进程）与 CI（单进程 pytest tests）执行同一批套件，
 #   仓库实测过"单进程红、逐文件绿"的分歧事故（tests/_win32_stub.py 的模块身份分裂）⇒

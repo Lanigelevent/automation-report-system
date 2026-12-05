@@ -13,7 +13,7 @@
 | 前置 | 要求 | 说明 |
 |---|---|---|
 | Python | 3.13+（本机实测 3.14.6），一律 `py -3` | 后端 venv 需 `--system-site-packages`，以继承系统 Python 的 `win32com` / `openpyxl` |
-| Node.js | 20+ | 前端产物**不入库**，出包前必须本机构建；便携 Node 位置见 ``records/archive-2026-12-03-doc-restructure/维护者指南.md``（未随公开仓发布） §六 |
+| Node.js | 20+ | 前端产物**不入库**，出包前必须本机构建；便携 Node 位置见 ``records/archive-2026-12-03-doc-restructure/维护者指南.md``（内部记录，未随公开仓发布） §六 |
 | WPS | **仅**真机 E2E / UAT 需要 | 下方默认门禁是纯 CPU，不需要 WPS |
 | `data/` | 基准夹具目录，**不入库** | 全新 clone 缺失时会有套件判红 —— 环境缺失，不是代码缺陷 |
 
@@ -43,7 +43,7 @@ cd web/frontend && npx tsc --noEmit && npm run lint && npm run build
 
 py -3 tools/_verify_doc_meta.py --selftest  # 文档里的套件数/门禁数/后端契约数须与实际一致
 
-# 后端契约测试（2026-10-03 起入 CI 阻断；改 web/backend 必跑，现行 952 项）
+# 后端契约测试（2026-10-03 起入 CI 阻断；改 web/backend 必跑，现行 954 项）
 web/backend/.venv/Scripts/python.exe -m pytest web/backend/tests -q
 ```
 
@@ -69,7 +69,7 @@ py -3 tests/run_all_tests.py --with-e2e --with-pack --with-web   # 169 套件（
 3. **不要并发驱动 WPS**：真机 E2E 期间不要再跑其他 COM 联调；**不要用 `taskkill /F` 杀 exe**
    （会留挂起 WPS 与孤儿工作簿）。
    ⚠ **2026-10-20 补充的三条真机纪律**（都是实战踩出来的，详见
-   `维护者指南`（未随公开仓发布） §4.2/§4.3/§4.4）：
+   `维护者指南`（内部记录，未随公开仓发布） §4.2/§4.3/§4.4）：
    - 🔴 **同名文件不能同时打开（会致 WPS 报错）** ⇒ **单个真机用例后必须先完全关闭
      WPS 进程**，再进行下一步测试（用户明确要求，跨会话必须记住）；
    - 🔴 **COM 调用会永久阻塞**（WPS 忙 / 有模态弹窗时）⇒ 真机代码里的每段 COM 都要走
@@ -258,9 +258,9 @@ CONTRIBUTING 此前**没有任何归档条款**（全库 grep「归档 / archive
 1. **判"该不该归档"**：这份文档是**某一轮次的现场记录**（评审快照、带日期的报告、方案资料），
    还是**长期权威**（ADR、手册、索引、陷阱清单、本文件）？前者归 `docs/archive/`（或按类型归
    `reports/` `analysis/` `release/`），后者留在 `docs/` 根。依据：
-   ``records/archive-2026-12-03-doc-restructure/ADR-5_目录分层与版本号单一源.md``（未随公开仓发布） §「`docs/` 根只保留常青文档」。
+   ``records/archive-2026-12-03-doc-restructure/ADR-5_目录分层与版本号单一源.md``（内部记录，未随公开仓发布） §「`docs/` 根只保留常青文档」。
 2. **怎么归档**：`git mv`（保历史）‖ **正文原貌不回改**，只在篇首加一段**迁入声明**（日期 / 去处 /
-   为什么 / 现行数字看哪）‖ 同步登记 ``records/archive-2026-12-03-doc-restructure/归档去向对照表.md``（未随公开仓发布） 与文档索引。
+   为什么 / 现行数字看哪）‖ 同步登记 ``records/archive-2026-12-03-doc-restructure/归档去向对照表.md``（内部记录，未随公开仓发布） 与文档索引。
 3. **随迁的两件必做事**（§196 实测踩过）：
    * 文件从 `docs/` 根进 `docs/archive/` 会**多深一层** ⇒ 文内相对链接要补 `../`，否则变死链
      （判据：`_verify_doc_links`）。指向它的外部链接也要跟上；**历史文档（发布说明、开发日志分卷）

@@ -20,7 +20,7 @@ SETTINGS_PATH = os.path.join(_resolve_base_dir(), "config", "settings.json")
 
 # 【2026-09-05 审查③🟡】偏好文件治理：
 # ① PII 脱敏 —— last_* 存的是用户上次打开文件的**绝对路径**，Windows 下形如
-#    ``C:\Users\ZCX\Desktop\汇总表.xlsm``，含用户名。settings.json 一旦随 bug 报告
+#    ``<user>\Desktop\汇总表.xlsm``，含用户名。settings.json 一旦随 bug 报告
 #    外发 / 云同步即泄漏 PII。落盘前把用户目录折叠为 ``~``（读取时展开还原），
 #    磁盘上的配置不再含用户名，且同机功能不变（exists 校验仍有效）。
 # ② 配置版本 + 迁移钩子 —— 旧 settings.json 无版本字段，未来字段不兼容变更时会

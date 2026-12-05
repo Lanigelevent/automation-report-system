@@ -38,7 +38,7 @@ _disk_log_lock = threading.Lock()
 _DISK_LOG_WARNED = False
 _ROTATE_COUNTER = 0
 
-# 用户主目录：日志要脱敏的就是这一段。C:\Users\张三\... → ~\...
+# 用户主目录：日志要脱敏的就是这一段。<user>\... → ~\...
 # 预编译成正反斜杠两种写法都命中的模式；此处取不到主目录时（极罕见）退化为纯正则兜底。
 def _build_home_pattern():
     pats = []

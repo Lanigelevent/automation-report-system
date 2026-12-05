@@ -461,7 +461,7 @@ _PROBE_SHIM = (
     #
     # ⚠ 机制（2026-10-24 实测钉死）：探针住在 %TEMP% 下，而 pytest 判定 rootdir 时
     #   会**向上**找 ini 文件 ⇒ 找不到就一路走到**用户主目录** ⇒ 实测
-    #   `rootdir: C:\Users\ZCX` ⇒ 于是 pytest 收集阶段的 **conftest 扫描覆盖整棵
+    #   `rootdir: <user>` ⇒ 于是 pytest 收集阶段的 **conftest 扫描覆盖整棵
     #   用户目录树** ⇒ 扫描途中撞上一个"正在消失"的条目 ⇒
     #   `1 error during collection` ⇒ 探针零执行 ⇒ 判红。
     #

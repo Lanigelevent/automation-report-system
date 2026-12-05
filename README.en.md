@@ -46,6 +46,20 @@ Scope (read first): this tool does **not** generate proposal/report documents (t
 - Expectations of "input data → directly produce a proposal Word document".
 - Rewriting template structure (the tool works only with the formulas and macros of an existing template).
 
+### Division of labour with other monitoring systems (scope statement)
+
+This tool **automates the reporting tail end only**; it is not a monitoring platform. Check the table below before choosing it, to avoid a scope mismatch:
+
+| Stage | This tool | Typically handled by |
+|---|---|---|
+| Sensor acquisition / time-series storage (Modbus, RS485, MQTT, TSDB) | ❌ No | Acquisition-side software (e.g. DMPACK, OpenADMS) or vendor gateways |
+| Multi-user / permissions / tiered alarm notification | ❌ No | Commercial monitoring platforms (e.g. ARGUS-class), in-house B/S systems |
+| Deformation computation and tolerance judging | ✅ Yes (writes parameters into the template's own formulas and recalculates; no parallel calculation path) | — |
+| Appending period columns to the summary workbook / daily-report linkage / layout-identical PDF | ✅ Yes (the core of this tool) | Manual per-period work, or bespoke VBA / scripts |
+| Proposal / report documents | ❌ No | Written by engineers; this tool only produces workbooks and PDFs |
+
+In one sentence: **the upstream system computes data into the summary workbook; this tool advances that workbook by one period and exports PDFs identical to manual export.** If you already run an acquisition/analysis platform, this tool can sit downstream as the reporting/publishing stage; if not, it will not acquire data for you.
+
 ### Three hard constraints
 
 | Constraint | Meaning and cost |
@@ -109,7 +123,7 @@ Both distributions share the same program; only data locations differ (auto-dete
 | Portable exe (recommended) | Machine changes / parallel projects / classified offline | `backups\` / `logs\` / `config\` next to the exe |
 | Installer exe | Long-term single-machine use with Start Menu / shortcuts / uninstall | Falls back to `%LOCALAPPDATA%\监测数据自动添加工具\` when Program Files is not writable |
 
-Delivery packages are produced by maintainers through the release pipeline (zip and sha256 per release in `release/README.md`（未随公开仓发布）); this repository hosts no download mirror. Uninstalling the installed version does not delete monitoring data or backups.
+Delivery packages are produced by maintainers through the release pipeline (zip and sha256 per release in `release/README.md`（内部记录，未随公开仓发布）); this repository hosts no download mirror. Uninstalling the installed version does not delete monitoring data or backups.
 
 ### Run from source
 
@@ -238,21 +252,21 @@ py -3 tools/dev.py sign ...
 
 Passing criteria: exit code `0` pass / `1` failure / `2` guard refusal (mutation residue or unregistered orphan suite). Explicit SKIPs print their reason, and **a skip is not a pass**; device evidence is the `verdict` in `e2e_evidence.json` (`EXECUTED` means it ran, `SKIPPED` means it did not run this round). See [TESTING.md](docs/TESTING.md) for criteria and coverage boundaries.
 
-CI (`.gitea/workflows/ci.yml`（未随公开仓发布）): `gate-test` / `gate-static` / `gate-frontend` / `quick-gate` run on push; `release-gate` (build + signing + device E2E + package verification) runs only on `workflow_dispatch` or the nightly schedule.
+CI (`.gitea/workflows/ci.yml`（内部记录，未随公开仓发布）): `gate-test` / `gate-static` / `gate-frontend` / `quick-gate` run on push; `release-gate` (build + signing + device E2E + package verification) runs only on `workflow_dispatch` or the nightly schedule.
 
 ## Contributing
 
 - Branch from `master`; use conventional commits (`feat:` / `fix:` / `docs:` / `refactor:`).
 - pre-commit blocks ruff (F,I), orphan suites, dead imports/undefined names in `tests/tools`, docstring deltas and U+FFFD.
-- **Questions and defects**: use ``.gitea/ISSUE_TEMPLATE/``（未随公开仓发布） (issues are the only intake channel).
-- **Pull requests**: accepted; fill ``.gitea/PULL_REQUEST_TEMPLATE.md``（未随公开仓发布） and attach raw gate output.
+- **Questions and defects**: use ``.gitea/ISSUE_TEMPLATE/``（内部记录，未随公开仓发布） (issues are the only intake channel).
+- **Pull requests**: accepted; fill ``.gitea/PULL_REQUEST_TEMPLATE.md``（内部记录，未随公开仓发布） and attach raw gate output.
 - **Code of conduct and security**: collaboration rules are in [CONTRIBUTING.md](docs/CONTRIBUTING.md) §1 (iron rules) and §6 (review checklist); security constraints and the disclosure policy are in §10 of the same file (report security issues to the maintainer privately, never as a public issue).
 - Three red lines (full text in [CONTRIBUTING.md §2](docs/CONTRIBUTING.md)): building the exe must use `web/backend/.venv/Scripts/python.exe` (system `py -3` silently produces a broken exe); never drive WPS concurrently; new assertions/guards need discriminating self-tests.
-- Onboarding order: [AGENTS.md](AGENTS.md) → `memory/工作现场.md`（未随公开仓发布） → `records/TODO.md`（未随公开仓发布） → `records/开发日志.md`（未随公开仓发布）. Check [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) before asking.
+- Onboarding order: [AGENTS.md](AGENTS.md) → `memory/工作现场.md`（内部记录，未随公开仓发布） → `records/TODO.md`（内部记录，未随公开仓发布） → `records/开发日志.md`（内部记录，未随公开仓发布）. Check [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) before asking.
 - Daily documentation entry: [docs/INDEX.md](docs/INDEX.md).
 
 ## License
 
 **Apache License 2.0**: use, modify and distribute under the license terms (keep copyright and license notices, state changes); full text in [LICENSE](LICENSE).
 
-Third-party dependencies follow their own licenses, listed in [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md) and `requirements.txt`（未随公开仓发布）; third-party assets and business data are not licensed together with this repository's code.
+Third-party dependencies follow their own licenses, listed in [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md) and [requirements.txt](requirements.txt); third-party assets and business data are not licensed together with this repository's code.

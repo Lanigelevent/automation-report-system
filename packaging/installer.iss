@@ -81,7 +81,7 @@
   ;   `py -3 -X utf8 tools/_verify_installer_version.py`（毫秒级，纯文本比对）自证一致。
   ;   【2026-12-03 · §496】同步到 2026.12.3：TM-01b 步长判据修正（只改一半的半参数化不再漏判）
   ;   ⇒ `core/param_shape.py` 变了 ⇒ 必须重建 exe 与安装器（清 T6 债）。
-  #define AppVersion "2026.12.4"
+  #define AppVersion "2026.12.5"
 #endif
 
 #define AppName "监测数据自动添加工具"

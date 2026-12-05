@@ -1,0 +1,50 @@
+# 开发 / 测试 / 构建依赖（2026-10-07 审查 H5 收口：从 requirements.txt 分层）
+# 安装：py -3 -m pip install -r requirements-dev.txt（含运行期清单）
+#
+# 为什么分层：requirements.txt 是**运行期契约**（源码直跑 + 打包进 exe 的面）；
+# 本文件是**工具链契约**——它们影响判定行为（ruff/mypy/pytest 规则随版本漂移），
+# 故同样一律 `==` 钉版。CI 的 venv 自举两份都装（见 .gitea/workflows/ci.yml
+# 「后端 venv 自举」步）。
+-r requirements.txt
+
+# ---- 构建依赖（仅出 dist/*.exe 时需要）----
+# S-01（Round1 审查）：打包器行为随版本漂移会直接改变交付物（numpy 排除、
+# instancelock hiddenimports 均依赖 6.x 行为）。双解释器实测 6.21.0。
+# 【2026-10-03】按总策略升为精确钉版。
+pyinstaller==6.21.0
+
+# ---- 质量门禁工具（版本影响判定行为，必须钉版）----
+pytest==9.1.1          # 主套件 + 后端契约测试（web/backend/tests；项数以实跑为准，不写死）
+pytest-cov==7.1.0      # 覆盖率度量（E12，2026-10-11）：基线见 docs/TODO.md §1.1 的 E12
+# 【§258 · A-29③】快照/金标断言（等价闸两臂对比）：按维护者「先查行业成熟方案并复用」口径选定。
+# 现查 PyPI = 6.1.1 稳定（requires_python>=3.10、pytest>=8、**零依赖**）⇒ 与本仓 pytest 9.1.1 / Python 3.14.6 兼容。
+# 选它而不是手搓逐格比：① 零依赖不扩大交付闭包（dev 面）② **快照缺失即判失败**（合铁律②「没跑过≠通过」）
+# ③ `assert x == snapshot` 原生断言 + 逐字段 diff。出处：https://pypi.org/project/syrupy/ ‖ https://github.com/syrupy-project/syrupy
+syrupy==6.1.1
+ruff==0.16.2           # F,I 硬门禁；ruff 规则随版本演进，钉版防门禁口径漂移
+pre-commit==4.6.2      # 提交前钩子框架（.pre-commit-config.yaml；本地秒级拦截，非 CI 依赖）
+mypy==2.4.0            # 静态类型校验（src/monitor_tool + web/backend/app，全范围 0 issues；文件数以实跑为准）
+types-openpyxl==3.1.5.20260827  # openpyxl 官方 stub（mypy 用）
+pip-audit==2.10.1       # SCA 依赖漏洞扫描（T2，2026-10-11 入 CI 阻断；零基线起步）
+bandit==1.9.4          # SAST 静态安全扫描（T2，2026-10-11 入 CI；-ll 仅 medium+ 阻断）
+# 【W1-3 属性测试试点 2026-10-30】hypothesis 只进**开发/测试**面，不进运行期
+# requirements.txt ⇒ 不会被打进 exe（打包器只收运行期清单）。
+# 试点范围：parser 上传件往返 / pathguard 解析-裁决一致性 / xmlguard 不可信 XML 收口，
+# 见 tests/test_property_invariants.py。属性用例一律 derandomize=True（种子固定）
+# ⇒ 同输入同结果，避免"今天绿明天红"的非确定性噪声。
+hypothesis==6.170.13   # 属性测试引擎（传递依赖 sortedcontainers 早在锁内；6.170 已不依赖 attrs）
+# 【W3-6 · §213】密钥基线扫描引擎：**只进开发面**（requirements.txt 是打包输入 ⇒ 加进去会把
+# 扫描器打进交付 exe）。必需依赖只有 pyyaml + requests，两个都已在锁内 ⇒
+# 不引入新传递依赖；也因此走 `_verify_release_artifacts` 判据 3 的「开发专用直接依赖」豁免通道，
+# 不必等下次发版重做 SBOM（§170 那次 pymupdf 把 CI 一路弄红到发版的坑，这里靠实测依赖闭包避开）。
+detect-secrets==1.5.0   # 具名凭证检测器 + Keyword；两个通用高熵插件在守卫里显式关掉（理由见其 docstring）
+
+# ---- 测试专用、**故意不入清单**的外部件（§392 复核 §170 的决策）----
+# PyMuPDF：`tests/verify_rounds_spec.py` 抽 PDF 首页文本要用。为什么**不**写进本文件：
+#   它带进 `requirements.lock` 的传递依赖会让「SBOM ↔ lock 一致性」（只强制最新那次发版）
+#   判红，而那条守卫在 gate-static 是阻断步 ⇒ 会把 CI 弄红到下次发版为止。
+#   ⇒ 现行口径：**本机装 `web/backend/.venv`**（`pip install pymupdf`），
+#     CI 由 workflow 的 `ROUNDS_SPEC_PY` 指向另一套已装它的解释器（见 ci.yml 同名注释）。
+#   ⚠ venv 重建后 pymupdf 会消失 ⇒ 该套件会以"工具链缺失"判红（它自己会说"该查的是依赖清单，
+#     不是 PDF"）。此时**重新 `pip install pymupdf` 即可**，不要去改 requirements 或放宽判据。
+#   ⚠ 打包侧已显式 `excludes` 掉它（packaging/*.spec）⇒ 装它是安全的，不会进交付物。

@@ -70,6 +70,36 @@ def encode_iri(url: str) -> str:
     return quote(url, encoding="utf-8", safe=_IRI_SAFE)
 
 
+def _validate(url: str, allow_hosts) -> None:
+    """scheme + host 白名单校验（**唯一一处定义**：首跳与每一跳重定向都用它）。
+
+    :raises ValueError: scheme 不在 ``_ALLOWED_SCHEMES`` 或 host 不在白名单。
+    """
+    parts = urlsplit(url)
+    if parts.scheme not in _ALLOWED_SCHEMES:
+        raise ValueError("netguard: 不允许的 scheme %r（url=%r）" % (parts.scheme, url))
+    host = (parts.hostname or "").lower()
+    if host not in {h.lower() for h in allow_hosts}:
+        raise ValueError("netguard: 目标主机 %r 不在白名单 %s（url=%r）"
+                         % (host, allow_hosts, url))
+
+
+class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
+    """跟随重定向前先过白名单；任一跳越界 ⇒ ``ValueError``（与首跳同一异常语义）。
+
+    为什么不用 ``allow_redirects=False``：urllib 没有这个参数，且"干脆不跟随"会改变
+    既有调用方的行为（Gitea 的 301 尾斜杠是常见形态）。逐跳校验既不改语义，又堵住缝。
+    """
+
+    def __init__(self, allow_hosts: tuple[str, ...]) -> None:
+        super().__init__()
+        self._allow_hosts = allow_hosts
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: N802 - 覆写 urllib 接口
+        _validate(newurl, self._allow_hosts)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def open_guarded(req, *, timeout: float, allow_hosts=tuple(LOCAL_HOSTS)):
     """校验目标 scheme/host 后放行 ``urlopen``（本仓一切 HTTP 出口的唯一入口）。
 
@@ -96,17 +126,16 @@ def open_guarded(req, *, timeout: float, allow_hosts=tuple(LOCAL_HOSTS)):
         else:
             req = encoded
         url = encoded
-    parts = urlsplit(url)
-    if parts.scheme not in _ALLOWED_SCHEMES:
-        raise ValueError("netguard: 不允许的 scheme %r（url=%r）" % (parts.scheme, url))
-    host = (parts.hostname or "").lower()
-    if host not in {h.lower() for h in allow_hosts}:
-        raise ValueError("netguard: 目标主机 %r 不在白名单 %s（url=%r）"
-                         % (host, allow_hosts, url))
+    _validate(url, allow_hosts)
     # B310（bandit：`urlopen` 可打开任意 scheme）在这一行是**已被本函数收口**的那个形状：
     # 上面两道检查已经把 scheme 限进 `_ALLOWED_SCHEMES`、host 限进调用方传入的白名单，
     # 而 netguard **就是**全仓 HTTP 出口的单源守门（AGENTS「安全」段）。
     # ⇒ 用**行级** `# nosec B310` 精确豁免这一行，而不是全局 `--skip B310`
     #   （那会把"新起的裸 urlopen"一起放掉），也不是把出口换成 requests（另起一套判据）。
     #   背景：CI run 1716 的 bandit 步就是在这里判红（§125 的代码从没在 CI 上跑过 ⇒ 积压到今天）。
-    return urllib.request.urlopen(req, timeout=timeout)  # nosec B310 - scheme/host 双白名单已校验
+    # 【§514】换 urllib.request.urlopen（等价于 build_opener().open）为**带逐跳校验**的
+    # opener：默认实现会无条件跟随 301/302，白名单只保护了**第一跳** ⇒ 白名单主机
+    # 302 到任意外部地址就是一条现成的 SSRF 缝（§513 审查 P2-2）。这里每一跳都重跑
+    # `_validate`，与非重定向路径同一把尺子（不是另写一套判据）。
+    opener = urllib.request.build_opener(_GuardedRedirect(tuple(allow_hosts)))
+    return opener.open(req, timeout=timeout)  # nosec B310 - scheme/host 双白名单（含每跳重校验）

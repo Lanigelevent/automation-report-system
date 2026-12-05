@@ -26,7 +26,7 @@
 [CmdletBinding()]
 param(
     [string]$TaskName = 'GiteaRunnerGuard',
-    [string]$InstanceDir = 'C:\Users\ZCX\toolchain\act_runner_global',
+    [string]$InstanceDir = '<user>\toolchain\act_runner_global',
     [string]$RepoDir = '',
     [string]$PythonExe = '',
     [int]$EveryMinutes = 5,

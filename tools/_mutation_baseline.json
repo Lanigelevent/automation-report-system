@@ -18945,12 +18945,12 @@
       ]
     },
     "web/backend/app/netguard.py": {
-      "module_sha256": "6902111541ff25b25d12f4242cf1d2eaea540cad621a6fcf036a27b3f5e7c113",
+      "module_sha256": "3c3e9f95170e4548e81685b6051429b87a9c06dd2b4f2455132192179f901397",
       "target": "app.netguard",
       "tests": [
         {
           "path": "web/backend/tests/test_netguard.py",
-          "sha256": "2c3d269f70f98a5a16cd47729994cd4da5d01272dc64347b91bc19763be0432a"
+          "sha256": "0f836676e4d8436f424007c2ccd1f2d6d68b48ecb59637e34f44af9e58e5658f"
         }
       ],
       "total": 7,
@@ -18959,27 +18959,27 @@
       "error": 0,
       "timeout": 0,
       "score": 1.0,
-      "elapsed_seconds": 4.7,
+      "elapsed_seconds": 3.9,
       "mutants": [
         {
           "id": "cmp-001",
           "kind": "cmp",
-          "line": 91,
-          "detail": "NotEq->Eq",
+          "line": 79,
+          "detail": "NotIn->In",
           "status": "killed"
         },
         {
           "id": "cmp-002",
           "kind": "cmp",
-          "line": 100,
+          "line": 82,
           "detail": "NotIn->In",
           "status": "killed"
         },
         {
           "id": "cmp-003",
           "kind": "cmp",
-          "line": 103,
-          "detail": "NotIn->In",
+          "line": 121,
+          "detail": "NotEq->Eq",
           "status": "killed"
         },
         {
@@ -18992,7 +18992,7 @@
         {
           "id": "bool-002",
           "kind": "bool",
-          "line": 102,
+          "line": 81,
           "detail": "Or->And",
           "status": "killed"
         },

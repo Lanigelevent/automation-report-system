@@ -94,7 +94,7 @@ from ctypes import wintypes
 # 陷阱 A18（抄漏成空串）/ A19（身份看不见）两轮的对症做法）
 # --------------------------------------------------------------------------- #
 #: 在服务全部仓库的那个实例目录（§163 现查确认；**不是** `gitea-runner\` 那套）。
-DEFAULT_INSTANCE_DIR = r"C:\Users\ZCX\toolchain\act_runner_global"
+DEFAULT_INSTANCE_DIR = r"<user>\toolchain\act_runner_global"
 #: runner 二进制名（只用来过滤，归属一律由**路径前缀**认定）。
 RUNNER_EXE = "gitea-runner.exe"
 #: daemon 生命周期内持有不共享的互斥文件（实例目录内 ⇒ 天然按实例隔离）。

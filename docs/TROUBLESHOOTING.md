@@ -430,5 +430,5 @@
 | 机制原理与改动禁忌 | [CONTRIBUTING.md](CONTRIBUTING.md)、[ARCHITECTURE.md](ARCHITECTURE.md) §7 |
 | 环境、命令与配置 | [OPERATIONS.md](OPERATIONS.md) |
 | 测试门禁与真机纪律 | [TESTING.md](TESTING.md) |
-| 发版流水线权威命令 | `release/README.md`（未随公开仓发布） |
+| 发版流水线权威命令 | `release/README.md`（内部记录，未随公开仓发布） |
 | 最终用户操作 | [USAGE.md](USAGE.md) |

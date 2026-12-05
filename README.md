@@ -46,6 +46,20 @@
 - 期望「输入数据 → 直接产出方案 Word」。
 - 需要重写模板结构（本工具只按既有模板的公式与宏工作）。
 
+### 与其它监测系统的分工（边界声明）
+
+本工具**只做报表末端自动化**，不是监测平台。选型前请对照下表，避免错配期望：
+
+| 环节 | 本工具 | 典型承担者 |
+|---|---|---|
+| 传感器采集 / 数据入库（Modbus、RS485、MQTT、时序库） | ❌ 不做 | 采集侧软件（如 DMPACK、OpenADMS 一类）或厂商采集网关 |
+| 多用户 / 权限 / 分级报警推送 | ❌ 不做 | 商业监测平台（如 ARGUS 一类）、自建 B/S 系统 |
+| 变形量计算与限差判定 | ✅ 做（在既有模板公式内写入参数并重算，不另建算路） | — |
+| 汇总表按期追加列 / 日报表联动 / 版式一致 PDF | ✅ 做（本工具主体） | 人工逐期操作，或定制的 VBA / 脚本 |
+| 方案 / 报告文档撰写 | ❌ 不做 | 工程师撰写，本工具只产出表与 PDF |
+
+一句话：**上游系统把数据算进汇总表，本工具负责"按期把表推进一期、并导出与人工一致的 PDF"**。已有采集/分析平台时，本工具可作为其下游的报表发布环节；没有时，它也不会替您采集。
+
 ### 三条硬约束
 
 | 约束 | 含义与代价 |
@@ -111,7 +125,7 @@
 | 便携 exe（绿色版，推荐） | 换机 / 多工程并行 / 涉密离线 | `backups\` / `logs\` / `config\` 建在 exe 旁边 |
 | 安装器 exe | 单机长期使用、要开始菜单/桌面快捷方式与卸载入口 | Program Files 不可写时自动回退到 `%LOCALAPPDATA%\监测数据自动添加工具\` |
 
-交付包由维护者按发版流水线产出（当版 zip 与 sha256 见 `release/README.md`（未随公开仓发布））；本仓不提供下载镜像。卸载安装版不会删除监测数据与备份。
+交付包由维护者按发版流水线产出（当版 zip 与 sha256 见 `release/README.md`（内部记录，未随公开仓发布））；本仓不提供下载镜像。卸载安装版不会删除监测数据与备份。
 
 ### 源码方式运行
 
@@ -240,21 +254,21 @@ py -3 tools/dev.py sign ...
 
 通过判据：退出码 `0` 通过 / `1` 有失败 / `2` 守卫拒绝（变异残留或孤儿套件未登记）。显式 SKIP 会打印原因，**跳过不等于通过**；真机证据看 `e2e_evidence.json` 的 `verdict`（`EXECUTED` 才是跑过，`SKIPPED` 是本轮没跑）。详细判据与覆盖边界见 [TESTING.md](docs/TESTING.md)。
 
-CI（`.gitea/workflows/ci.yml`（未随公开仓发布））：`gate-test` / `gate-static` / `gate-frontend` / `quick-gate` 在 push 时运行；`release-gate`（构建 + 签名 + 真机 E2E + 打包校验）只在 `workflow_dispatch` 或夜间定时运行。
+CI（`.gitea/workflows/ci.yml`（内部记录，未随公开仓发布））：`gate-test` / `gate-static` / `gate-frontend` / `quick-gate` 在 push 时运行；`release-gate`（构建 + 签名 + 真机 E2E + 打包校验）只在 `workflow_dispatch` 或夜间定时运行。
 
 ## 贡献指南
 
 - 分支从 `master` 切出；提交信息用 conventional commits（`feat:` / `fix:` / `docs:` / `refactor:`）。
 - pre-commit 拦截 ruff（F,I）、孤儿套件、`tests/tools` 死导入与未定义名、docstring 增量、U+FFFD。
-- **提问与缺陷**：用 ``.gitea/ISSUE_TEMPLATE/``（未随公开仓发布） 提交（issue 是唯一受理渠道）。
-- **接收 PR**：接收；PR 填 ``.gitea/PULL_REQUEST_TEMPLATE.md``（未随公开仓发布） 并附门禁实测输出。
+- **提问与缺陷**：用 ``.gitea/ISSUE_TEMPLATE/``（内部记录，未随公开仓发布） 提交（issue 是唯一受理渠道）。
+- **接收 PR**：接收；PR 填 ``.gitea/PULL_REQUEST_TEMPLATE.md``（内部记录，未随公开仓发布） 并附门禁实测输出。
 - **行为准则与安全**：协作要求见 [CONTRIBUTING.md](docs/CONTRIBUTING.md) §1 铁律与 §6 审查清单；安全约束与披露口径见同文件 §10（安全问题请私下报告维护者，不要开公开 issue）。
 - 三条红线（全文见 [CONTRIBUTING.md §二](docs/CONTRIBUTING.md)）：构建 exe 必须用 `web/backend/.venv/Scripts/python.exe`（用系统 `py -3` 会静默产出废 exe）；不要并发驱动 WPS；新增断言/守卫必须带判别力自检。
-- 接手顺序：[AGENTS.md](AGENTS.md) → `memory/工作现场.md`（未随公开仓发布） → `records/TODO.md`（未随公开仓发布） → `records/开发日志.md`（未随公开仓发布）。反复踩过的坑先查 [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)。
+- 接手顺序：[AGENTS.md](AGENTS.md) → `memory/工作现场.md`（内部记录，未随公开仓发布） → `records/TODO.md`（内部记录，未随公开仓发布） → `records/开发日志.md`（内部记录，未随公开仓发布）。反复踩过的坑先查 [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)。
 - 日常文档入口：[docs/INDEX.md](docs/INDEX.md)。
 
 ## 许可证
 
 **Apache License 2.0**：允许在遵守许可证条款（保留版权与许可声明、标明修改）的前提下使用、修改与分发，全文见 [LICENSE](LICENSE)。
 
-第三方依赖各按其自身许可证执行，清单见 [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md) 与 `requirements.txt`（未随公开仓发布）；第三方素材与业务数据不随本仓代码许可证一并授权。
+第三方依赖各按其自身许可证执行，清单见 [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md) 与 [requirements.txt](requirements.txt)；第三方素材与业务数据不随本仓代码许可证一并授权。

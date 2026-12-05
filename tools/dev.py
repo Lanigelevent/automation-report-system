@@ -96,7 +96,7 @@ def _node() -> str:
         cand = os.path.join(env_dir, "node.exe")
         if os.path.isfile(cand):
             return cand
-    portable = r"C:\Users\ZCX\AppData\Local\node-portable\node-v26.13.1-win-x64\node.exe"
+    portable = r"<user>\AppData\Local\node-portable\node-v26.13.1-win-x64\node.exe"
     if os.path.isfile(portable):
         return portable
     import shutil

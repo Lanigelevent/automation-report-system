@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <title>工程监测报表自动化平台</title>
+  <script>
+    // 首屏防抖：在 CSS 生效前就把主题类挂到 <html>，避免亮/暗闪烁（FOUC）
+    (function () {
+      try {
+        var pref = localStorage.getItem('monitor-theme') || 'system';
+        var dark = pref === 'dark' ||
+          (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (dark) document.documentElement.classList.add('dark');
+      } catch (e) { /* 隐私模式下 localStorage 不可用，退回浅色 */ }
+      // 列表密度同理：先写 data-density，避免首屏先按「舒适」排版再跳成「紧凑」。
+      try {
+        document.documentElement.setAttribute(
+          'data-density',
+          localStorage.getItem('monitor.density') === 'compact' ? 'compact' : 'comfortable'
+        );
+      } catch (e) { /* 读不到就按默认舒适 */ }
+    })();
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

@@ -1475,7 +1475,7 @@ def run_one(name, script, timeout):
     # ⚠⚠ **必须用正斜杠**（`_bt.replace("\\", "/")`）：`PYTEST_ADDOPTS` 是被
     #   `shlex.split()` 按 **POSIX 模式**切的（_pytest/config.py:
     #   `self._validate_args(shlex.split(env_addopts), "via PYTEST_ADDOPTS")`），
-    #   POSIX 模式下**反斜杠是转义符** ⇒ `C:\Users\ZCX\AppData\Local\Temp\x`
+    #   POSIX 模式下**反斜杠是转义符** ⇒ `<user>\AppData\Local\Temp\x`
     #   会被切成 `C:UsersZCXAppDataLocalTempx`（分隔符全被吃掉）。
     #   实测后果：basetemp 变成一个**相对路径**，pytest 就在 **cwd（仓库根）**
     #   里建出 `CUsersZCXAppDataLocalTemppytest_suite_xxx` 这样的垃圾目录，

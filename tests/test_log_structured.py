@@ -109,7 +109,7 @@ def test_value_with_space_is_quoted():
 
 def test_value_path_is_masked():
     """路径类字段同样走脱敏：日志会随程序分发，不能把机主用户名带出去。"""
-    with log_context(file=r"C:\Users\someuser\Desktop\汇总表.xlsm"):
+    with log_context(file=r"<user>\Desktop\汇总表.xlsm"):
         prefix = log_prefix()
     assert "someuser" not in prefix
     assert "~" in prefix

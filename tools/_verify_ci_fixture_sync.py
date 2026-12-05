@@ -63,7 +63,7 @@ import os
 import sys
 from pathlib import Path
 
-DEFAULT_FIXTURE = r"C:\Users\ZCX\<ci-fixtures>\data"
+DEFAULT_FIXTURE = r"<user>\<ci-fixtures>\data"
 
 # 【2026-10-19 修假红】比对时**排除运行期产物目录**。
 #

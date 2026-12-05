@@ -1,0 +1,92 @@
+# 公开镜像专用 CI（本文件不参与主仓构建；由 tools/_publish_public.py 复制到镜像根）
+#
+# 定位：让公开仓有**可信的绿标** —— 只跑「不依赖 WPS」的部分：
+#   · Python：ruff(F,I) + 一组纯逻辑单测（不触 COM、不读业务数据）
+#   · 前端：tsc --noEmit + eslint + vitest（jsdom）
+#
+# 刻意不做的事（与主仓 CI 的差别，必须明示）：
+#   · 不跑需要 WPS 的 E2E / 真机套件（GitHub runner 无 WPS，也无授权）
+#   · 不跑变异测试 / 覆盖率棘轮 / 打包校验（这些依赖主仓的机械与自托管 runner 环境）
+#   · 不下载真实模板或业务数据（镜像本身不含 data/）
+#
+# 因此：**这个绿标只代表"源码在无 WPS 环境下可 lint、纯逻辑单测可通过、前端可构建可测"**，
+# 不代表发布产物的真机可用性。发布前的真机验证只在主仓（内网 Gitea CI）进行。
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python · lint + offline tests (no WPS)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Show interpreter and key deps
+        run: |
+          python -c "import sys, platform; print(sys.version); print(platform.platform())"
+          python -c "import openpyxl, pytest; print('openpyxl', openpyxl.__version__); print('pytest', pytest.__version__)"
+
+      - name: Lint (ruff F,I)
+        run: python -m ruff check --select F,I src tests tools
+
+      - name: Offline unit tests (no WPS, no data/)
+        # 白名单**显式列出**而不是跑全量：全量里有大量真机/COM 用例，在无 WPS 的 runner 上
+        # 必然失败。列白名单的代价是"新增纯逻辑测试不会自动纳入"，故维护约定写在
+        # `tools/_publish_public.py` 的 docstring 里（该白名单与它同源维护）。
+        run: |
+          python -m pytest -q tests/test_block_header.py tests/test_affected_selection.py tests/test_archive_cleanup_plan.py tests/test_backup_retention.py
+
+  frontend:
+    name: Frontend · tsc + eslint + vitest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web/frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck (tsc --noEmit)
+        run: npm run typecheck
+
+      - name: Lint (eslint)
+        run: npm run lint
+
+      - name: Unit tests (vitest run)
+        run: npm test

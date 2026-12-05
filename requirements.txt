@@ -1,0 +1,42 @@
+# 依赖契约（Windows + WPS 环境；开发环境 Python 3.13+，实测 3.14.6）
+# 安装（仅运行）：py -3 -m pip install -r requirements.txt
+# 安装（开发全套）：py -3 -m pip install -r requirements-dev.txt
+#       （web/backend/.venv 以 --system-site-packages 创建，同一份清单可直接装入）
+#
+# 【2026-10-03 工程化轮】钉版策略：本项目交付物是 **exe（应用）而非库**——
+# 构建环境确定性优先于补丁灵活性，故一律 `==` 精确钉版（版本 = 当前 venv 实装值，
+# 即历次发版门禁实际验证过的组合）。升级任一依赖 = 显式变更 + 重跑门禁
+# （48 主套件 / 54 完整 / PYZ / 冒烟 / A2），不接受"顺手升级"。
+#
+# 【2026-10-03 工程化轮】补全缺口：本清单此前漏列 flask / pywebview / pythonnet /
+# pytest / ruff——它们此前只存在于 venv（部分靠 --system-site-packages 继承），
+# 照旧清单在**新机**重建环境会在 exe 构建（spec 求值期断言 flask/webview/clr 可导入）
+# 或门禁运行时直接失败。现按"项目代码直接 import + 构建门禁工具"的口径补全；
+# venv 中其余包（playwright/numpy/PySide6 等）为系统继承噪音，不属于本项目契约，不列。
+#
+# 【2026-10-07 审查 H5 收口】分层：本文件只保留**运行期**依赖；构建/质量工具链
+# 移入 requirements-dev.txt（= 本文件 + 工具链，CI venv 自举两份都装）。
+# 理由：运行环境不该背 pytest/ruff/mypy/pre-commit/pyinstaller —— 那是「运行环境
+# 背着工具链」的混装（此前 6 个 dev/build 依赖与 flask/pywin32 同清单）。
+
+# ---- 运行期（源码直跑 src/app.py 与 web 后端共同需要）----
+openpyxl==3.1.5        # xlsx/xlsm 读写（数据三件套 zip 原地替换路径）
+pywin32==312           # WPS COM 自动化 + Win32 窗口/进程 API
+uiautomation==2.0.29   # PDF 导出的 UIA 点击回退路径
+
+# ---- Web 后端 + 桌面外壳（web/backend、web/desktop_shell.py，均打包进 exe）----
+flask==3.1.3           # 后端 API + 托管前端产物
+pywebview==6.2.1       # 桌面外壳第 1 层渲染（WebView2）
+pythonnet==3.1.0       # WebView2 加载器（clr；spec 求值期断言可导入）
+werkzeug==3.1.9        # flask 传递依赖显式钉版（T1，2026-10-11）：pip-audit CVE-2026-102598 修复
+waitress==3.0.2        # 生产级 WSGI 线程池（E4②，2026-10-11）：run.py --server waitress
+                       # 与 desktop_shell --server auto 使用；serve(send_bytes=1) 适配 SSE。
+                       # 未安装时两入口均自动回落 werkzeug 开发服务器（不崩）。
+
+# ---------------------------------------------------------------------------
+# 【2026-09-16 结构整理】已移除 psutil。
+# 实测全仓（src/ + tools/ + tests/）对 psutil 零引用：进程枚举与 PID 归属
+# 校验实际走的是 pywin32 的 win32process / win32api（见 monitor_tool/wps/wps_window.py）。
+# psutil 属历史遗留（早期进程查询方案的残留），继续声明会让新环境无谓多装一个包，
+# 并误导读者以为进程逻辑依赖它。需重新引入时请连同使用点一起提交。
+# ---------------------------------------------------------------------------

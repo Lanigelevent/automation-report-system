@@ -93,7 +93,7 @@ Web 界面经 `POST /api/tasks` → 任务线程（COM 串行化 + CoInitialize�
 
 **Excel / LibreOffice 不可用**（兼容性评估）：JSA 宏为 WPS 专有、Excel 读不到 `JDEData.bin`、LibreOffice 无 COM/JSA——脚本语言层与接口层硬阻断，不可用兼容层绕过；启动失败时工具按本机环境给出归因（`run_core._start_failure_hint`）。
 
-> **发布/构建/DELIVER 的命令表**：权威在 ``release/README.md``（未随公开仓发布） 的「发版流水线」节
+> **发布/构建/DELIVER 的命令表**：权威在 ``release/README.md``（内部记录，未随公开仓发布） 的「发版流水线」节
 > （命令、判据、编号与次序都以它为准；本文与 `docs/OPERATIONS.md` **均不复述九步**）。任何本文件
 > 里出现的构建命令都只是示例，冲突时**以 `release/README.md` 为准**。
 

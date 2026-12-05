@@ -38,8 +38,8 @@ CA 默认 10 年、叶证书默认 3 年。叶证书到期前 60 天用**同一 
 ----
 ::
 
-    py -3 tools/make_signing_cert.py --out C:/Users/you/monitor-signing
-    py -3 tools/make_signing_cert.py --check --out C:/Users/you/monitor-signing
+    py -3 tools/make_signing_cert.py --out <user>/monitor-signing
+    py -3 tools/make_signing_cert.py --check --out <user>/monitor-signing
     py -3 tools/make_signing_cert.py --selftest        # 抛掷证书 + 链校验（临时目录）
 
 退出码：0 = 成功；1 = 失败（覆盖保护 / 链校验不过 / 参数错误）；

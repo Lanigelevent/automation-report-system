@@ -41,7 +41,7 @@ for _p in (_ROOT, _ROOT / "src", _HERE):
 
 import _wps_quiesce as wq  # noqa: E402
 
-_MINE = r"C:\Users\ZCX\AppData\Local\Temp\e2e_case1\汇总表__e2e_1.xlsm"
+_MINE = r"<user>\AppData\Local\Temp\e2e_case1\汇总表__e2e_1.xlsm"
 _USER = r"D:\用户项目\我的汇总表.xlsm"
 
 

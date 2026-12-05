@@ -47,12 +47,12 @@ import subprocess
 import time
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-PY = r"C:\Users\ZCX\AppData\Local\Python\pythoncore-3.14-64\python.exe"
+PY = r"<user>\AppData\Local\Python\pythoncore-3.14-64\python.exe"
 SCRIPT = os.path.join(BASE, "runner_guard.py")
 LOG = os.path.join(BASE, "runner_guard_task.log")
 # 默认实例目录：无参调用（现行计划任务）走这个值。
 # 安装器 -InstanceDir 可显式覆盖 —— 这样 $InstanceDir 参数语义完整，不会与 launcher 硬编码漂移。
-INSTANCE_DIR = r"C:\Users\ZCX\toolchain\act_runner_global"
+INSTANCE_DIR = r"<user>\toolchain\act_runner_global"
 
 # 三个语义常量单源在此；--selftest 对它们做「改坏⇒判红⇒按原值还原」的判别力实证。
 GUARD_MODE = "--once"

@@ -46,7 +46,7 @@ def _find_node() -> str:
     env = os.environ.get("NODE_DIR")
     if env:
         cands.append(os.path.join(env, "node.exe"))
-    cands.append(r"C:\Users\ZCX\AppData\Local\node-portable\node-v26.13.1-win-x64\node.exe")
+    cands.append(r"<user>\AppData\Local\node-portable\node-v26.13.1-win-x64\node.exe")
     for c in cands:
         if os.path.isfile(c):
             return c
