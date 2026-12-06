@@ -12,7 +12,7 @@
 | 环境清理 | 命令前置空赋值 `PYTHONPATH= py -3 ...` | 禁止 `env -u PYTHONPATH`（本机 shell 不支持） |
 | 依赖 | `py -3 -m pip install -r requirements-dev.txt`（= 运行期 requirements.txt + pytest/ruff/mypy/pre-commit/pyinstaller） | 运行期：openpyxl / pywin32 / uiautomation / flask / pywebview / pythonnet |
 | Web 依赖 | 装在 `web/backend/.venv`（`--system-site-packages`，继承系统 `win32com` / `openpyxl`） | 系统 `py -3` 没有 flask/pywebview/pythonnet，不能构建 WebView exe |
-| Node.js | 20+；产物**不入库** | 本机 node 可能不在 PATH（便携目录，`tools/dev.py` 自动定位）；Node 26 内置 Web Storage 会遮蔽 jsdom，`dev.py fe` 已自动注入 `--no-experimental-webstorage` |
+| Node.js | `^20.19.0 \|\| >=22.12.0`；产物**不入库** | 本机 node 可能不在 PATH（便携目录，`tools/dev.py` 自动定位）；Node 26 内置 Web Storage 会遮蔽 jsdom，`dev.py fe` 已自动注入 `--no-experimental-webstorage` |
 | WPS | 已安装且启用宏 | JSA 宏为 WPS 专有；仅真机 E2E / UAT 需要，默认门禁（纯 CPU）不需要 |
 | `data/` | 基准夹具目录，**不入库** | 全新 clone 缺失时相关套件会判红——环境缺失，不是代码缺陷；CI 由 ci.yml 注入 |
 | 外部安全工具 | gitleaks / osv-scanner / OSV 快照不在仓里，但版本与 sha256 在 `tools/external_tools.json` | `py -3 tools/_bootstrap_external_tools.py --check / --apply` 可重建 |
@@ -58,7 +58,8 @@ cd web/frontend; npm run dev            # Vite 5173，代理 /api → 8770
 | `dev.py contract` | 后端契约（不在主套件入口里；同机并发有互斥锁，抢不到 rc=2） | 只读 |
 | `dev.py lint` | ruff F,I + mypy | 只读 |
 | `dev.py fe` | 前端 tsc + eslint + vitest | 只读；需前端依赖 |
-| `dev.py guards` | 全部静态/交付守卫（注册表 `tools/_guards.toml` 派生） | 只读 |
+| `dev.py guards [--base <上一发版提交>]` | 全部静态/交付守卫（注册表 `tools/_guards.toml` 派生） | 只读；有 CI 产物时按 ci.yml 传参，缺产物显式 SKIP(2) |
+| `dev.py precheck --base <上一发版提交> --keep` | 生成 CI 覆盖率/junit 产物并补跑 CI 专属判据 | 写覆盖率/junit 产物；`--keep` 保留供 guards 消费，默认判完即清 |
 | `dev.py diffcov --base <上一发版提交>` | 本地复现 CI 增量覆盖率 | 只读；不给 `--base` 显式 SKIP(2) |
 | `dev.py procs` | 列出**本仓**正在运行的进程 | 只读（作用域限定本仓） |
 | `dev.py sync-fixtures` | CI 夹具镜像同步（默认只打印计划） | 加 `--apply` 才写盘（**有副作用**） |
@@ -215,6 +216,19 @@ cd web/frontend; npm run dev            # Vite 5173，代理 /api → 8770
 **退出安装生命周期**：确认后 `pending.json` 的 `installOnExit=true` → 外壳在**服务就绪之后**注册 `atexit` 钩子（`--selftest`/`--no-browser` 不注册）→ 退出时重新复核，失败则关标记、写 `lastError`、不启动安装器（绝不重试循环）→ 通过则 `Popen([安装器, "/SILENT", "/NORESTART", "/SUPPRESSMSGBOXES", "/FORCECLOSEAPPLICATIONS"])`，固定 argv、无 shell，先落盘标记再启动。钩子永不抛异常、不改变退出码。
 
 **发版侧步骤**（8.1）：构建并签名 → 算 sha256/size → 上传安装包与发布说明 → 写清单（`minSupported` 只在确实不兼容时上调）→ 在装了根证书的客户机实测「检查 → 下载 → 退出安装」全链 → 再对外发布清单。
+
+清单由现有发版产物生成器从**真实安装包**现场生成，不手写哈希：
+
+```bash
+py -3 tools/_gen_release_artifacts.py --update-manifest \
+  --version 2026.12.5.2221 \
+  --installer dist/监测数据自动添加工具_安装器_2026.12.5.2221.exe \
+  --installer-url https://updates.example.test/packages/监测数据自动添加工具_安装器_2026.12.5.2221.exe \
+  --notes-url https://updates.example.test/notes/2026.12.5.2221.html \
+  --manifest-out docs/release/update-manifest_2026.12.5.2221.json
+```
+
+生成器只校验 HTTPS、版本形状、文件大小并计算 SHA256，**不会上传或发布**。公开清单主机与静态托管仍须运维提供；未配置 `MONITOR_UPDATE_MANIFEST_URL` 时客户端保持离线禁用。
 
 ⚠ **静默安装必须带 `/FORCECLOSEAPPLICATIONS`**：缺它时安装器对"无法自动关闭占用程序"默认 Abort、**退出码仍 0**、什么都没装（2026-10-31 真机升级轮实测）。此开关会结束**任何**占用目标文件的进程。
 

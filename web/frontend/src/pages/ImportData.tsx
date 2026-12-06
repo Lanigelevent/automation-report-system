@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Card, ConfirmDialog, Hint, Icons, PageHeader, SectionHead, Segmented, StateBlock } from '../components/ui'
+import { Button, Card, ConfirmDialog, Hint, Icons, PageHeader, Pagination, SectionHead, Segmented, StateBlock } from '../components/ui'
 import { Dropzone, RuleCard, RowSkeleton, Stepper, ValidationPanel } from '../components/blocks'
 import { ConfigPanel } from '../components/ConfigPanel'
 import { ImportWizard } from '../components/ImportWizard'
@@ -168,7 +168,6 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
     () => [...datasets].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)),
     [datasets],
   )
-  const listRef = useStagger<HTMLDivElement>([rows.map((r) => `${r.id}:${r.status}`).join(','), loading])
   const ruleRef = useStagger<HTMLDivElement>([])
 
   const onPickFiles = useCallback(() => fileRef.current?.click(), [])
@@ -433,6 +432,8 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
   /** P0-3 批次检索：长期使用批次过百后，查找不应靠肉眼滚动 */
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'validated' | 'failed'>('all')
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(50)
   const filteredRows = useMemo(() => {
     const q = query.trim().toLowerCase()
     return rows.filter((d) => {
@@ -449,6 +450,12 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
     () => filteredRows.filter((d) => !hiddenIds.includes(d.id)),
     [filteredRows, hiddenIds],
   )
+  const pageCount = Math.max(1, Math.ceil(visibleRows.length / pageSize))
+  const safePage = Math.min(page, pageCount - 1)
+  const pagedRows = visibleRows.slice(safePage * pageSize, (safePage + 1) * pageSize)
+  const listRef = useStagger<HTMLDivElement>([pagedRows.map((r) => `${r.id}:${r.status}`).join(','), loading])
+  useEffect(() => { setPage(0) }, [query, statusFilter])
+  useEffect(() => { if (page !== safePage) setPage(safePage) }, [page, safePage])
   const selectedRows = useMemo(
     () => rows.filter((d) => selectedIds.includes(d.id)),
     [rows, selectedIds],
@@ -732,7 +739,7 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
               action={<Button onClick={() => { setQuery(''); setStatusFilter('all') }}>清除筛选</Button>} />
           ) : null}
           <div ref={listRef} className="flex flex-col">
-            {visibleRows.map((d) => (
+            {pagedRows.map((d) => (
               <BatchRow
                 key={d.id}
                 d={d}
@@ -750,6 +757,14 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
               />
             ))}
           </div>
+          <Pagination
+            page={safePage}
+            pages={pageCount}
+            total={visibleRows.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => { setPageSize(size); setPage(0) }}
+          />
         </Card>
       </section>
 
@@ -799,7 +814,7 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
         </p>
       </ConfirmDialog>
 
-      <section>
+      <section className="deferred-section">
         <SectionHead title="数据校验规则" action={<span className="t-body">阈值可在「设置」页调整</span>} />
         <div ref={ruleRef} className="grid gap-4 md:grid-cols-3">
           <RuleCard title="必填列完整性" chip="已启用" chipTone="ok"

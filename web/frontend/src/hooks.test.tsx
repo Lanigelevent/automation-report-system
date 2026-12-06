@@ -97,6 +97,39 @@ describe('useCountUp', () => {
       globalThis.requestAnimationFrame = realRaf
     }
   })
+
+  it('目标刷新时从当前值继续，不先跳回 0', () => {
+    const realRaf = globalThis.requestAnimationFrame
+    const realCancel = globalThis.cancelAnimationFrame
+    const callbacks = new Map<number, FrameRequestCallback>()
+    let seq = 0
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+      callbacks.set(++seq, cb)
+      return seq
+    }) as typeof requestAnimationFrame
+    globalThis.cancelAnimationFrame = ((id: number) => { callbacks.delete(id) }) as typeof cancelAnimationFrame
+    try {
+      const { getByTestId, rerender } = render(<CountHost target={100} />)
+      const first = Array.from(callbacks.values())[0]
+      act(() => { now = 450; first(now) })
+      const before = Number(getByTestId('value').textContent)
+      expect(before).toBeGreaterThan(0)
+      expect(before).toBeLessThan(100)
+
+      rerender(<CountHost target={200} />)
+      expect(Number(getByTestId('value').textContent)).toBeCloseTo(before, 0)
+
+      const next = Array.from(callbacks.values()).at(-1)!
+      act(() => { now = 1350; next(now) })
+      expect(getByTestId('value').textContent).toBe('200')
+    } finally {
+      globalThis.requestAnimationFrame = realRaf
+      globalThis.cancelAnimationFrame = realCancel
+      vi.restoreAllMocks()
+    }
+  })
 })
 
 describe('useStagger', () => {
@@ -110,12 +143,12 @@ describe('useStagger', () => {
     })
   })
 
-  it('--i 封顶 7（第 8 个往后不再递增，避免长列表末尾延迟过久）', () => {
+  it('--i 封顶 5（第 6 个往后不再递增，避免长列表末尾延迟过久）', () => {
     const { getByTestId } = render(<Host count={12} />)
     const children = kids(getByTestId('host'))
-    expect(children[7].style.getPropertyValue('--i')).toBe('7')
-    expect(children[8].style.getPropertyValue('--i')).toBe('7')
-    expect(children[11].style.getPropertyValue('--i')).toBe('7')
+    expect(children[5].style.getPropertyValue('--i')).toBe('5')
+    expect(children[6].style.getPropertyValue('--i')).toBe('5')
+    expect(children[11].style.getPropertyValue('--i')).toBe('5')
   })
 
   it('⚠ 动画结束必须摘掉 anim-item —— 否则 fill-mode 会把 transform 钉死、压住 hover', () => {

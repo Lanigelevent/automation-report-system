@@ -18,7 +18,8 @@
    - ``src/**``（业务实现）、
    - ``web/**``（后端 + 前端 + 桌面外壳）、
    - ``packaging/*.spec``（打包配置）、
-   - ``requirements*.txt`` / ``requirements.lock``（打进 exe's 依赖）。
+   - ``requirements.txt`` / ``requirements-dev.txt``（声明的运行期/构建工具链输入）。
+     ``requirements.lock`` 是生成物、构建链不读 ⇒ 不计入（见下方 2026-12-06 说明）。
 
    ⚠ **不含** docs/ tests/ tools/：改了文档不该让"exe 过期"。
 4. 构建时刻 **早于** 最后一次改动时刻 ⇒ **判红**（exe 里没有那些改动）。
@@ -43,6 +44,11 @@ import re
 import subprocess
 import sys
 
+# Windows 控制台默认 cp936：判据文案含 ⇒ 等符号时必须降级，不能让"打印失败"
+# 伪装成守卫失败（其余 tools 脚本采用同一兜底口径）。
+for _stream in (sys.stdout, sys.stderr):
+    getattr(_stream, "reconfigure", lambda **_kwargs: None)(errors="replace")
+
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
 if _HERE not in sys.path:
@@ -56,7 +62,12 @@ EXE_NAME = "监测数据自动添加工具.exe"
 # ⚠ 只含**进 exe 的东西**：
 #   · src/ web/            —— 业务实现 + 后端 + 前端 + 桌面外壳；
 #   · packaging/*.spec     —— 打包配置（决定 exe 里装了什么）；
-#   · requirements*.txt|lock —— 打进 exe 的依赖。
+#   · requirements.txt / requirements-dev.txt —— 声明的运行期/构建工具链输入。
+# ⚠ **不含 `requirements.lock`**（2026-12-06 · §521）：它是**生成物**（审计/可复现安装用），
+#   构建链本身不读它；锁里既有运行期传递依赖、也有 pure-dev 包（filelock / virtualenv 一类，
+#   不在 PYZ 里）。把它当"随包代码"会让一次 pure-dev 的 CVE 修复也要求重建 + 真机全批，
+#   而 exe 内容实际不变。运行期直接依赖仍由 `requirements.txt` 守住；构建工具链由
+#   `requirements-dev.txt` 守住。锁的新鲜度由 `_verify_requirements_lock` + CI 的 pip-audit 守。
 # ⚠ **不含** `packaging/installer.iss`：它只决定**安装器**长什么样，**不进 exe**。
 #   （它的一致性由 tools/_verify_installer_version.py 单独守：兜底版本 vs 单一源。）
 #   2026-07-20 实测踩到：发版后只把 installer.iss 的**兜底**版本同步到新值
@@ -64,7 +75,7 @@ EXE_NAME = "监测数据自动添加工具.exe"
 #   却因它落在"打包目录"里而把 exe 判成过期 ⇒ **误报**，会让人以为必须重建。
 SHIPPED_PATHS = ("src", "web", "packaging/监测报表平台_WebView.spec",
                  "packaging/监测数据自动添加工具.spec",
-                 "requirements.txt", "requirements.lock", "requirements-dev.txt")
+                 "requirements.txt", "requirements-dev.txt")
 
 #: **不进 exe 的测试资产**（2026-10-24 补口径）：
 #:   · ``web/backend/tests/**`` —— 后端契约测试（含 conftest / 夹具）
@@ -80,7 +91,8 @@ SHIPPED_PATHS = ("src", "web", "packaging/监测报表平台_WebView.spec",
 #:
 #: ⚠ **不放宽真判据**：``web/backend/app/**``、``web/desktop_shell.py``、
 #:   ``web/frontend/src/**``（非测试）、``src/**``、``packaging/*.spec``、
-#:   ``requirements*`` 仍**全部**计入 ⇒ 改了它们照样判红（见 --selftest 的四条断言）。
+#:   ``requirements.txt`` / ``requirements-dev.txt`` 仍计入 ⇒ 改了它们照样判红
+#:   （见 --selftest 的断言）；``requirements.lock`` 是生成物、构建链不读 ⇒ 不计入。
 NOT_SHIPPED_PREFIXES = ("web/backend/tests/",)
 NOT_SHIPPED_SUFFIXES = (".test.ts", ".test.tsx", ".spec.ts", ".spec.tsx")
 
@@ -97,7 +109,7 @@ def _is_shipped(rel: str) -> bool:
         return True
     if rel.startswith("packaging/") and rel.endswith(".spec"):
         return True
-    return rel in ("requirements.txt", "requirements.lock", "requirements-dev.txt")
+    return rel in ("requirements.txt", "requirements-dev.txt")
 
 
 def _git(*args: str) -> str:
@@ -160,7 +172,14 @@ def _chunks(items: list[str], size: int) -> list[list[str]]:
     return [items[i:i + size] for i in range(0, len(items), size)]
 
 
-def _last_shipped_change() -> tuple[tuple[str, _dt.datetime] | None, str]:
+def _git_in(root: str, *args: str) -> str:
+    """在指定仓库根跑只读 git 命令；失败返回空串（由调用方按"判不出"处理）。"""
+    r = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    return (r.stdout or "").strip() if r.returncode == 0 else ""
+
+
+def _last_shipped_change(root: str = _ROOT) -> tuple[tuple[str, _dt.datetime] | None, str]:
     """最后一次改动「随 exe 发布的代码」的提交。
 
     返回 ``((sha, 时刻), 说明)``；**提交为 None ⇒ 说明里写清「为什么判不出」**。
@@ -171,21 +190,21 @@ def _last_shipped_change() -> tuple[tuple[str, _dt.datetime] | None, str]:
       · 无 ``.git``（导出的源码包）⇒ 环境缺失 ⇒ 上层判 **SKIP(2)**；
       · git 查询失败（OSError / 非法输出）⇒ **判红**（不得静默 PASS）。
     """
-    if not os.path.isdir(os.path.join(_ROOT, ".git")):
+    if not os.path.isdir(os.path.join(root, ".git")):
         return None, ("本目录**不是 git 检出**（无 .git）⇒ 判不出「exe 是否落后于源码」"
                       "（这是环境缺失，不是「通过」）")
     try:
-        files = subprocess.run(["git", "ls-files", "-z"], cwd=_ROOT,
+        files = subprocess.run(["git", "ls-files", "-z"], cwd=root,
                                capture_output=True).stdout.decode("utf-8", "replace")
         paths = [p for p in files.split("\0") if p and _is_shipped(p)]
         if not paths:
             return None, "git 里没有任何「随 exe 发布的代码」⇒ 判不出"
         best: tuple[str, _dt.datetime] | None = None
         for chunk in _chunks(paths, _CHUNK):
-            sha = _git("log", "-1", "--format=%H", "--", *chunk)
+            sha = _git_in(root, "log", "-1", "--format=%H", "--", *chunk)
             if not sha:
                 continue
-            ts = _git("log", "-1", "--format=%cI", "--", *chunk)
+            ts = _git_in(root, "log", "-1", "--format=%cI", "--", *chunk)
             try:
                 # ⚠ 统一成**本地 naive** 时刻：exe 版本号（年.月.日.HHMM）就是本地构建时刻，
                 #   而 %cI 带时区偏移 ⇒ 不归一就会 "can't compare offset-naive and offset-aware"。
@@ -335,6 +354,8 @@ def _selftest() -> list[str]:
         "web/desktop_shell.py",               # 桌面外壳
         "web/frontend/src/pages/Settings.tsx",  # 前端源码（非测试）
         "src/monitor_tool/core/readback.py",  # 业务实现
+        "requirements.txt",                   # 运行期直接依赖（进 exe 闭包）
+        "requirements-dev.txt",               # 构建工具链（PyInstaller 等）
     )
     for rel in shipped_must:
         if not _is_shipped(rel):
@@ -344,6 +365,7 @@ def _selftest() -> list[str]:
         "web/backend/tests/conftest.py",            # 契约夹具
         "web/frontend/src/pages/Settings.test.tsx",  # 前端单测
         "docs/开发日志.md",                        # 文档（本来就不算）
+        "requirements.lock",                       # 生成物：审计/复现用，构建链不读
     )
     for rel in not_shipped_must:
         if _is_shipped(rel):
@@ -356,7 +378,7 @@ def _selftest() -> list[str]:
     _orig_src = _source_release_version
     _orig_mtime = _exe_mtime
     _exe_version = lambda _p: "2026.10.18.2232"  # noqa: E731
-    _last_shipped_change = lambda: (None, "模拟：git 查询失败")  # noqa: E731
+    _last_shipped_change = lambda *_a, **_k: (None, "模拟：git 查询失败")  # noqa: E731
     try:
         _probs = check_freshness("dummy-not-used.exe")
     finally:
@@ -382,7 +404,7 @@ def _selftest() -> list[str]:
             ("源版本段读不出", unp + ".1214", "乱写", True),
         ):
             _exe_version = lambda _p, _v=exe_ver: _v  # noqa: E731 - 桩：喂合成 exe 版本
-            _last_shipped_change = lambda: (((("s" * 40), fresh_when)), "")  # noqa: E731
+            _last_shipped_change = lambda *_a, **_k: (((("s" * 40), fresh_when)), "")  # noqa: E731
             _source_release_version = lambda _s=src_stub: _s  # noqa: E731
             try:
                 got = check_freshness("unused.exe")
@@ -418,7 +440,7 @@ def _selftest() -> list[str]:
         out = []
         for _t, _mt, _want_red, _want_note in _time_cases:
             _exe_version = lambda _p, _v=_stale_ver: _v  # noqa: E731
-            _last_shipped_change = lambda: (("s" * 40, _commit_at), "")  # noqa: E731
+            _last_shipped_change = lambda *_a, **_k: (("s" * 40, _commit_at), "")  # noqa: E731
             _source_release_version = lambda _s=src_stub: _s  # noqa: E731
             _exe_mtime = (lambda _p, _m=_mt: _m)  # noqa: E731
             _notes: list[str] = []
@@ -447,7 +469,7 @@ def _selftest() -> list[str]:
             problems.append("判红时没点名两条证据（读数=%s）⇒ 修法信息不全" % _got[0][:90])
     # 反向第四格：版本戳本来就新 ⇒ **不许去查 mtime**（否则判据被整体换成 mtime = 开了新洞）
     _exe_version = lambda _p: "2026.11.2.0100"  # noqa: E731 - 戳晚于提交
-    _last_shipped_change = lambda: (("s" * 40, _commit_at), "")  # noqa: E731
+    _last_shipped_change = lambda *_a, **_k: (("s" * 40, _commit_at), "")  # noqa: E731
     _source_release_version = lambda: _stale_src  # noqa: E731
 
     def _boom(_p):

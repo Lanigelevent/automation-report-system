@@ -19,6 +19,7 @@ if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 from tools import _lib as lib  # noqa: E402 — 版本段比对口径的单一源（§161）
+from tools import _gen_release_artifacts as gen  # noqa: E402 — 发版产物生成器
 from tools import release as rel  # noqa: E402
 
 
@@ -28,6 +29,61 @@ def _mk_dist(tmp_path, names):
     for n in names:
         (dist / n).write_bytes(b"MZ")
     return dist
+
+
+def test_render_manual_uses_usage_source_and_injects_build_version(tmp_path):
+    """随包手册必须来自 docs/USAGE.md，并带上本次 exe 构建版本。"""
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "USAGE.md").write_text("# 使用手册\n\n正文内容\n", encoding="utf-8")
+    text = rel.render_manual(str(tmp_path), "2026.12.5.2012", "2026-12-05")
+    assert "对应 exe" in text and "2026.12.5.2012" in text
+    assert "正文内容" in text
+    assert text.count("# 使用手册") == 0, "生成手册不应保留源文档的重复 H1"
+    assert rel.check_manual_text(text, "2026.12.5.2012") == []
+
+
+def test_render_manual_missing_source_is_explicit(tmp_path):
+    """手册源缺失必须显式失败，不能回落陈旧副本。"""
+    try:
+        rel.render_manual(str(tmp_path), "2026.12.5.2012")
+    except RuntimeError as exc:
+        message = str(exc).replace("\\", "/")
+        assert "docs/USAGE.md" in message
+    else:
+        raise AssertionError("手册源缺失时未显式失败")
+
+
+def test_blocked_build_is_refused_before_packaging(tmp_path):
+    """已证伪的 .1606 构建必须在读手册/出包前被显式拒绝。"""
+    version = tmp_path / "src" / "monitor_tool" / "utils" / "version.py"
+    version.parent.mkdir(parents=True)
+    version.write_text('__version__ = "2026.10.21"\n', encoding="utf-8")
+    assert rel.blocked_build_reason("2026.10.21.1606")
+    assert rel.blocked_build_reason("2026.10.21.2251") is None
+    assert rel.main(["--root", str(tmp_path), "--build-hhmm", "1606"]) == 2
+
+
+def test_update_manifest_uses_real_installer_and_requires_https(tmp_path):
+    """更新清单从真实安装包取哈希/大小，且拒绝明文 HTTP。"""
+    installer = tmp_path / "setup.exe"
+    installer.write_bytes(b"signed-installer")
+    manifest = gen.build_update_manifest(
+        "2026.12.5.2221", str(installer),
+        installer_url="https://updates.example.test/setup.exe",
+        notes_url="https://updates.example.test/notes.html",
+        published_at="2026-12-05T22:21:00+08:00")
+    assert manifest["installer"]["size"] == len(b"signed-installer")
+    assert manifest["installer"]["sha256"] == gen.hashlib.sha256(b"signed-installer").hexdigest()
+    try:
+        gen.build_update_manifest(
+            "2026.12.5.2221", str(installer),
+            installer_url="http://updates.example.test/setup.exe",
+            notes_url="https://updates.example.test/notes.html")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("更新清单接受了明文 HTTP 安装包地址")
 
 
 def test_archive_plan_keeps_current_deliverables(tmp_path):

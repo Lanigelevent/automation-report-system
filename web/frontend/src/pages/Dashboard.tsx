@@ -347,7 +347,7 @@ export function Dashboard({
         </Card>
       </div>
 
-      <section>
+      <section className="deferred-section">
         <SectionHead
           title="最近交付"
           action={<button className="link" onClick={() => onNavigate('task')}>查看全部任务</button>}
@@ -357,17 +357,19 @@ export function Dashboard({
           {latest.map((r: Report) => {
             const meta = taskStatus(r.status === 'delivered' ? 'succeeded' : 'cancelled')
             return (
-              <Card key={r.id} hover className="flex cursor-pointer flex-col gap-2.5"
+              <Card key={r.id} hover className="flex cursor-pointer flex-col gap-3"
                     onClick={() => onNavigate(r.taskId ? `task/${r.taskId}` : 'task')}>
+                <div className="flex items-start justify-between gap-3">
+                  <span className="row-file-icon !h-9 !w-9" aria-hidden="true"><Icons.doc className="h-[18px] w-[18px]" /></span>
+                  <Icons.chevronRight className="card-arrow mt-1 h-4 w-4 text-muted2" />
+                </div>
                 <span className="text-body font-semibold">{r.title}</span>
                 <span className="row-meta">
                   {projectName(projects, r.projectId)} · {fmtRelative(r.deliveredAt)}
                 </span>
-                <span className="mt-2 flex items-center justify-between">
+                <span className="mt-auto flex items-center justify-between gap-3 pt-1">
                   <Chip tone={meta.tone}>{meta.label}</Chip>   {/* §387：原先写死 `ok/warn` 反推（此处输入只有 succeeded/cancelled 恰好对，但映射将来加 bad 就会静默错色） */}
-                  <span className="link inline-flex items-center gap-1">
-                    打开 <Icons.arrowRight />
-                  </span>
+                  <span className="t-caption font-medium text-blue">打开</span>
                 </span>
               </Card>
             )

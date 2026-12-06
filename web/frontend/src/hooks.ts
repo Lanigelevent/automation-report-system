@@ -19,10 +19,14 @@ export function useStagger<T extends HTMLElement>(deps: DependencyList = []) {
     const teardown: Array<() => void> = []
 
     kids.forEach((child, i) => {
-      child.style.setProperty('--i', String(Math.min(i, 7)))
+      child.style.setProperty('--i', String(Math.min(i, 5)))
       child.classList.remove('anim-item')
-      if (reduced) return
-      void child.offsetWidth // 强制回流，保证重复触发时动画能重启
+    })
+    if (reduced) return
+    // 只在整组触发时强制一次回流：旧实现每个子项各读一次 offsetWidth，
+    // 长列表会变成 N 次布局抖动。这里把回流成本从 O(N) 降到 O(1)。
+    void el.offsetWidth
+    kids.forEach((child) => {
       child.classList.add('anim-item')
       const onEnd = (e: AnimationEvent) => {
         if (e.target !== child) return
@@ -45,30 +49,28 @@ export function useStagger<T extends HTMLElement>(deps: DependencyList = []) {
   return ref
 }
 
-/** 数值滚动（900ms 三次缓出）。reduced 时直接给终值，不做动画。 */
+/** 数值滚动（三次缓出）。从当前值继续，刷新时不再先跳回 0；reduced 时直接给终值。 */
 export function useCountUp(target: number, decimals = 0, duration = 900): string {
   const reduced = useReducedMotion()
   const [value, setValue] = useState(() => (reduced ? target : 0))
+  const valueRef = useRef(value)
+  valueRef.current = value
 
   useEffect(() => {
-    if (reduced) {
+    const from = valueRef.current
+    if (reduced || Math.abs(target - from) < 1e-9) {
+      valueRef.current = target
       setValue(target)
       return
     }
     let raf = 0
     const start = performance.now()
-    setValue(0)
     const tick = (now: number) => {
-      // ⚠ **必须夹逼到 [0,1]**（2026-10-25 修）：`requestAnimationFrame` 回调收到的
-      //   `now` 是**那一帧的起始时刻**，它可能**早于**上面取的 `performance.now()`
-      //   （首帧已经画了一半时才挂 effect 就会这样）⇒ `p` 为**负**
-      //   ⇒ `target * (1 - (1 - p)^3)` 算出**大负数**（target=12、p≈-4.4 ⇒ -1859）
-      //   ⇒ 仪表盘的 KPI 卡会**真的闪出「本周已交付 -1859 份」**。
-      //   实测：CI 的前端覆盖率轮（v8 插桩后首帧被拖慢）撞上，
-      //   `src/pages/Dashboard.test.tsx` 的「本周已交付」断言当场判红
-      //   （本地按同样手法复现：旧实现渲染出 **-1924**）。
+      // 夹逼到 [0,1]：首帧时间可能早于 effect 内的 performance.now()。
       const p = Math.min(1, Math.max(0, (now - start) / duration))
-      setValue(target * (1 - Math.pow(1 - p, 3)))
+      const next = from + (target - from) * (1 - Math.pow(1 - p, 3))
+      valueRef.current = next
+      setValue(next)
       if (p < 1) raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)

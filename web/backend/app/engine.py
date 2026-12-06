@@ -285,8 +285,7 @@ class _TeeRouter:
       2. 每个任务登记自己的线程（任务线程 + 巡检线程），`print` 按线程 ident 路由，
          未登记线程只进全局通道、**不进任何任务的事件流**（宁可少一条日志，
          也不能错投到别的任务）；
-      3. 任务结束只撤销**自己**的登记；最后一个任务结束才把 stdout 还原成原对象，
-         绝不装回任何 tee。
+      3. 任务结束只撤销**自己**的登记；最后一个任务结束才把 stdout 还原成原对象，绝不装回任何 tee。
     """
 
     def __init__(self) -> None:
@@ -301,8 +300,7 @@ class _TeeRouter:
     def register(self, rt: TaskRuntime, tid: int) -> None:
         """登记「线程 tid 的 print 归 rt 所有」，必要时安装本路由器。
 
-        ⚠ **判据是「sys.stdout 现在是不是我」，不是「我以前装过没有」。**
-        `_installed` 这个标志会**变陈旧**：pytest 在**每个测试阶段**都会把
+        ⚠ **判据是「sys.stdout 现在是不是我」，不是「我以前装过没有」。** `_installed` 会变陈旧：pytest 在**每个测试阶段**都会把
         `sys.stdout` 换绑成自己的捕获对象（fd 级捕获也会换绑 Python 层对象）。
         于是可能出现：路由器在阶段 X 装上 → 阶段 Y pytest 换绑 → 路由器
         **以为自己还装着、实际 sys.stdout 已经不是它** ⇒ 此后 `register` 看到
@@ -367,7 +365,9 @@ class _TeeRouter:
             if self._routes and self._installed:
                 return
             if self._installed:
-                sys.stdout = self._orig
+                # 与 unregister 同口径：仅当前 stdout 仍是我们时才还原，避免覆盖外部已换绑的对象。
+                if sys.stdout is self:
+                    sys.stdout = self._orig
                 self._orig = None
                 self._installed = False
             self._routes.clear()

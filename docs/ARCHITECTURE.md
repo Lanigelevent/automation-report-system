@@ -19,11 +19,11 @@
 - 不解析、不校验、不生成任何业务日期（日期由汇总表内公式与宏自动续列决定）。
 - 不生成方案/报告文档（代码中无 docx 生成能力）；不重写模板结构。
 - 不做跨平台：不支持非 Windows、无 WPS（含 JSA 宏）的环境；Excel / LibreOffice 属架构层面硬阻断（见 §6）。
-- 不做多实例并发调度；Python 工具本身不联网（唯一外联来自汇总表内嵌 JSA 宏的天气 API，可一键全关）。
+- 不做多实例并发调度；默认不联网。天气接管与汇总表内嵌 JSA 宏的天气 API 可一键全关，自动更新仅在配置更新源后启用。
 
 **读者与场景**：实验室/监测站人员（最终用户）、维护者、发版执行者、排障者。
 
-**运行环境前提**：Windows 10/11；WPS 表格（启用 JSA 宏）；Python 3.13+（`py -3`）与 Node.js 20+ 仅开发/构建需要；桌面壳依赖 WebView2（缺失自动降级，见 §7）。
+**运行环境前提**：Windows 10/11；WPS 表格（启用 JSA 宏）；Python 3.13+（`py -3`）与 Node.js `^20.19.0 || >=22.12.0` 仅开发/构建需要；桌面壳依赖 WebView2（缺失自动降级，见 §7）。
 
 ## 2. 术语表
 
@@ -50,7 +50,7 @@
 | `src/monitor_tool/ui/` | 传统界面（第 4 层兜底）与主题 token 唯一源（`theme.py`，ADR-2） | 业务逻辑 |
 | `src/monitor_tool/utils/` | 底座：路径、日志（脱敏+轮转）、计时、COM HRESULT、`version.py`（版本唯一源）、`xmlguard.py` | 依赖上层任何包 |
 | `web/backend/` | Flask 后端：任务编排（直接调用既有 `run_core`）、数据集解析/校验、SSE 进度、报表产物、安全治理（`netguard`/`pathguard`/token） | 重写业务规则（一律复用 core） |
-| `web/frontend/` | React 18 + TS + Tailwind；构建产物落 `web/backend/app/static`（不入库） | 被单独交付（随 exe 打包） |
+| `web/frontend/` | React 19 + TS + Tailwind；构建产物落 `web/backend/app/static`（不入库） | 被单独交付（随 exe 打包） |
 | `web/desktop_shell.py` | exe 真正入口：起本地服务 → 建窗（WebView2）→ 四层降级；单实例、几何记忆、关窗保护、token 注入 | 业务实现 |
 | `src/monitor_tool/app_window.py` | Tkinter 兜底界面（ADR-7：只保可开，不保功能对齐） | 默认交付形态 |
 | `tests/` | 主套件；`run_all_tests.py::SUITES` 是权威清单（数字现取，不抄） | 生产代码 |
@@ -153,9 +153,8 @@ Web 界面经 `POST /api/tasks` → 任务线程（COM 串行化 + CoInitialize�
 3. **对外信任靠内部可信链**：内部 CA 压不住 SmartScreen「未知发布者」；对外信任走 GPO 根证书分发 + 内部可信源 + SHA256 清单。
 4. **浏览器级验证不在 CI**：视觉回归、全键盘走查、跨页 E2E 需本机 Edge + 构建产物（TESTING §7）。
 5. **只按既有模板工作**：不重写模板结构、不生成方案文档。
-6. **A 层接管列「钉死」**：被接管的本期抽样列公式被替换为常量，改模板参数后该列不再重算（已登记为已知且接受的取舍）；遇到需重算用「重跑某一期」。
-7. **天气离线缓存缺陷（已知未修）**：离线点「全部关闭」那一趟宏仍写空值并往缓存写「无数据」条目 ⇒ 回到联网后同一天可能仍取不到天气。
-8. **`.1606` 构建不得分发**：该构建 A 层写错列（真机 48 格中 43 格不一致），已在 `.2251` 修好接线且开关默认关；`.1606` 产物仅作归档。
+6. **A 层接管列「钉死」**：被接管的本期抽样列公式被替换为常量，改模板参数后该列不再重算（已登记为已知且接受的取舍）；遇到需重算用「重跑某一期」。行为判据见 `tests/test_sampling_apply.py::test_takeover_target_stays_constant_when_template_parameters_change`。
+7. **`.1606` 构建不得分发**：该构建 A 层写错列（真机 48 格中 43 格不一致），已在 `.2251` 修好接线且开关默认关；`.1606` 产物仅作归档，发版入口与 dist 卫生守卫均显式拒绝。
 
 ## 9. 决策与原文指针
 

@@ -116,7 +116,7 @@ def fetch_weather_texts(day: date, lat: str, lon: str, *,
     return texts, "软件接管取到 %d 格（%s，日志=%s）" % (len(texts), name, SOFTWARE_OK_NOTE)
 
 
-#: 运行期开关（默认关 —— 维护者 §251 拍板：等价闸与真机复验落地前不默认接管）。
+#: 运行期开关（默认开 —— §264 起天气数值由软件接管；设 0 回到宏取数）。
 #: 先例 = `MONITOR_RANDOM_BACKEND`（src 侧同形态的运行期环境变量）。
 TAKEOVER_ENV = "MONITOR_WEATHER_TAKEOVER"
 

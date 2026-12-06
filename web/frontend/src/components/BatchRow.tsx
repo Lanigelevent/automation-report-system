@@ -11,7 +11,7 @@
  */
 import { datasetStatus, fmtSize, projectName } from '../lib/format'
 import type { Dataset, Project } from '../types'
-import { Button, Chip } from './ui'
+import { Button, Chip, Icons } from './ui'
 
 export function BatchRow({
   d, busy, projects, templateId, deleting,
@@ -36,7 +36,7 @@ export function BatchRow({
 }) {
   const meta = datasetStatus(d.status)
   return (
-    <div className="row">
+    <div className={`row deferred-row ${selected ? 'row-selected' : ''}`}>
       {selectable ? (
         <input
           type="checkbox"
@@ -47,6 +47,7 @@ export function BatchRow({
           onChange={() => onToggleSelect?.(d.id)}
         />
       ) : null}
+      <span className="row-file-icon" aria-hidden="true"><Icons.table className="h-5 w-5" /></span>
       <div className="row-main">
         <span className="row-name" title={d.name}>{d.name}</span>
         {/* 【简洁易懂优化】元信息精简：去掉冗余字段名，只保留数值 */}
@@ -64,12 +65,12 @@ export function BatchRow({
             生成报表
           </Button>
         ) : d.status === 'failed' ? (
-          <Button variant="ghost" disabled={busy} aria-label={`校验：${d.name}`}
+          <Button variant="ghost" disabled={busy} aria-label={`校验：${d.name}，${busy ? '校验中…' : '重新校验'}`}
                   onClick={() => void onValidate(d.id)}>
             {busy ? '校验中…' : '重新校验'}
           </Button>
         ) : (
-          <Button variant="ghost" disabled={busy} aria-label={`校验：${d.name}`}
+          <Button variant="ghost" disabled={busy} aria-label={`校验：${d.name}，${busy ? '校验中…' : '去校验'}`}
                   onClick={() => void onValidate(d.id)}>
             {busy ? '校验中…' : '去校验'}
           </Button>

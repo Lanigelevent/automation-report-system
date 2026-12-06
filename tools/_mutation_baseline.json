@@ -4256,7 +4256,7 @@
       "tests": [
         {
           "path": "tests/test_weather_sync.py",
-          "sha256": "e80b289bffe3a47331576efdb50cd19dc93ad01a4e2931965b008667d728f308"
+          "sha256": "dcfe5c9019aff7b218ff734f5aa6afed251962bcf165cb920ebcb3994df2a3bb"
         }
       ],
       "total": 34,
@@ -4265,7 +4265,7 @@
       "error": 0,
       "timeout": 0,
       "score": 1.0,
-      "elapsed_seconds": 28.4,
+      "elapsed_seconds": 10.9,
       "mutants": [
         {
           "id": "cmp-001",
@@ -5885,7 +5885,7 @@
       "tests": [
         {
           "path": "tests/test_weather_sync.py",
-          "sha256": "e80b289bffe3a47331576efdb50cd19dc93ad01a4e2931965b008667d728f308"
+          "sha256": "dcfe5c9019aff7b218ff734f5aa6afed251962bcf165cb920ebcb3994df2a3bb"
         }
       ],
       "total": 18,
@@ -5894,7 +5894,7 @@
       "error": 0,
       "timeout": 0,
       "score": 1.0,
-      "elapsed_seconds": 23.5,
+      "elapsed_seconds": 7.0,
       "mutants": [
         {
           "id": "cmp-001",
@@ -6030,7 +6030,7 @@
       "tests": [
         {
           "path": "tests/test_weather_sync.py",
-          "sha256": "e80b289bffe3a47331576efdb50cd19dc93ad01a4e2931965b008667d728f308"
+          "sha256": "dcfe5c9019aff7b218ff734f5aa6afed251962bcf165cb920ebcb3994df2a3bb"
         }
       ],
       "total": 31,
@@ -6039,7 +6039,7 @@
       "error": 0,
       "timeout": 0,
       "score": 0.9355,
-      "elapsed_seconds": 30.3,
+      "elapsed_seconds": 8.7,
       "mutants": [
         {
           "id": "cmp-001",
@@ -6724,12 +6724,12 @@
       ]
     },
     "src/monitor_tool/core/run_rounds.py": {
-      "module_sha256": "c2dd1b0ba28c6ffe84eb544e1c85299903cfb77067c7dafc7093ad82d698dde5",
+      "module_sha256": "6c3a9076566fa85959a6a7bee802f99996b7bc176ab7a08c022bb1c6cece21b9",
       "target": "monitor_tool.core.run_rounds",
       "tests": [
         {
           "path": "tests/test_run_core_fake.py",
-          "sha256": "fdd46047d49caf3ebca61739d8082ebabc88d88442527555f4ff5541f6b30f83"
+          "sha256": "f278719003823d4a60cca1329214740f49e761386a142ef55c4f696636dad7f4"
         },
         {
           "path": "tests/test_run_core_resilience.py",
@@ -6744,116 +6744,116 @@
           "sha256": "e165c7c3d006067c65f3e4f91fc85f6762b215683fb6fc5a75be4f96e1453ce3"
         }
       ],
-      "total": 49,
-      "killed": 46,
+      "total": 50,
+      "killed": 47,
       "survived": 3,
       "error": 0,
       "timeout": 0,
-      "score": 0.9388,
-      "elapsed_seconds": 399.2,
+      "score": 0.94,
+      "elapsed_seconds": 152.4,
       "mutants": [
         {
           "id": "cmp-001",
           "kind": "cmp",
-          "line": 87,
+          "line": 88,
           "detail": "NotEq->Eq",
           "status": "killed"
         },
         {
           "id": "cmp-002",
           "kind": "cmp",
-          "line": 145,
+          "line": 146,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-003",
           "kind": "cmp",
-          "line": 171,
+          "line": 172,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-004",
           "kind": "cmp",
-          "line": 178,
+          "line": 179,
           "detail": "Gt->GtE",
           "status": "killed"
         },
         {
           "id": "cmp-005",
           "kind": "cmp",
-          "line": 178,
+          "line": 179,
           "detail": "Gt->Lt",
           "status": "killed"
         },
         {
           "id": "cmp-006",
           "kind": "cmp",
-          "line": 178,
+          "line": 179,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
           "id": "cmp-007",
           "kind": "cmp",
-          "line": 272,
+          "line": 280,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-008",
           "kind": "cmp",
-          "line": 301,
+          "line": 309,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-009",
           "kind": "cmp",
-          "line": 304,
+          "line": 312,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-010",
           "kind": "cmp",
-          "line": 316,
+          "line": 324,
           "detail": "In->NotIn",
           "status": "killed"
         },
         {
           "id": "cmp-011",
           "kind": "cmp",
-          "line": 470,
+          "line": 478,
           "detail": "LtE->Lt",
           "status": "killed"
         },
         {
           "id": "cmp-012",
           "kind": "cmp",
-          "line": 470,
+          "line": 478,
           "detail": "LtE->GtE",
           "status": "killed"
         },
         {
           "id": "cmp-013",
           "kind": "cmp",
-          "line": 470,
+          "line": 478,
           "detail": "LtE->Lt",
           "status": "killed"
         },
         {
           "id": "cmp-014",
           "kind": "cmp",
-          "line": 470,
+          "line": 478,
           "detail": "LtE->GtE",
           "status": "killed"
         },
         {
           "id": "cmp-015",
           "kind": "cmp",
-          "line": 472,
+          "line": 480,
           "detail": "Lt->LtE",
           "status": "survived",
           "review": "等价体（同一取值域）：`if elapsed < 0: elapsed = 0.0` 在 `elapsed == 0` 时 原式不夹（保持 0），变体夹成 0.0 —— 两者数值相等；`elapsed < 0` 时两式都夹到 0。此后它只参与 `elapsed >= float(every_seconds)` 的比较，int 0 与 float 0.0 比较语义一致 ⇒ 任意输入下函数返回值逐点相同。要显出差异只能去断言中间变量的类型，那不属于本函数的契约。"
@@ -6861,211 +6861,218 @@
         {
           "id": "cmp-016",
           "kind": "cmp",
-          "line": 472,
+          "line": 480,
           "detail": "Lt->Gt",
           "status": "killed"
         },
         {
           "id": "cmp-017",
           "kind": "cmp",
-          "line": 474,
+          "line": 482,
           "detail": "GtE->Gt",
           "status": "killed"
         },
         {
           "id": "cmp-018",
           "kind": "cmp",
-          "line": 474,
+          "line": 482,
           "detail": "GtE->LtE",
           "status": "killed"
         },
         {
           "id": "cmp-019",
           "kind": "cmp",
-          "line": 474,
+          "line": 482,
           "detail": "GtE->Gt",
           "status": "killed"
         },
         {
           "id": "cmp-020",
           "kind": "cmp",
-          "line": 474,
+          "line": 482,
           "detail": "GtE->LtE",
           "status": "killed"
         },
         {
           "id": "bool-001",
           "kind": "bool",
-          "line": 85,
+          "line": 86,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-002",
           "kind": "bool",
-          "line": 89,
+          "line": 90,
           "detail": "And->Or",
           "status": "killed"
         },
         {
           "id": "bool-003",
           "kind": "bool",
-          "line": 170,
+          "line": 171,
           "detail": "And->Or",
           "status": "killed"
         },
         {
           "id": "bool-004",
           "kind": "bool",
-          "line": 178,
+          "line": 179,
           "detail": "And->Or",
           "status": "killed"
         },
         {
           "id": "bool-005",
           "kind": "bool",
-          "line": 229,
+          "line": 230,
           "detail": "And->Or",
           "status": "killed"
         },
         {
           "id": "bool-006",
           "kind": "bool",
-          "line": 229,
+          "line": 230,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-007",
           "kind": "bool",
-          "line": 230,
+          "line": 231,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-008",
           "kind": "bool",
-          "line": 236,
+          "line": 237,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-009",
           "kind": "bool",
-          "line": 239,
+          "line": 240,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-010",
           "kind": "bool",
-          "line": 254,
+          "line": 255,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-011",
           "kind": "bool",
-          "line": 259,
+          "line": 260,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-012",
           "kind": "bool",
-          "line": 301,
-          "detail": "And->Or",
+          "line": 268,
+          "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-013",
-          "kind": "bool",
-          "line": 304,
-          "detail": "And->Or",
-          "status": "survived",
-          "review": "等价体（在**可达输入**上）：本行是 `_round_export_pdf` 的\"没有日报表工作簿\"防护，而 `_run_rounds` 的**进门条件**是 `per_round = bool(export_pdf and dwb is not None and rounds >= 2)`（run_session.py:642）⇒ 进入逐轮分支时 export_pdf 恒真、dwb 恒非空 ⇒ `not (True and True)` 恒为 False，两个变体都走同一路径。这两行是「与单趟分支同口径」的防御性重复（单趟里 dwb 可能为 None）；将来若放松进门条件，它们立刻变成活判据 —— 届时须同时补逐轮侧用例。"
-        },
-        {
-          "id": "bool-014",
           "kind": "bool",
           "line": 309,
           "detail": "And->Or",
           "status": "killed"
         },
         {
+          "id": "bool-014",
+          "kind": "bool",
+          "line": 312,
+          "detail": "And->Or",
+          "status": "survived",
+          "review": "等价体（在**可达输入**上）：本行是 `_round_export_pdf` 的\"没有日报表工作簿\"防护，而 `_run_rounds` 的**进门条件**是 `per_round = bool(export_pdf and dwb is not None and rounds >= 2)`（run_session.py:642）⇒ 进入逐轮分支时 export_pdf 恒真、dwb 恒非空 ⇒ `not (True and True)` 恒为 False，两个变体都走同一路径。这两行是「与单趟分支同口径」的防御性重复（单趟里 dwb 可能为 None）；将来若放松进门条件，它们立刻变成活判据 —— 届时须同时补逐轮侧用例。"
+        },
+        {
           "id": "bool-015",
           "kind": "bool",
-          "line": 385,
-          "detail": "Or->And",
+          "line": 317,
+          "detail": "And->Or",
           "status": "killed"
         },
         {
           "id": "bool-016",
           "kind": "bool",
-          "line": 399,
+          "line": 393,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-017",
           "kind": "bool",
-          "line": 400,
+          "line": 407,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-018",
           "kind": "bool",
-          "line": 404,
+          "line": 408,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-019",
           "kind": "bool",
-          "line": 465,
+          "line": 412,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-020",
           "kind": "bool",
-          "line": 470,
+          "line": 473,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-021",
           "kind": "bool",
-          "line": 474,
+          "line": 478,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-022",
           "kind": "bool",
-          "line": 493,
+          "line": 482,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-023",
           "kind": "bool",
-          "line": 494,
+          "line": 501,
+          "detail": "Or->And",
+          "status": "killed"
+        },
+        {
+          "id": "bool-024",
+          "kind": "bool",
+          "line": 502,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "not-001",
           "kind": "not",
-          "line": 238,
+          "line": 239,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-002",
           "kind": "not",
-          "line": 301,
+          "line": 309,
           "detail": "Not->删除",
           "status": "survived",
           "review": "等价体（在**可达输入**上）：同 bool-013 —— 逐轮进门条件保证 dwb 恒非空 ⇒ `export_pdf and dwb is None` 恒假 ⇒ 整条 `and` 链恒假，`not pdf_skipped` 取什么都改变不了结果。这条 `pdf_skipped` 留痕在单趟分支里是活判据（有对应用例），逐轮侧属同口径的防御性重复；与 bool-013 必须**同改同测**：谁先放松进门条件，这两条就一起变成真缺口。"
@@ -7073,28 +7080,28 @@
         {
           "id": "not-003",
           "kind": "not",
-          "line": 304,
+          "line": 312,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-004",
           "kind": "not",
-          "line": 309,
+          "line": 317,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-005",
           "kind": "not",
-          "line": 373,
+          "line": 381,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-006",
           "kind": "not",
-          "line": 496,
+          "line": 504,
           "detail": "Not->删除",
           "status": "killed"
         }
@@ -7507,7 +7514,7 @@
         },
         {
           "path": "tests/test_sampling_apply.py",
-          "sha256": "41e755ff9ebe02acf98ae46b0b31fd4070ad09d57cc0918a6ede6f7df502a04b"
+          "sha256": "0e83ea4d7b8d7f6c553eebbb6e88ea0c854ab706c3ad5b79cf75c1c10bb5f18e"
         },
         {
           "path": "tests/test_sampling_fail_safe.py",
@@ -7524,7 +7531,7 @@
       "error": 0,
       "timeout": 0,
       "score": 0.9815,
-      "elapsed_seconds": 67.9,
+      "elapsed_seconds": 25.3,
       "mutants": [
         {
           "id": "cmp-001",
@@ -8013,7 +8020,7 @@
       "tests": [
         {
           "path": "tests/test_weather_sync.py",
-          "sha256": "e80b289bffe3a47331576efdb50cd19dc93ad01a4e2931965b008667d728f308"
+          "sha256": "dcfe5c9019aff7b218ff734f5aa6afed251962bcf165cb920ebcb3994df2a3bb"
         },
         {
           "path": "tests/test_weather_date_align.py",
@@ -8030,7 +8037,7 @@
       "error": 0,
       "timeout": 0,
       "score": 0.95,
-      "elapsed_seconds": 66.4,
+      "elapsed_seconds": 23.8,
       "mutants": [
         {
           "id": "cmp-001",
@@ -8463,7 +8470,7 @@
       "tests": [
         {
           "path": "tests/test_run_core_fake.py",
-          "sha256": "fdd46047d49caf3ebca61739d8082ebabc88d88442527555f4ff5541f6b30f83"
+          "sha256": "f278719003823d4a60cca1329214740f49e761386a142ef55c4f696636dad7f4"
         }
       ],
       "total": 25,
@@ -8472,7 +8479,7 @@
       "error": 0,
       "timeout": 0,
       "score": 1.0,
-      "elapsed_seconds": 211.0,
+      "elapsed_seconds": 84.2,
       "mutants": [
         {
           "id": "cmp-001",
@@ -8936,7 +8943,7 @@
         },
         {
           "path": "tests/test_run_core_fake.py",
-          "sha256": "fdd46047d49caf3ebca61739d8082ebabc88d88442527555f4ff5541f6b30f83"
+          "sha256": "f278719003823d4a60cca1329214740f49e761386a142ef55c4f696636dad7f4"
         }
       ],
       "total": 88,
@@ -8945,7 +8952,7 @@
       "error": 0,
       "timeout": 0,
       "score": 0.9091,
-      "elapsed_seconds": 162.0,
+      "elapsed_seconds": 66.9,
       "mutants": [
         {
           "id": "cmp-001",
@@ -11285,7 +11292,7 @@
       "tests": [
         {
           "path": "tests/test_sampling_apply.py",
-          "sha256": "41e755ff9ebe02acf98ae46b0b31fd4070ad09d57cc0918a6ede6f7df502a04b"
+          "sha256": "0e83ea4d7b8d7f6c553eebbb6e88ea0c854ab706c3ad5b79cf75c1c10bb5f18e"
         }
       ],
       "total": 4,
@@ -11294,7 +11301,7 @@
       "error": 0,
       "timeout": 0,
       "score": 1.0,
-      "elapsed_seconds": 1.9,
+      "elapsed_seconds": 1.7,
       "mutants": [
         {
           "id": "cmp-001",
@@ -12268,191 +12275,212 @@
       ]
     },
     "src/monitor_tool/core/weather_post.py": {
-      "module_sha256": "afe8e561f7c94f49b6db40f2a475f472efb20d8a044968245ea59057fd2c726d",
+      "module_sha256": "6f1ce8f265783ce7d8f4b636b763f11198dec9499d2d3491ef7df4ed2a22d111",
       "target": "monitor_tool.core.weather_post",
       "tests": [
         {
           "path": "tests/test_weather_sync.py",
-          "sha256": "e80b289bffe3a47331576efdb50cd19dc93ad01a4e2931965b008667d728f308"
+          "sha256": "dcfe5c9019aff7b218ff734f5aa6afed251962bcf165cb920ebcb3994df2a3bb"
         },
         {
           "path": "tests/test_weather_date_align.py",
           "sha256": "720b7f97425e2066ee314d71a6a86501bd8060d6e79fbb7a7cb506bae4f2f3b2"
         }
       ],
-      "total": 24,
-      "killed": 24,
+      "total": 27,
+      "killed": 27,
       "survived": 0,
       "error": 0,
       "timeout": 0,
       "score": 1.0,
-      "elapsed_seconds": 17.8,
+      "elapsed_seconds": 14.3,
       "mutants": [
         {
           "id": "cmp-001",
           "kind": "cmp",
-          "line": 54,
+          "line": 55,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-002",
           "kind": "cmp",
-          "line": 75,
+          "line": 76,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-003",
           "kind": "cmp",
-          "line": 82,
+          "line": 83,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-004",
           "kind": "cmp",
-          "line": 108,
+          "line": 109,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-005",
           "kind": "cmp",
-          "line": 112,
+          "line": 113,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-006",
           "kind": "cmp",
-          "line": 165,
+          "line": 166,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-007",
           "kind": "cmp",
-          "line": 166,
+          "line": 167,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-008",
           "kind": "cmp",
-          "line": 168,
+          "line": 169,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-009",
           "kind": "cmp",
-          "line": 171,
+          "line": 172,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
           "id": "cmp-010",
           "kind": "cmp",
-          "line": 172,
+          "line": 173,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-011",
           "kind": "cmp",
-          "line": 180,
+          "line": 181,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-012",
           "kind": "cmp",
-          "line": 191,
+          "line": 192,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-013",
           "kind": "cmp",
-          "line": 193,
+          "line": 194,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-014",
           "kind": "cmp",
-          "line": 199,
+          "line": 200,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
           "id": "cmp-015",
           "kind": "cmp",
-          "line": 207,
+          "line": 208,
+          "detail": "IsNot->Is",
+          "status": "killed"
+        },
+        {
+          "id": "cmp-016",
+          "kind": "cmp",
+          "line": 214,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "bool-001",
           "kind": "bool",
-          "line": 122,
+          "line": 123,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-002",
           "kind": "bool",
-          "line": 123,
+          "line": 124,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-003",
           "kind": "bool",
-          "line": 144,
+          "line": 145,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-004",
           "kind": "bool",
-          "line": 145,
+          "line": 146,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-005",
           "kind": "bool",
-          "line": 149,
+          "line": 150,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-006",
           "kind": "bool",
-          "line": 167,
+          "line": 168,
+          "detail": "Or->And",
+          "status": "killed"
+        },
+        {
+          "id": "bool-007",
+          "kind": "bool",
+          "line": 213,
+          "detail": "Or->And",
+          "status": "killed"
+        },
+        {
+          "id": "bool-008",
+          "kind": "bool",
+          "line": 220,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "not-001",
           "kind": "not",
-          "line": 52,
+          "line": 53,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-002",
           "kind": "not",
-          "line": 90,
+          "line": 91,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-003",
           "kind": "not",
-          "line": 116,
+          "line": 117,
           "detail": "Not->删除",
           "status": "killed"
         }
@@ -13637,7 +13665,7 @@
       "tests": [
         {
           "path": "tests/test_sampling_apply.py",
-          "sha256": "41e755ff9ebe02acf98ae46b0b31fd4070ad09d57cc0918a6ede6f7df502a04b"
+          "sha256": "0e83ea4d7b8d7f6c553eebbb6e88ea0c854ab706c3ad5b79cf75c1c10bb5f18e"
         },
         {
           "path": "tests/test_sampling_fail_safe.py",
@@ -13654,7 +13682,7 @@
       "error": 0,
       "timeout": 0,
       "score": 1.0,
-      "elapsed_seconds": 16.9,
+      "elapsed_seconds": 10.5,
       "mutants": [
         {
           "id": "cmp-001",
@@ -13944,7 +13972,7 @@
       "tests": [
         {
           "path": "tests/test_run_core_fake.py",
-          "sha256": "fdd46047d49caf3ebca61739d8082ebabc88d88442527555f4ff5541f6b30f83"
+          "sha256": "f278719003823d4a60cca1329214740f49e761386a142ef55c4f696636dad7f4"
         },
         {
           "path": "tests/test_run_core_pure.py",
@@ -13973,7 +14001,7 @@
       "error": 0,
       "timeout": 0,
       "score": 0.8281,
-      "elapsed_seconds": 906.0,
+      "elapsed_seconds": 268.1,
       "mutants": [
         {
           "id": "cmp-001",
@@ -15691,7 +15719,7 @@
         },
         {
           "path": "tests/test_run_core_fake.py",
-          "sha256": "fdd46047d49caf3ebca61739d8082ebabc88d88442527555f4ff5541f6b30f83"
+          "sha256": "f278719003823d4a60cca1329214740f49e761386a142ef55c4f696636dad7f4"
         }
       ],
       "total": 81,
@@ -15700,7 +15728,7 @@
       "error": 0,
       "timeout": 0,
       "score": 0.963,
-      "elapsed_seconds": 172.9,
+      "elapsed_seconds": 81.5,
       "mutants": [
         {
           "id": "cmp-001",
@@ -18945,7 +18973,7 @@
       ]
     },
     "web/backend/app/netguard.py": {
-      "module_sha256": "3c3e9f95170e4548e81685b6051429b87a9c06dd2b4f2455132192179f901397",
+      "module_sha256": "63b5608073b1c430a58c034665765dfbfab5c02ec9c737de265b8196bb2f874a",
       "target": "app.netguard",
       "tests": [
         {
@@ -18959,7 +18987,7 @@
       "error": 0,
       "timeout": 0,
       "score": 1.0,
-      "elapsed_seconds": 3.9,
+      "elapsed_seconds": 4.4,
       "mutants": [
         {
           "id": "cmp-001",
@@ -19220,7 +19248,7 @@
         },
         {
           "path": "tests/test_weather_sync.py",
-          "sha256": "e80b289bffe3a47331576efdb50cd19dc93ad01a4e2931965b008667d728f308"
+          "sha256": "dcfe5c9019aff7b218ff734f5aa6afed251962bcf165cb920ebcb3994df2a3bb"
         }
       ],
       "total": 48,
@@ -19229,7 +19257,7 @@
       "error": 0,
       "timeout": 0,
       "score": 0.9792,
-      "elapsed_seconds": 21.5,
+      "elapsed_seconds": 14.4,
       "mutants": [
         {
           "id": "cmp-001",
@@ -19580,7 +19608,7 @@
         },
         {
           "path": "tests/test_sampling_apply.py",
-          "sha256": "41e755ff9ebe02acf98ae46b0b31fd4070ad09d57cc0918a6ede6f7df502a04b"
+          "sha256": "0e83ea4d7b8d7f6c553eebbb6e88ea0c854ab706c3ad5b79cf75c1c10bb5f18e"
         },
         {
           "path": "tests/test_sampling_plan.py",
@@ -19601,7 +19629,7 @@
       "error": 0,
       "timeout": 0,
       "score": 0.9892,
-      "elapsed_seconds": 88.0,
+      "elapsed_seconds": 51.4,
       "mutants": [
         {
           "id": "cmp-001",
@@ -24686,7 +24714,7 @@
       "tests": [
         {
           "path": "web/backend/tests/test_api_contract.py",
-          "sha256": "07cfd792a233b643b0aace79def4976f0463d9160743780b86f359b4aaf27c05"
+          "sha256": "a3e1673a784c2bac872a29a7bc493419548d18c15dfa7ace997bf0458d4463fa"
         }
       ],
       "total": 1,
@@ -24695,7 +24723,7 @@
       "error": 0,
       "timeout": 0,
       "score": 1.0,
-      "elapsed_seconds": 19.1,
+      "elapsed_seconds": 17.8,
       "mutants": [
         {
           "id": "cmp-001",
@@ -24797,7 +24825,7 @@
       "tests": [
         {
           "path": "web/backend/tests/test_api_contract.py",
-          "sha256": "07cfd792a233b643b0aace79def4976f0463d9160743780b86f359b4aaf27c05"
+          "sha256": "a3e1673a784c2bac872a29a7bc493419548d18c15dfa7ace997bf0458d4463fa"
         },
         {
           "path": "web/backend/tests/test_hardening_p2.py",
@@ -24810,7 +24838,7 @@
       "error": 0,
       "timeout": 0,
       "score": 1.0,
-      "elapsed_seconds": 8.7,
+      "elapsed_seconds": 8.3,
       "mutants": [
         {
           "id": "cmp-001",
@@ -24876,7 +24904,7 @@
       ]
     },
     "web/backend/app/weather_fetch.py": {
-      "module_sha256": "27f320162e79e0cc2009fd360c15709c6fbdd2e4a7fa5ecdeff9a0061b40de6e",
+      "module_sha256": "1f07b7ed6ff2539d761ca669b1c1abafd1f941483e5dbb1f1f04172db463fabb",
       "target": "app.weather_fetch",
       "tests": [
         {
@@ -24894,7 +24922,7 @@
       "error": 0,
       "timeout": 0,
       "score": 1.0,
-      "elapsed_seconds": 7.3,
+      "elapsed_seconds": 3.1,
       "mutants": [
         {
           "id": "cmp-001",
@@ -25296,7 +25324,7 @@
       "tests": [
         {
           "path": "web/backend/tests/test_api_contract.py",
-          "sha256": "07cfd792a233b643b0aace79def4976f0463d9160743780b86f359b4aaf27c05"
+          "sha256": "a3e1673a784c2bac872a29a7bc493419548d18c15dfa7ace997bf0458d4463fa"
         }
       ],
       "total": 22,
@@ -25305,7 +25333,7 @@
       "error": 0,
       "timeout": 0,
       "score": 1.0,
-      "elapsed_seconds": 92.9,
+      "elapsed_seconds": 39.8,
       "mutants": [
         {
           "id": "cmp-001",
@@ -25473,7 +25501,7 @@
         },
         {
           "path": "web/backend/tests/test_api_contract.py",
-          "sha256": "07cfd792a233b643b0aace79def4976f0463d9160743780b86f359b4aaf27c05"
+          "sha256": "a3e1673a784c2bac872a29a7bc493419548d18c15dfa7ace997bf0458d4463fa"
         }
       ],
       "total": 22,
@@ -25482,7 +25510,7 @@
       "error": 0,
       "timeout": 0,
       "score": 1.0,
-      "elapsed_seconds": 86.8,
+      "elapsed_seconds": 30.9,
       "mutants": [
         {
           "id": "cmp-001",
@@ -25646,7 +25674,7 @@
       "tests": [
         {
           "path": "web/backend/tests/test_api_contract.py",
-          "sha256": "07cfd792a233b643b0aace79def4976f0463d9160743780b86f359b4aaf27c05"
+          "sha256": "a3e1673a784c2bac872a29a7bc493419548d18c15dfa7ace997bf0458d4463fa"
         }
       ],
       "total": 28,
@@ -25655,7 +25683,7 @@
       "error": 0,
       "timeout": 0,
       "score": 1.0,
-      "elapsed_seconds": 110.6,
+      "elapsed_seconds": 46.7,
       "mutants": [
         {
           "id": "cmp-001",
@@ -25861,7 +25889,7 @@
       "tests": [
         {
           "path": "web/backend/tests/test_api_contract.py",
-          "sha256": "07cfd792a233b643b0aace79def4976f0463d9160743780b86f359b4aaf27c05"
+          "sha256": "a3e1673a784c2bac872a29a7bc493419548d18c15dfa7ace997bf0458d4463fa"
         }
       ],
       "total": 31,
@@ -25870,7 +25898,7 @@
       "error": 0,
       "timeout": 0,
       "score": 1.0,
-      "elapsed_seconds": 137.9,
+      "elapsed_seconds": 55.1,
       "mutants": [
         {
           "id": "cmp-001",
@@ -26754,7 +26782,7 @@
         },
         {
           "path": "web/backend/tests/test_api_contract.py",
-          "sha256": "07cfd792a233b643b0aace79def4976f0463d9160743780b86f359b4aaf27c05"
+          "sha256": "a3e1673a784c2bac872a29a7bc493419548d18c15dfa7ace997bf0458d4463fa"
         }
       ],
       "total": 79,
@@ -26763,7 +26791,7 @@
       "error": 0,
       "timeout": 0,
       "score": 0.9873,
-      "elapsed_seconds": 642.1,
+      "elapsed_seconds": 195.6,
       "mutants": [
         {
           "id": "cmp-001",
@@ -27335,7 +27363,7 @@
         },
         {
           "path": "web/backend/tests/test_api_contract.py",
-          "sha256": "07cfd792a233b643b0aace79def4976f0463d9160743780b86f359b4aaf27c05"
+          "sha256": "a3e1673a784c2bac872a29a7bc493419548d18c15dfa7ace997bf0458d4463fa"
         }
       ],
       "total": 71,
@@ -27344,7 +27372,7 @@
       "error": 0,
       "timeout": 0,
       "score": 0.9437,
-      "elapsed_seconds": 104.5,
+      "elapsed_seconds": 48.1,
       "mutants": [
         {
           "id": "cmp-001",
@@ -28777,7 +28805,7 @@
       ]
     },
     "web/backend/app/engine.py": {
-      "module_sha256": "e543b5e33a5a4f14f332cfa9f6018375d1c662e23dee9c55ff8cacc282391575",
+      "module_sha256": "fba5d6c548d8fe026bd80b602ef497b5fbeb43ab6185194ad8c8605a059f482d",
       "target": "app.engine",
       "tests": [
         {
@@ -28794,20 +28822,20 @@
         },
         {
           "path": "web/backend/tests/test_tee_router_concurrency.py",
-          "sha256": "e492e4d46c7b6158f59ad0d647e309751b977fc1e92f48482eaedca136e35b93"
+          "sha256": "7e70e6e72f9a62750a337b11646463ac308e940ed5f5cbe27da1f686f12f6319"
         },
         {
           "path": "web/backend/tests/test_api_contract.py",
-          "sha256": "07cfd792a233b643b0aace79def4976f0463d9160743780b86f359b4aaf27c05"
+          "sha256": "a3e1673a784c2bac872a29a7bc493419548d18c15dfa7ace997bf0458d4463fa"
         }
       ],
-      "total": 144,
-      "killed": 141,
+      "total": 145,
+      "killed": 142,
       "survived": 3,
       "error": 0,
       "timeout": 0,
-      "score": 0.9792,
-      "elapsed_seconds": 269.3,
+      "score": 0.9793,
+      "elapsed_seconds": 63.0,
       "mutants": [
         {
           "id": "cmp-001",
@@ -28917,96 +28945,103 @@
         {
           "id": "cmp-016",
           "kind": "cmp",
-          "line": 320,
+          "line": 318,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-017",
           "kind": "cmp",
-          "line": 336,
+          "line": 334,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-018",
           "kind": "cmp",
-          "line": 364,
+          "line": 362,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-019",
           "kind": "cmp",
-          "line": 364,
+          "line": 362,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-020",
           "kind": "cmp",
-          "line": 378,
-          "detail": "IsNot->Is",
+          "line": 369,
+          "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-021",
           "kind": "cmp",
-          "line": 395,
+          "line": 378,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-022",
           "kind": "cmp",
-          "line": 401,
+          "line": 395,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-023",
           "kind": "cmp",
-          "line": 496,
-          "detail": "Gt->GtE",
+          "line": 401,
+          "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-024",
           "kind": "cmp",
           "line": 496,
-          "detail": "Gt->Lt",
+          "detail": "Gt->GtE",
           "status": "killed"
         },
         {
           "id": "cmp-025",
           "kind": "cmp",
-          "line": 515,
-          "detail": "Gt->GtE",
+          "line": 496,
+          "detail": "Gt->Lt",
           "status": "killed"
         },
         {
           "id": "cmp-026",
           "kind": "cmp",
           "line": 515,
-          "detail": "Gt->Lt",
+          "detail": "Gt->GtE",
           "status": "killed"
         },
         {
           "id": "cmp-027",
           "kind": "cmp",
-          "line": 517,
-          "detail": "LtE->Lt",
+          "line": 515,
+          "detail": "Gt->Lt",
           "status": "killed"
         },
         {
           "id": "cmp-028",
           "kind": "cmp",
           "line": 517,
-          "detail": "LtE->GtE",
+          "detail": "LtE->Lt",
           "status": "killed"
         },
         {
           "id": "cmp-029",
+          "kind": "cmp",
+          "line": 517,
+          "detail": "LtE->GtE",
+          "status": "killed"
+        },
+        {
+          "id": "cmp-030",
           "kind": "cmp",
           "line": 519,
           "detail": "LtE->Lt",
@@ -29014,224 +29049,224 @@
           "review": "【实测等价 · §489 续记】对 `events_since` 做 6 组 (since, timeout) 组合实测（fresh/lag1/future × timeout 0/0.05）：返回条数、seq 序列、是否阻塞超 20ms 三项全同。机制：循环条件 `while self._seq <= since` 保证进入循环体时确实落后；`timeout=0` 时 `remain` 首次即为 0 或负，`<=0` 立刻 break 而 `<0` 至多再空转一次 `cv.wait(0)`（立即返回）后仍判为负而 break ⇒ 结果与耗时都一致。"
         },
         {
-          "id": "cmp-031",
+          "id": "cmp-032",
           "kind": "cmp",
           "line": 522,
           "detail": "Gt->GtE",
           "status": "killed"
         },
         {
-          "id": "cmp-032",
+          "id": "cmp-033",
           "kind": "cmp",
           "line": 522,
           "detail": "Gt->Lt",
-          "status": "killed"
-        },
-        {
-          "id": "cmp-033",
-          "kind": "cmp",
-          "line": 559,
-          "detail": "GtE->Gt",
           "status": "killed"
         },
         {
           "id": "cmp-034",
           "kind": "cmp",
           "line": 559,
-          "detail": "GtE->LtE",
+          "detail": "GtE->Gt",
           "status": "killed"
         },
         {
           "id": "cmp-035",
           "kind": "cmp",
-          "line": 562,
-          "detail": "GtE->Gt",
+          "line": 559,
+          "detail": "GtE->LtE",
           "status": "killed"
         },
         {
           "id": "cmp-036",
           "kind": "cmp",
           "line": 562,
-          "detail": "GtE->LtE",
+          "detail": "GtE->Gt",
           "status": "killed"
         },
         {
           "id": "cmp-037",
           "kind": "cmp",
-          "line": 577,
-          "detail": "Gt->GtE",
+          "line": 562,
+          "detail": "GtE->LtE",
           "status": "killed"
         },
         {
           "id": "cmp-038",
           "kind": "cmp",
           "line": 577,
-          "detail": "Gt->Lt",
+          "detail": "Gt->GtE",
           "status": "killed"
         },
         {
           "id": "cmp-039",
+          "kind": "cmp",
+          "line": 577,
+          "detail": "Gt->Lt",
+          "status": "killed"
+        },
+        {
+          "id": "cmp-040",
           "kind": "cmp",
           "line": 626,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
-          "id": "cmp-040",
+          "id": "cmp-041",
           "kind": "cmp",
           "line": 686,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
-          "id": "cmp-041",
+          "id": "cmp-042",
           "kind": "cmp",
           "line": 741,
           "detail": "In->NotIn",
           "status": "killed"
         },
         {
-          "id": "cmp-042",
+          "id": "cmp-043",
           "kind": "cmp",
           "line": 779,
           "detail": "NotEq->Eq",
           "status": "killed"
         },
         {
-          "id": "cmp-043",
+          "id": "cmp-044",
           "kind": "cmp",
           "line": 782,
           "detail": "NotEq->Eq",
           "status": "killed"
         },
         {
-          "id": "cmp-044",
+          "id": "cmp-045",
           "kind": "cmp",
           "line": 784,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
-          "id": "cmp-045",
+          "id": "cmp-046",
           "kind": "cmp",
           "line": 789,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
-          "id": "cmp-046",
+          "id": "cmp-047",
           "kind": "cmp",
           "line": 790,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
-          "id": "cmp-047",
+          "id": "cmp-048",
           "kind": "cmp",
           "line": 825,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
-          "id": "cmp-048",
+          "id": "cmp-049",
           "kind": "cmp",
           "line": 833,
           "detail": "In->NotIn",
           "status": "killed"
         },
         {
-          "id": "cmp-049",
+          "id": "cmp-050",
           "kind": "cmp",
           "line": 851,
           "detail": "NotEq->Eq",
           "status": "killed"
         },
         {
-          "id": "cmp-050",
+          "id": "cmp-051",
           "kind": "cmp",
           "line": 858,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
-          "id": "cmp-051",
+          "id": "cmp-052",
           "kind": "cmp",
           "line": 891,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
-          "id": "cmp-052",
+          "id": "cmp-053",
           "kind": "cmp",
           "line": 953,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
-          "id": "cmp-053",
+          "id": "cmp-054",
           "kind": "cmp",
           "line": 1007,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
-          "id": "cmp-054",
+          "id": "cmp-055",
           "kind": "cmp",
           "line": 1050,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
-          "id": "cmp-055",
+          "id": "cmp-056",
           "kind": "cmp",
           "line": 1192,
           "detail": "NotIn->In",
           "status": "killed"
         },
         {
-          "id": "cmp-056",
+          "id": "cmp-057",
           "kind": "cmp",
           "line": 1195,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
-          "id": "cmp-058",
+          "id": "cmp-059",
           "kind": "cmp",
           "line": 1269,
           "detail": "Gt->Lt",
           "status": "killed"
         },
         {
-          "id": "cmp-059",
+          "id": "cmp-060",
           "kind": "cmp",
           "line": 1277,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
-          "id": "cmp-060",
+          "id": "cmp-061",
           "kind": "cmp",
           "line": 1387,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
-          "id": "cmp-061",
+          "id": "cmp-062",
           "kind": "cmp",
           "line": 1407,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
-          "id": "cmp-062",
+          "id": "cmp-063",
           "kind": "cmp",
           "line": 1424,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
-          "id": "cmp-063",
+          "id": "cmp-064",
           "kind": "cmp",
           "line": 1424,
           "detail": "Lt->LtE",
@@ -29239,14 +29274,14 @@
           "review": "【实测等价 · §489 续记】对 `RuntimeRegistry.sweep_finished` 做 6 组 (age, limit) 组合实测（(0,0)/(0.0001,0)/(5,1)/(5,600)/(1000,600)/(0,600)）：移除计数全同。机制：`time.monotonic()` 两次取值之间必有非零间隔，`now - finished_at` 不可能精确等于 `limit` ⇒ `<` 与 `<=` 的分岔点不可达。⚠ 这条边界**无法用真实时钟构造**，所以判据只能写成\"窗口内不清\"，等号情形登记为等价而不是\"已覆盖\"。"
         },
         {
-          "id": "cmp-064",
+          "id": "cmp-065",
           "kind": "cmp",
           "line": 1424,
           "detail": "Lt->Gt",
           "status": "killed"
         },
         {
-          "id": "cmp-065",
+          "id": "cmp-066",
           "kind": "cmp",
           "line": 1427,
           "detail": "NotIn->In",
@@ -29291,21 +29326,21 @@
         {
           "id": "bool-006",
           "kind": "bool",
-          "line": 330,
+          "line": 328,
           "detail": "And->Or",
           "status": "killed"
         },
         {
           "id": "bool-007",
           "kind": "bool",
-          "line": 364,
+          "line": 362,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-008",
           "kind": "bool",
-          "line": 367,
+          "line": 365,
           "detail": "And->Or",
           "status": "killed"
         },

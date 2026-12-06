@@ -5,7 +5,7 @@
  * 共同点：都读「运行态」那几样东西（percent / stageIndex / result / logs），
  * 与数据类块（纯展示行）分属两种变更节奏 ⇒ 拆开后改一处不用在 520 行里找。
  */
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Button, Card, Chip, Icons, SectionHead } from './ui'
 import { useCountUp } from '../hooks'
 import { useToast } from '../toast'
@@ -116,7 +116,7 @@ export function ProgressPanel({ title, percent, stepText, running, simulated, fo
           <div className="metric-xl">{shown}%</div>
         )}
       </div>
-      <div className="track mt-5"><i style={{ width: `${percent}%` }} /></div>
+      <div className="track mt-5"><i style={{ '--progress': Math.max(0, Math.min(100, percent)) / 100 } as CSSProperties} /></div>
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         {footer}
         {action ? <span className="ml-auto">{action}</span> : null}

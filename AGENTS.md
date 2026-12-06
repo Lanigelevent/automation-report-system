@@ -8,12 +8,14 @@ WPS/Excel 自动化桌面工具：**汇总表自动追加监测数据 + 日报�
 ```bash
 py -3 tools/dev.py list        # 全部子命令
 py -3 tools/dev.py gate        # 提交前门禁 = lint + test + contract + guards
-py -3 tools/dev.py test        # 主套件（137 套件）
+py -3 tools/dev.py test        # 主套件（138 套件）
 py -3 tools/dev.py test --affected   # 日常迭代：按 git 变更集只跑相关套件（SCOPED PASS，**不是**提交门禁）
-py -3 tools/dev.py contract    # 后端契约（954 例）
+py -3 tools/dev.py contract    # 后端契约（959 例）
 py -3 tools/dev.py lint        # ruff F,I + mypy
 py -3 tools/dev.py fe          # 前端 tsc + eslint + vitest
 py -3 tools/dev.py guards      # 全部守卫（文档 / 产物 / 台账对账；按需手跑的一类不在此列）
+py -3 tools/dev.py precheck --base <上一发版提交> --keep   # 生成 CI 覆盖率/junit 产物并补跑 CI 专属判据
+py -3 tools/dev.py guards --base <上一发版提交>   # 有产物时按 ci.yml 传参跑增量覆盖率/执行计数；缺产物仍显式 SKIP
 py -3 tools/dev.py diffcov --base <上一发版提交>   # 本地复现 CI 的增量覆盖率（阈值读自 ci.yml）
 py -3 tools/dev.py procs       # 列出**本仓**正在运行的进程（见下「作用域纪律」）
 py -3 tools/dev.py sync-fixtures  # CI 夹具镜像显式同步：默认只打印计划，加 --apply 才写（§159 · 拍板口径=人触发）

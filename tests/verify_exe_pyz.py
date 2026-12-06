@@ -257,6 +257,7 @@ EXPECTED_SYMBOLS = [
     # （单向增量检查的已知边界，见 `_verify_big_module_budget` 同族说明）。
     ("monitor_tool.core.weather_post", b"weather_refresh_decision", "天气取数决策表(§293)"),
     ("monitor_tool.core.weather_post", b"run_post_macro_weather", "宏后天气整段(§293)"),
+    ("monitor_tool.core.weather_cache", b"prune_failed_weather_cache", "天气失败缓存清理(A-28剩余边界)"),
 ]
 
 

@@ -12,7 +12,7 @@
  * 原依赖模板数是早期复制粘贴的残留，行数变化才是该触发重排的信号。
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Card, Chip, ConfirmDialog, Icons, PageHeader, SectionHead, StateBlock } from './ui'
+import { Button, Card, Chip, ConfirmDialog, Icons, PageHeader, Pagination, SectionHead, StateBlock } from './ui'
 import { RowSkeleton } from './blocks'
 import { isTaskRunning } from '../constants/status'
 import { useStagger } from '../hooks'
@@ -44,7 +44,6 @@ export function TaskListPanel({
   templates = [], onGenerateFromTemplate,
 }: Props) {
   const toast = useToast()
-  const listRef = useStagger<HTMLDivElement>([items.length])
   // 【W2-1】空态里的汇总表选择：与工作台同一个口径 —— 显式下拉，不替用户选第一个
   const [emptyTplId, setEmptyTplId] = useState('')
   const tplOptions = templates.filter((t) => t.exists !== false)
@@ -55,6 +54,8 @@ export function TaskListPanel({
      反馈：确认框内列出确切条数 → 执行后 toast 报出实际删除量 → 列表与共享数据一并刷新。 */
   // P0-3 对齐：任务列表检索（客户评审指出批次有检索而任务没有）
   const [taskQuery, setTaskQuery] = useState('')
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState(50)
   const [inv, setInv] = useState<PurgeInventory | null>(null)
   const [purgeOpen, setPurgeOpen] = useState(false)
   const [purging, setPurging] = useState(false)
@@ -71,6 +72,17 @@ export function TaskListPanel({
     }
   }, [])
   useEffect(() => { void refreshInv() }, [refreshInv])
+
+  const filteredItems = useMemo(() => {
+    const q = taskQuery.trim().toLowerCase()
+    return q ? items.filter((t) => (t.title || '').toLowerCase().includes(q)) : items
+  }, [items, taskQuery])
+  const pageCount = Math.max(1, Math.ceil(filteredItems.length / pageSize))
+  const safePage = Math.min(page, pageCount - 1)
+  const pagedItems = filteredItems.slice(safePage * pageSize, (safePage + 1) * pageSize)
+  const listRef = useStagger<HTMLDivElement>([pagedItems.length])
+  useEffect(() => { setPage(0) }, [taskQuery])
+  useEffect(() => { if (page !== safePage) setPage(safePage) }, [page, safePage])
 
   const openPurge = async () => {
     // 打开前刷新计数：确认框里的数字必须是当下的
@@ -193,12 +205,20 @@ export function TaskListPanel({
           </div>
         ) : null}
         <div ref={listRef} className="flex flex-col">
-          {items
-            .filter((t) => !taskQuery.trim() || (t.title || "").toLowerCase().includes(taskQuery.trim().toLowerCase()))
-            .map((t) => {
+          {pagedItems.map((t) => {
             const meta = taskStatus(t.status)
+            const StatusIcon = t.status === 'succeeded'
+              ? Icons.checkCircle
+              : isTaskRunning(t.status)
+                ? Icons.refresh
+                : t.status === 'failed'
+                  ? Icons.alert
+                  : Icons.clock
             return (
-              <div key={t.id} className="row">
+              <div key={t.id} className="row deferred-row">
+                <span className={`row-status-icon is-${meta.tone}`} aria-hidden="true">
+                  <StatusIcon className="h-5 w-5" />
+                </span>
                 <div className="row-main">
                   <span className="row-name">{t.title}</span>
                   <span className="row-meta">
@@ -228,6 +248,14 @@ export function TaskListPanel({
             )
             })}
         </div>
+        <Pagination
+          page={safePage}
+          pages={pageCount}
+          total={filteredItems.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => { setPageSize(size); setPage(0) }}
+        />
       </Card>
 
       {purgeOpen ? (

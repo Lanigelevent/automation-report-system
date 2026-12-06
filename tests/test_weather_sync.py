@@ -22,8 +22,11 @@
 """
 from __future__ import annotations
 
+import datetime
+import json
 import os
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -1181,6 +1184,33 @@ def test_sync_back_note_never_prints_none(monkeypatch):
     assert ctx.result.weather_ok is False
 
 
+def test_post_macro_weather_prunes_failed_cache_and_logs_skips(monkeypatch):
+    """宏后必须清理目标日失败缓存，并把删除量与跳过原因写进日志。"""
+    from monitor_tool.core import weather_post as wp
+
+    calls = []
+    logs: list[str] = []
+    monkeypatch.setattr(wp, "apply_after_macro",
+                        lambda *a, **k: {"aligned": False, "refreshed": False})
+    monkeypatch.setattr(wp, "newest_column_date", lambda _ctx: "2026-11-26")
+    monkeypatch.setattr(wp, "weather_row_date", lambda _ctx: None)
+    monkeypatch.setattr(wp, "_takeover", lambda *a, **k: None)
+    monkeypatch.setattr(wp, "_sync_back", lambda *a, **k: None)
+    monkeypatch.setattr(wp, "read_weather_verdict", lambda *a, **k: (True, None))
+
+    def _cleanup(ctx, day, **kwargs):
+        calls.append((day, kwargs))
+        return {"removed": 1, "target": "2026-11-26", "skipped": ["坏 JSON 保留"]}
+
+    monkeypatch.setattr(wp, "prune_failed_weather_cache", _cleanup)
+    wp.run_post_macro_weather(_post_ctx(with_fetch=False), log=logs.append)
+    assert calls and calls[0][0] == "2026-11-26", "必须用本期新增列日期清理缓存"
+    assert calls[0][1]["safe_op"] is None
+    joined = "".join(logs)
+    assert "天气缓存清理：删除目标日期 2026-11-26 的失败条目 1 条" in joined
+    assert "天气缓存清理：坏 JSON 保留" in joined
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q", "--no-header",
                                   "-p", "no:cacheprovider"]))
@@ -1566,3 +1596,98 @@ def test_takeover_apply_write_calls_say_on_success(monkeypatch):
                                 "plan": [{"col": 1, "header": "气温", "value": "28"}]},
                          say=lambda m: said.append(m))
     assert res["written"] == 1 and said and "已由软件侧覆盖" in said[0]
+
+
+# ============================================================================
+# A-28 剩余边界：宏路径失败缓存不得挡住同一天重试
+# ============================================================================
+
+class _CacheSheet:
+    """最小 ``_WeatherCache`` COM 替身；记录真实删除行号。"""
+
+    def __init__(self, rows):
+        self.rows = list(rows)
+        self.deleted = []
+
+    @property
+    def UsedRange(self):
+        return SimpleNamespace(Row=1, Rows=SimpleNamespace(Count=len(self.rows)))
+
+    def Cells(self, _row, _col):
+        return SimpleNamespace()
+
+    def Range(self, _a, _b):
+        return SimpleNamespace(Value2=tuple(tuple(r) for r in self.rows[1:]))
+
+    def Rows(self, row):
+        sheet = self
+
+        class _Row:
+            def Delete(self):
+                sheet.deleted.append(row)
+
+        return _Row()
+
+
+class _CacheBook:
+    def __init__(self, sheet=None):
+        self.sheet = sheet
+
+    def Worksheets(self, name):
+        if name != "_WeatherCache" or self.sheet is None:
+            raise KeyError(name)
+        return self.sheet
+
+
+def test_prune_failed_weather_cache_removes_only_target_failure():
+    """目标日 NO_DATA 删除；OK、其它日期、坏 JSON 与形状不明条目保留。"""
+    from monitor_tool.core.weather_cache import prune_failed_weather_cache
+
+    target = "32.0,118.0|2026-08-09"
+    rows = [
+        ("缓存键", "结果(JSON)"),
+        (target, json.dumps({"data": {"log": "NO_DATA"}})),
+        (target, json.dumps({"data": {"log": "OK"}})),
+        ("32.0,118.0|2026-08-10", json.dumps({"data": {"log": "NO_DATA"}})),
+        (target, "{broken"),
+        (target, json.dumps(["not", "an", "object"])),
+        (target, json.dumps({"log": "NO_DATA"})),
+        (target, json.dumps({"data": ["not", "an", "object"]})),
+    ]
+    sheet = _CacheSheet(rows)
+    res = prune_failed_weather_cache(SimpleNamespace(wb=_CacheBook(sheet)),
+                                     datetime.date(2026, 8, 9))
+    assert res["removed"] == 1 and sheet.deleted == [2]
+    assert res["scanned"] == 7 and res["target"] == "2026-08-09"
+    assert any("JSON 损坏" in s for s in res["skipped"])
+    assert any("不是 JSON 对象" in s for s in res["skipped"])
+    assert sum("缺少 data 对象或形状不明" in s for s in res["skipped"]) == 2
+
+
+def test_prune_failed_weather_cache_missing_sheet_is_explicit():
+    """没有缓存表不抛异常，也不能被读成“已清理成功”。"""
+    from monitor_tool.core.weather_cache import prune_failed_weather_cache
+
+    res = prune_failed_weather_cache(SimpleNamespace(wb=_CacheBook()), "2026-08-09")
+    assert res["attempted"] is True and res["removed"] == 0
+    assert res["skipped"] and "_WeatherCache" in res["skipped"][0]
+
+
+def test_prune_failed_weather_cache_uses_safe_op_for_every_com_call():
+    """生产侧每段 COM 都必须经过同一个超时护栏。"""
+    from monitor_tool.core.weather_cache import prune_failed_weather_cache
+
+    target = "32.0,118.0|2026-08-09"
+    sheet = _CacheSheet([
+        ("缓存键", "结果(JSON)"),
+        (target, json.dumps({"data": {"log": "NO_DATA"}})),
+    ])
+    calls = []
+
+    def safe_op(fn, **_kwargs):
+        calls.append(fn)
+        return fn()
+
+    res = prune_failed_weather_cache(SimpleNamespace(wb=_CacheBook(sheet)),
+                                     "2026-08-09", safe_op=safe_op)
+    assert res["removed"] == 1 and len(calls) >= 4

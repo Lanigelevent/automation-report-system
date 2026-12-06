@@ -13,7 +13,8 @@
 | 完整门禁 | `py -3 tests/run_all_tests.py --with-e2e --with-pack` | 含真机 WPS E2E（COM/外壳）与 2 个打包校验（PYZ 符号 + exe 内容级），需 WPS 与 `dist/*.exe` |
 | 后端契约 | `web/backend/.venv/Scripts/python.exe -m pytest web/backend/tests -q`（或 `dev.py contract`） | 不在主套件入口里；同机并发有互斥锁（抢不到 rc=2） |
 | 前端 | `py -3 tools/dev.py fe`（tsc + eslint + vitest） | CI 阻断 |
-| 静态守卫 | `py -3 tools/dev.py guards` | 派生自注册表 `tools/_guards.toml`（条数以文件为准） |
+| 静态守卫 | `py -3 tools/dev.py guards [--base <上一发版提交>]` | 派生自注册表 `tools/_guards.toml`；有 CI 产物时自动按 ci.yml 传参，缺产物仍显式 SKIP(2) |
+| CI 专属补跑 | `py -3 tools/dev.py precheck --base <上一发版提交> --keep` | 生成三份 coverage JSON 与两份 junit，并补跑增量覆盖率、冻结层、执行计数；`--keep` 供后续 guards 消费 |
 | 增量覆盖率 | `py -3 tools/dev.py diffcov --base <上一发版提交>` | 本地复现 CI 的增量覆盖率（阈值读自 ci.yml） |
 
 改哪里跑什么、断言数/覆盖率一律**现取**——本页不抄具体数字（会漂）。
@@ -65,8 +66,9 @@
 
 ## 6. 覆盖率与变异
 
-- **总量棘轮只升不降**：阈值现读 `.gitea/workflows/ci.yml` 的 `--cov-fail-under`（2026-12 文档记载 src 76 / web 85；§209 由 74 升上来）。**增量覆盖率（本次变更行 ≥ 90%）**只在 CI 执行——本地 `dev.py gate` 的绿**不包含**它（陷阱 B-n17）。
-- 本地复现：`py -3 tools/dev.py diffcov --base <上一发版提交>`（基线要取上一发版提交，不是 `HEAD~1`；不给 `--base` 显式 SKIP(2)）。契约/外壳两路用 `--scope web/backend/app` / `--scope desktop_shell`。
+- **总量棘轮只升不降**：阈值现读 `.gitea/workflows/ci.yml` 的 `--cov-fail-under`（2026-12 文档记载 src 76 / web 85；§209 由 74 升上来）。**增量覆盖率（本次变更行 ≥ 90%）**默认只在 CI 执行；本地必须先产 CI 同形态产物，再由 `guards --base` 消费（陷阱 B-n17）。
+- 本地全量补跑：先 `py -3 tools/dev.py precheck --base <上一发版提交> --keep`，再 `py -3 tools/dev.py guards --base <上一发版提交>`。`precheck` 按 ci.yml 单源生成三份 coverage JSON 与两份 junit，并逐条执行增量覆盖率、冻结层覆盖率、执行计数；产物缺失时 guards 仍显式 SKIP(2)，不会伪造 PASS。基线要取上一发版提交，不是 `HEAD~1`。
+- 单路复现：`py -3 tools/dev.py diffcov --base <上一发版提交>`；契约/外壳两路用 `--scope web/backend/app` / `--scope desktop_shell`。
 - 逐文件下限由 `tools/_verify_frozen_layer_coverage.py::FILE_FLOORS` 判（唯一真值源，现值以文件为准）；冻结层（`app_window.py`/`app_helpers.py`）行数预算只减不增。
 - **变异基线**：`tools/_mutation_baseline.json`；给新模块登记要动三处 `EXPECTED_MODULES` / `EXPECTED_TESTS` / `SCORE_FLOORS`（另加 `MIN_MUTANTS`），登记后**本体与 `--selftest` 都要跑**。分数与杀死数只升不降；survived 必须写 ≥40 字等价理由且**实测**不能推演。详见 `records/archive-2026-12-03-doc-restructure/指南_变异基线登记与T6清债.md`。
 

@@ -417,7 +417,9 @@ BUDGETS = {
     # §189：退回直写那支补「**被覆盖的公式要留痕 + 告诉用户怎么还原**」（A-17 剩余②）
     #       ⇒ 显式上调 529 → 541（+12：一段日志与一句用户提示；不新增分支、不改控制流。
     #       这一档增长没有可拆的结构 —— 要搬的就是"日志文案"本身，搬出去反而让调用点更难读）
-    os.path.join("src", "monitor_tool", "core", "run_rounds.py"): 541,
+    # §518：541 → 549（+8）：A-28 剩余边界接线。失败缓存识别/JSON 判定/COM 删除已整体
+    #       下沉到新模块 core/weather_cache.py（127 行），本模块只留 import + 一次调用 + 留痕。
+    os.path.join("src", "monitor_tool", "core", "run_rounds.py"): 549,
     os.path.join("src", "monitor_tool", "core", "run_session.py"): 1093,  # §300 1069→1084（+15）：A 档 1 import + 3 打点；C2 助手与 4 处接线；ruff I001 排序 +1；§317 1084→1088（+4 = 1 import + 1 取分 + 2 注释）：_prepare_execution 内同一工作簿原被全表枚举 6 遍（S5 三遍 + S5d build_view 三遍），改为一份 score_sheets 快照跨 S5/S5d 复用 ⇒ 6 遍降 2 遍；判据见 tests/test_template_recog_bulk.py 的 prepare_chain 用例。⚠ 加代码前已尽量压注释（首版 +6），若后续还要在此模块加分叉，应先做结构拆分而不是再上调；§337 1088⇒**1093**（+5）：S5 取分时一并收集 `_scores_failed`（1 行）+ build_view 传 `failed`（1 行）+ 3 行注释，与 template_recog 同批省掉 S5d 那次重复实算
     os.path.join("src", "monitor_tool", "core", "run_shift.py"): 657,
     # §186：单趟宏后新增「对齐取数日期 + 重取天气」一步（编排已搬去 weather_align.py，

@@ -353,7 +353,7 @@ def test_check_records_old_format_still_passes() -> None:
 #   测的是"凭据里最终落下的那个值"）。
 # --------------------------------------------------------------------------- #
 def _mk_notes(root, names) -> None:
-    d = root / "docs" / "release"
+    d = root / "records" / "releases"
     d.mkdir(parents=True, exist_ok=True)
     for nm in names:
         (d / nm).write_text("x\n", encoding="utf-8")

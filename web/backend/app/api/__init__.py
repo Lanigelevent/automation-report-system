@@ -23,7 +23,6 @@ import os
 import secrets
 import sys
 import traceback
-from urllib.parse import urlsplit
 
 from flask import Response, current_app, request
 
@@ -54,6 +53,7 @@ from .common import (  # noqa: F401  再导出：tests/tools 仍可 ``from app.a
     _threshold_mm,
     _tpl_or_404,
 )
+from .origin import _hostname_of, _normalized_origin, _origin_allowed  # noqa: F401 — 兼容旧导入
 
 # 本机服务的默认信任主机名（回环）。LAN 访问须显式放行：
 # 设环境变量 MONITOR_TRUSTED_HOSTS="host1,host2"（逗号分隔主机名，不含端口）。
@@ -72,14 +72,6 @@ def _trusted_hostnames() -> set[str]:
         if h.strip()
     }
     return _LOOPBACK_HOSTNAMES | extra
-
-
-def _hostname_of(netloc: str) -> str:
-    """从 ``Host``/``Origin`` 的 netloc 里取纯主机名（去端口、去 IPv6 括号）。"""
-    if not netloc:
-        return ""
-    return (urlsplit("//" + netloc if "//" not in netloc else netloc).hostname
-            or "").lower()
 
 
 @bp.before_request
@@ -114,7 +106,7 @@ def _same_origin_guard() -> Response | tuple[Response, int] | None:
     # 不求值，故不会拿 urlsplit("") 的空 netloc 去比信任列表（那会把「无 Origin
     # 的非浏览器请求」误判为不可信）。契约由 test_api_contract.py 的三条
     # same_origin_guard 用例锁定（拒伪造 Host / 拒外来 Origin / 放行回环与无 Origin）。
-    if origin and _hostname_of(urlsplit(origin).netloc) not in _trusted_hostnames():
+    if origin and not _origin_allowed(origin, request.host_url):
         return _err("Origin 不在信任列表内（拒绝跨站请求）", 403)
     token = os.environ.get("MONITOR_API_TOKEN", "")
     # ⚠ 只有**头**与**cookie**两条通道（查询串 token 已按 P3 收口移除，见 docstring）
@@ -203,7 +195,7 @@ def _on_error(exc: Exception):
 def _dev_cors(resp: Response) -> Response:
     """仅为本地前端开发服务器放开跨域；只回显 localhost 来源，不做 ``*``。"""
     origin = request.headers.get("Origin", "")
-    if origin.startswith(("http://localhost:", "http://127.0.0.1:")):
+    if origin and _origin_allowed(origin, request.host_url):
         resp.headers["Access-Control-Allow-Origin"] = origin
         resp.headers["Vary"] = "Origin"
         resp.headers["Access-Control-Allow-Headers"] = "Content-Type"

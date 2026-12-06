@@ -14,7 +14,7 @@
   回退到 ``build/version_info.txt``，再回退到 ``--build-hhmm``。
 * 严格白名单：zip 只收**四件套**（2026-09-28 起）——
   ① dist 的 exe、② **dist 的安装器 exe**（老大拍板「安装器随 zip 一起交付」）、
-  ③ ``release/用户手册.md``、④ ``docs/release/发布说明_<全版本>.md``。
+  ③ 由 ``docs/USAGE.md`` 现场生成的用户手册、④ ``records/releases/发布说明_<全版本>.md``。
   任一缺失即中止（绝不多放 / 少放；安装器缺失**不**静默降回三件套）。
   安装器文件名须为 ``监测数据自动添加工具_安装器_<全版本>.exe``，
   即第 ⑧ 步构建时须 ``ISCC /DAppVersion=<全版本> packaging/installer.iss``。
@@ -34,7 +34,7 @@
   py -3 tools/release.py --desc "本次发布摘要"   # 指定「最近正式发版」行的描述
   py -3 tools/release.py --date 2026-09-17        # 指定日期（默认今天）
 
-注意：执行前请确保第 ①~⑥ 步已全过，且 ``docs/release/发布说明_<全版本>.md`` 已写好。
+注意：执行前请确保第 ①~⑥ 步已全过，且 ``records/releases/发布说明_<全版本>.md`` 已写好。
 """
 from __future__ import annotations
 
@@ -67,6 +67,17 @@ import _lib  # noqa: E402 - 版本号片段与数值比较口径的单一源（�
 EXE_NAME = "监测数据自动添加工具.exe"
 ZIP_PREFIX = "监测数据自动添加工具_v"
 README_REL = os.path.join("release", "README.md")
+
+#: 已验收证伪、绝不允许重新分发的构建（A 层写错列；见 release/README.md 历史表）。
+BLOCKED_BUILDS = frozenset({"2026.10.21.1606"})
+
+
+def blocked_build_reason(full: str | None) -> str | None:
+    """返回构建号被禁止分发的原因；不在黑名单返回 ``None``。"""
+    if full in BLOCKED_BUILDS:
+        return ("构建 %s 含 A 层写错列缺陷，已由 2026.10.21.2251 修复；"
+                "该构建仅可归档，不得重新打包或分发" % full)
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -200,7 +211,7 @@ def quarantine_non_deliverables(dist_dir: str, full: str,
 # 版本解析
 # ---------------------------------------------------------------------------
 
-def _strip_cross_doc_links(manual_path: str) -> str:
+def _strip_cross_doc_links_text(text: str) -> str:
     """把随包手册里**跨目录 md 链接**改写为纯文本，返回打包用内容。
 
     为什么需要（2026-10-06）：手册在 ``docs/`` 下时链接是有效的，但同一份文件被拷进
@@ -212,8 +223,6 @@ def _strip_cross_doc_links(manual_path: str) -> str:
     ``http(s)`` 外链、锚点链接、图片一律原样（外链在离线环境仍可识别为链接）。
     源文件不修改 —— ``docs/`` 下那些链接是有效的。
     """
-    with open(manual_path, "r", encoding="utf-8") as fh:
-        text = fh.read()
     pattern = re.compile(r"\[([^\]\n]+)\]\((?!https?://|#)([^)\n]+\.(?:md|html))\)")
 
     def _repl(m: "re.Match[str]") -> str:
@@ -225,54 +234,71 @@ def _strip_cross_doc_links(manual_path: str) -> str:
     return stripped
 
 
-# 随包手册页首声明的「对应 exe 文件版本」。口径与 `用户手册.md` 第 7 行一致：
+def _strip_cross_doc_links(manual_path: str) -> str:
+    """读取手册文件并改写跨目录链接；保留旧调用方兼容。"""
+    with open(manual_path, "r", encoding="utf-8") as fh:
+        return _strip_cross_doc_links_text(fh.read())
+
+
+def render_manual(root: str, full: str, date: str | None = None) -> str:
+    """从唯一手册源 ``docs/USAGE.md`` 生成随包手册，并注入本次 exe 版本。
+
+    ``release/用户手册.md`` 只保留为仓库内可读镜像；打包不再信任这份可能陈旧的副本。
+    """
+    source = Path(root) / "docs" / "USAGE.md"
+    if not source.is_file():
+        raise RuntimeError("缺失用户手册源：%s" % source)
+    body = source.read_text(encoding="utf-8")
+    lines = body.splitlines()
+    if lines and lines[0].startswith("# "):
+        lines = lines[1:]
+    day = date or _dt.date.today().isoformat()
+    header = (
+        "# 监测数据自动添加工具 · 用户手册\n\n"
+        f"> **手册版本**：v{full} ｜ **对应 exe**：文件版本 `{full}` ｜ **最后更新**：{day}\n"
+        "> 本手册由 `docs/USAGE.md` 在发版打包时自动生成；请维护源文档，不要直接编辑随包副本。\n\n"
+    )
+    return header + "\n".join(lines).lstrip() + "\n"
+
+
+# 随包手册页首声明的「对应 exe 文件版本」。口径与生成手册页首一致：
 #   > **手册版本**：v2026.10.6 ｜ **对应 exe**：文件版本 `2026.10.6.1617`（…）
 # 只认「对应 exe … 文件版本 `全版本`」这一处，**不**去匹配「手册版本」那一段
 # —— 语义版本（YYYY.M.D）与构建版本（YYYY.M.D.HHMM）是两个东西，混用会误判。
 _MANUAL_EXE_VER = re.compile(r"对应\s*exe[^\n]{0,40}?文件版本\s*[`\"]?(\d{4}\.\d+\.\d+\.\d+)")
 
 
-def manual_declared_exe_version(manual_path: str) -> str | None:
-    """读随包手册页首声明的 exe 构建版本；读不到返回 ``None``。
-
-    为什么必须有这道（2026-10-06 实测事故）：打包输入是 ``release/用户手册.md``，
-    而本脚本**从不校验它声明的版本与 zip 的全版本是否一致**。于是 v2026.10.6.1617
-    的 zip 里装着一份页首写着「对应 exe 文件版本 2026.10.3.1715」的手册 —— 四件套里
-    三件自证 1617、唯独手册自称 1715，交付包自相矛盾，而手册自己第 14 行恰好写着
-    「若 exe 文件版本与本行不一致，说明手册与程序已不同步」。
-
-    历史校验 `diff docs/用户手册.md release/用户手册.md` 抓不到：两份**都**停在
-    1715 时它们完全一致。该校验只能证明「两处一样坏」，不能证明「与 zip 一致」。
-    """
-    with open(manual_path, "r", encoding="utf-8") as fh:
-        head = fh.read(4000)
-    m = _MANUAL_EXE_VER.search(head)
+def manual_declared_exe_version_text(text: str) -> str | None:
+    """从手册文本页首读取 exe 构建版本；读不到返回 ``None``。"""
+    m = _MANUAL_EXE_VER.search(text[:4000])
     return m.group(1) if m else None
 
 
-def check_manual_version(manual_path: str, full: str) -> list[str]:
-    """随包手册声明版本必须与 zip 全版本一致；不一致或读不到即中止打包。返回问题列表。
+def manual_declared_exe_version(manual_path: str) -> str | None:
+    """读取手册文件并解析页首版本；保留旧调用方兼容。"""
+    with open(manual_path, "r", encoding="utf-8") as fh:
+        return manual_declared_exe_version_text(fh.read())
 
-    「读不到」也判红：手册页首格式一旦变了就静默放过，等于这道闸自己失效 ——
-    宁可要求同步更新本函数，也不要一道形同虚设的校验。
-    """
-    declared = manual_declared_exe_version(manual_path)
+
+def check_manual_text(text: str, full: str, source: str = "docs/USAGE.md") -> list[str]:
+    """随包手册文本必须声明本次 exe 版本；不一致或读不到即中止。"""
+    declared = manual_declared_exe_version_text(text)
     if declared is None:
         return ["无法从随包手册页首读出「对应 exe 文件版本」：%s\n"
                 "      手册页首格式已变，请同步 tools/release.py::_MANUAL_EXE_VER 判据"
-                "（绝不在读不到时静默放过 —— 那等于本闸失效）" % manual_path]
+                "（绝不在读不到时静默放过 —— 那等于本闸失效）" % source]
     if declared != full:
         return ["随包手册声明的 exe 版本(%s)与本次打包版本(%s)不一致：%s\n"
                 "      交付包会自相矛盾（四件套里三件是新版本、手册自称旧版本）。\n"
-                "      修法：先 `copy docs\\用户手册.md release\\用户手册.md`"
-                "（release/ 下那份是打包输入），或先更新 docs/ 用户手册页首。\n"
-                "      ⚠ 必须用**二进制复制**（`copy` / `cp` / shutil.copy2）；"
-                "不要用编辑器另存或用 Python 文本模式写 ——\n"
-                "        那会把 CRLF 改成 LF，此后 `diff docs/用户手册.md release/用户手册.md`"
-                " 会报**全文不同**，\n"
-                "        真实差异（如页首版本行）反而被淹没（2026-10-18 实测踩过）。"
-                % (declared, full, manual_path)]
+                "      修法：确认 docs/USAGE.md 与本次构建版本后重新运行打包。"
+                % (declared, full, source)]
     return []
+
+
+def check_manual_version(manual_path: str, full: str) -> list[str]:
+    """文件形态兼容入口；实际打包使用 ``check_manual_text``。"""
+    with open(manual_path, "r", encoding="utf-8") as fh:
+        return check_manual_text(fh.read(), full, manual_path)
 
 
 def _selftest_manual_version() -> list[str]:
@@ -548,7 +574,7 @@ def update_readme(readme, old, new_sem, new_full, new_desc, new_date):
     label = old.get("label") or HEADER_LABELS[0]
     new_header = (
         "**%s：v%s**（%s：%s，见 "
-        "[docs/release/发布说明_%s.md](../docs/release/发布说明_%s.md)）"
+        "[docs/release/发布说明_%s.md](../records/releases/发布说明_%s.md)）"
         % (label, new_full, new_date, new_desc, new_full, new_full)
     )
     readme, n1 = re.subn(
@@ -703,7 +729,6 @@ def tag_creation_dates(root: str) -> list[str]:
 #   C4 最后一次改随包代码的提交必须被凭据 head 覆盖 —— 凭据得**包含**这些字节
 #   C5 逃生口必须带理由        —— `--force` 不带 `--force-reason` 一样拒；放行写进
 #                                `logs/release_forced.jsonl`（append-only 留痕，不污染凭据文件本身）
-SHIP_CODE_PATHS = ("src", "web/backend", "web/desktop_shell.py", "packaging")
 FORCED_LOG_REL = ("logs", "release_forced.jsonl")
 
 
@@ -782,7 +807,14 @@ def collect_preflight_context(root: str, want_build: str, pack: tuple | None) ->
         ev = {}
     ctx["evidence_build"] = str((ev.get("dist") or {}).get("build") or "")
     ctx["evidence_head"] = str((ev.get("git") or {}).get("head") or "")
-    ctx["ship_last_commit"] = _git_out(root, ["log", "-1", "--format=%H", "--", *SHIP_CODE_PATHS])
+    # C4 的"随包代码"与 dist 新鲜度守卫**同一口径**（单一源）：排除测试资产与
+    # requirements.lock 这类不进入 exe 的输入。此前这里另有一份路径清单（含
+    # web/backend/tests/），改一条契约测试就会把"随包代码在凭据之后又改过"判红，
+    # 逼着为纯测试改动重跑真机；与 2026-10-24 在 _verify_dist_freshness 里修过的
+    # 口径不一致。现在直接取那个守卫的 `_last_shipped_change(root)`。
+    import _verify_dist_freshness as _dfresh
+    _best, _why = _dfresh._last_shipped_change(root)
+    ctx["ship_last_commit"] = (_best[0] if _best else "")
     if ctx["evidence_head"] and ctx["ship_last_commit"]:
         r = subprocess.run(["git", "merge-base", "--is-ancestor", ctx["ship_last_commit"],
                             ctx["evidence_head"]], cwd=root, capture_output=True,
@@ -964,6 +996,10 @@ def main(argv=None):
         if not full:
             print("[preflight] 读不出本次构建版本 ⇒ 无法核对凭据覆盖哪枚字节")
             return 2
+        blocked = blocked_build_reason(full)
+        if blocked:
+            print("✗ %s" % blocked)
+            return 2
         return _run_preflight(root, full, force=args.force, force_reason=args.force_reason)
     if args.selftest:
         print("===== release.py --selftest（随包手册版本闸 + 历史表去重 + 发版前置五道闸）=====")
@@ -980,6 +1016,10 @@ def main(argv=None):
               "四类均符合预期 ✓")
         print("  判别力自检（历史表）：已有同版本行不重复插入 / 无该行必插入 / "
               "「已被 v…」用四段全版本 / 重出同一构建号不插行（防自我取代），四类均符合预期 ✓")
+        if not blocked_build_reason("2026.10.21.1606") or blocked_build_reason("2026.12.5.2221"):
+            print("  FAIL 禁用构建黑名单判别力不符预期")
+            return 1
+        print("  判别力自检（禁用构建）：.1606 必须拒绝 / 当前构建必须放行，两类均符合预期 ✓")
         pp = _selftest_preflight()
         for pr in pp:
             print("  FAIL " + pr)
@@ -997,6 +1037,16 @@ def main(argv=None):
         print("✗ 无法确定构建版本（全版本）。请传 --build-hhmm HHMM，或确保 "
               "dist/%s 带版本资源 / build/version_info.txt 存在。" % EXE_NAME)
         return 2
+    blocked = blocked_build_reason(full)
+    if blocked:
+        print("✗ %s" % blocked)
+        return 2
+
+    try:
+        manual_text = render_manual(root, full, args.date or _dt.date.today().isoformat())
+    except RuntimeError as exc:
+        print("✗ %s" % exc)
+        return 2
 
     # —— W3-4 发版前置自检（第⑦步出包之前的闸门）——
     pf = _run_preflight(root, full, force=args.force, force_reason=args.force_reason)
@@ -1005,8 +1055,7 @@ def main(argv=None):
 
     zip_name = "%s%s.zip" % (ZIP_PREFIX, full)
     exe_path = os.path.join(root, "dist", EXE_NAME)
-    manual_path = os.path.join(root, "release", "用户手册.md")
-    note_path = os.path.join(root, "docs", "release", "发布说明_%s.md" % full)
+    note_path = os.path.join(root, "records", "releases", "发布说明_%s.md" % full)
     zip_path = os.path.join(root, "release", zip_name)
     # 安装器（第 ⑧ 步产物）。2026-09-28 老大拍板「安装器随 zip 一起交付」
     # → 白名单由三件套升级为**四件套**。版本须与 zip 的 full 一致，
@@ -1018,20 +1067,17 @@ def main(argv=None):
     problems = []
     if not os.path.exists(exe_path):
         problems.append("缺失 exe：%s" % exe_path)
-    if not os.path.exists(manual_path):
-        problems.append("缺失用户手册：%s" % manual_path)
     if not os.path.exists(note_path):
-        problems.append("缺失发布说明：%s（请先写 docs/release/发布说明_%s.md）" % (note_path, full))
+        problems.append("缺失发布说明：%s（请先写 records/releases/发布说明_%s.md）" % (note_path, full))
     if not os.path.exists(installer_path):
         problems.append(
             "缺失安装器：%s\n"
             "      请先跑流水线表第 ⑨ 步：`ISCC /DAppVersion=%s packaging/installer.iss`\n"
             "      （安装器已定为随 zip 同发，故缺失即中止 —— 不静默降回三件套）"
             % (installer_path, full))
-    if not problems and os.path.exists(manual_path):
-        # 手册页首声明的 exe 版本必须与本次打包版本一致（2026-10-06 交付包自相矛盾事故）。
-        # 放在四件套「存在性」校验之后：文件都不存在时先报缺失，不必再读内容。
-        problems += check_manual_version(manual_path, full)
+    if not problems:
+        # 手册由 docs/USAGE.md 现场生成，页首版本必须与本次打包版本一致。
+        problems += check_manual_text(manual_text, full, "docs/USAGE.md")
     if problems:
         print("✗ 第 ⑦ 步前置校验失败，已中止（绝不带病打包）：")
         for pr in problems:
@@ -1077,7 +1123,7 @@ def main(argv=None):
         print("白名单（严格四件套）：")
         print("  - %s" % exe_path)
         print("  - %s" % installer_path)
-        print("  - %s" % manual_path)
+        print("  - docs/USAGE.md -> release/用户手册.md（打包时生成）")
         print("  - %s" % note_path)
         print("将归档上一版 zip（%d 个）：" % len(prev_zips))
         for z in prev_zips:
@@ -1139,10 +1185,10 @@ def main(argv=None):
         # 2026-10-06（H 修复）：随包手册里的**跨目录 md 链接在 release/ 下全部解析不到**
         # —— 链接是按 docs/ 目录结构写的相对路径（开发日志.md / 项目总览.md 等），
         # 拷进 zip 后一点即 404，最终用户拿到的是"断链手册"。
-        # 既有校验 `diff docs/用户手册.md release/用户手册.md` 只能证明"两处一样坏"。
+        # 既有校验 `diff docs/USAGE.md release/用户手册.md` 只能证明"两处一样坏"。
         # 打包时把跨目录 md 链接**改写为纯文本**（保留可见文字，不丢信息），
         # 源文件不动（docs/ 下那些链接是有效的）。
-        zf.writestr("用户手册.md", _strip_cross_doc_links(manual_path))
+        zf.writestr("用户手册.md", _strip_cross_doc_links_text(manual_text))
         zf.write(note_path, arcname="发布说明_%s.md" % full)
         zf.write(installer_path, arcname=installer_name)
     print("打包：%s（%d 项：exe + 安装器 + 手册 + 发布说明 + %s/ 内 %d 个文件）"

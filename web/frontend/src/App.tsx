@@ -136,6 +136,40 @@ export function App() {
   const anyDialogOpen = paletteOpen || shortcutsOpen
   const clearDashboardIntent = useCallback(() => setDashboardIntent(null), [])
 
+  /* 空闲时分批预取路由 chunk：首次点击不再同时承担下载 + 解析成本。
+     逐批之间让出主线程，避免四个页面一次性解析造成长任务。 */
+  useEffect(() => {
+    let cancelled = false
+    let idleId = 0
+    let timerId = 0
+    const loaders = [
+      () => import('./pages/ImportData'),
+      () => import('./pages/TaskDetail'),
+      () => import('./pages/Points'),
+      () => import('./pages/Settings'),
+    ]
+    let index = 0
+    const schedule = () => {
+      if (cancelled) return
+      if (window.requestIdleCallback) {
+        idleId = window.requestIdleCallback(step, { timeout: 2500 })
+      } else {
+        timerId = window.setTimeout(step, 350)
+      }
+    }
+    const step = () => {
+      if (cancelled || index >= loaders.length) return
+      const loader = loaders[index++]
+      void loader().catch(() => { /* 预取失败不阻塞页面；真正导航时由 lazy 重试 */ }).finally(schedule)
+    }
+    schedule()
+    return () => {
+      cancelled = true
+      if (idleId) window.cancelIdleCallback?.(idleId)
+      if (timerId) window.clearTimeout(timerId)
+    }
+  }, [])
+
   /* 【W2-1 §4.2】首启引导：状态放在 App 而不是 Dashboard ——
      命令面板要有「重新查看上手引导」，两处必须是同一份状态。 */
   const [onboardingDismissed, setOnboardingDismissed] = useState(readOnboardingDismissed)

@@ -340,9 +340,9 @@ def same_version(left: str, right: str) -> bool | None:
 
 
 #: 发布说明所在的目录（**相对仓库根**）。写侧（凭据快照）与读侧（对账守卫）都必须用这一份。
-NOTE_DIR_REL = os.path.join("docs", "release")
+NOTE_DIR_REL = os.path.join("records", "releases")
 
-#: `docs/release/` 下发布说明的文件名形态：``发布说明_<版本号>[.<构建号>][_后缀].md``。
+#: `records/releases/` 下发布说明的文件名形态：``发布说明_<版本号>[.<构建号>][_后缀].md``。
 #: 版本段一律走 :data:`VER_SEG`（月/日 **1~2 位**）；``_后缀`` 形态**真实存在**
 #: （``发布说明_2026.10.14.2307_双限差维度.md``，台账 N10 就是它），**必须认** ——
 #: 收紧成"只认严格四段"会让带后缀的新版被静默当成不存在（N10 的失效形态原样复发）。
@@ -350,7 +350,7 @@ _NOTE_NAME = re.compile(r"^发布说明_(" + VER_SEG + r")(?:_.+)?\.md$")
 
 
 def latest_release_note(root: str, *, subdir: str | None = None) -> str | None:
-    """`<root>/docs/release/` 里**版本号最大**那份发布说明的**文件名**；一份都没有 ⇒ ``None``。
+    """`<root>/records/releases/` 里**版本号最大**那份发布说明的**文件名**；一份都没有 ⇒ ``None``。
 
     为什么这条必须是**单一实现**（§266 轮 · 「同一语义两处实现」的第四例）
     --------------------------------------------------------------

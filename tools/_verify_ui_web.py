@@ -73,7 +73,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 from netguard import open_guarded  # noqa: E402
 
 # 前提自检：两套主题的 --c-ink 必须不同，用它证明"切主题真的切成功了"
-THEME_INK = {"light": "22 23 26", "dark": "245 245 247"}
+THEME_INK = {"light": "28 28 30", "dark": "245 245 247"}
 
 AUDIT_JS = r"""
 (function () {

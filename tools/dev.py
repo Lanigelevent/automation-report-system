@@ -473,6 +473,38 @@ def cmd_lint(args) -> int:
     return _summary(results)
 
 
+def _artifact_guard_argvs(name: str, plan: dict, base: str) -> list[list[str]]:
+    """把 CI 里带产物的守卫调用翻成本地 argv（参数仍从 ci.yml 单源解析）。
+
+    只处理两个「无参运行必然 SKIP」的守卫；其它守卫继续走原来的无参本体。
+    缺产物时由调用方回退到无参执行，让守卫自己输出显式 SKIP(2)。
+    """
+    if name == "_verify_ci_executed_count.py":
+        out: list[list[str]] = []
+        for item in plan.get("other_judges", []):
+            if item.get("name") != name or not item.get("junit"):
+                continue
+            argv = ["--junit", item["junit"]]
+            if item.get("expected_dir"):
+                argv += ["--expected-dir", item["expected_dir"]]
+            out.append(argv)
+        return out
+    if name == "_verify_diff_coverage.py" and base:
+        return [["--coverage-json", item["json"], "--base", base,
+                 "--source", item["source"], "--threshold", item["threshold"]]
+                for item in plan.get("diff_judges", [])]
+    return []
+
+
+def _artifact_argv_paths(argv: list[str]) -> list[str]:
+    """取出守卫 argv 里 ``--junit`` / ``--coverage-json`` 指向的产物路径。"""
+    paths: list[str] = []
+    for i, token in enumerate(argv[:-1]):
+        if token in ("--junit", "--coverage-json"):
+            paths.append(argv[i + 1])
+    return paths
+
+
 def cmd_guards(args) -> int:
     import _verify_ci_static_guard_coverage as cov  # 单一事实源：不另存清单
     # ⚠ 守卫清单**由注册表派生**（tools/_guards.toml）⇒ 注册表读不出来时清单会为空。
@@ -482,12 +514,34 @@ def cmd_guards(args) -> int:
               % getattr(cov, "_REGISTRY_REL", "tools/_guards.toml"))
         print("     注册表错误：%s" % getattr(cov, "_REGISTRY_ERROR", "(未知)"))
         return 1
+    plan = ci_precheck_plan()
+    base = (getattr(args, "base", "") or "").strip()
     results: list[tuple[str, int]] = []
     for name in cov.CI_STATIC_GUARDS:
         path = os.path.join(TOOLS, name)
         if not os.path.isfile(path):
             results.append((name, 1))
             continue
+        argvs = _artifact_guard_argvs(name, plan, base)
+        if argvs and plan.get("problems"):
+            print("[dev] ❌ %s 需要 ci.yml 产物计划，但计划解析不完整：%s"
+                  % (name, "；".join(plan["problems"])))
+            results.append((name, 1))
+            continue
+        if argvs:
+            missing = [rel for argv in argvs for rel in _artifact_argv_paths(argv)
+                       if not os.path.isfile(os.path.join(ROOT, rel))]
+            if not missing:
+                worst = 0
+                for argv in argvs:
+                    rc = _run([_venv_python(), path, *argv],
+                              label="%s %s" % (name, " ".join(argv)))
+                    worst = max(worst, rc)
+                results.append((name, worst))
+                continue
+            print("[dev] %s 的 CI 产物不在场（%s）⇒ 回退无参执行，"
+                  "由守卫显式 SKIP(2)；先跑 `dev.py precheck --keep` 再复跑 guards。"
+                  % (name, "、".join(missing)))
         results.append((name, _run([_venv_python(), path])))
     return _summary(results)
 
@@ -1294,7 +1348,9 @@ def main(argv=None) -> int:
 
     sub.add_parser("contract", help="后端契约测试")
     sub.add_parser("lint", help="ruff F,I + mypy")
-    sub.add_parser("guards", help="全部 CI 静态/交付守卫")
+    p = sub.add_parser("guards", help="全部 CI 静态/交付守卫")
+    p.add_argument("--base", default="",
+                   help="增量覆盖率基线（上一发版提交/origin/master）；不给 ⇒ 该项显式 SKIP(2)")
     p = sub.add_parser("diffcov", help="本地复现 CI 那把增量覆盖率尺子（§192 · B-n17）")
     p.add_argument("--base", default="", help="基线提交 = **上一发版提交**（CI 用整批 push 前）；不给 ⇒ 显式 SKIP(2)")
     p.add_argument("--scope", default="", help="多路覆盖率步里选哪一路（缺省取第一条 = src）")

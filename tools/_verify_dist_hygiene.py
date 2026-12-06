@@ -66,6 +66,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from release import (  # noqa: E402  单一事实源：exe 名/归档目录名/隔离器与发版流水线同源
     ARCHIVE_DIR_NAME,
+    BLOCKED_BUILDS,
     EXE_NAME,
     INTERNAL_DIR_NAME,
     QUARANTINE_DIR_NAME,
@@ -135,6 +136,13 @@ def hygiene_problems(dist_dir: str, build_info_full: str | None = None) -> list[
             if fn.lower().endswith(".exe") and os.path.isfile(os.path.join(dist_dir, fn))]
     installers = {fn: INSTALLER_RE.match(fn) for fn in exes if INSTALLER_RE.match(fn)}
     stamps = sorted({m.group(1) for m in installers.values()})
+    blocked = sorted(set(stamps) & set(BLOCKED_BUILDS))
+    if blocked:
+        problems.append("顶层存在已证伪、不得分发的构建：%s —— 仅可归档，绝不能重新交付"
+                        % "、".join(blocked))
+    if build_info_full in BLOCKED_BUILDS:
+        problems.append("build/version_info.txt 指向不得分发构建 %s —— 拒绝作为交付产物"
+                        % build_info_full)
 
     if EXE_NAME not in exes:
         problems.append("交付 exe 缺失：%s（dist 顶层必须是可交付状态）" % EXE_NAME)
@@ -265,6 +273,11 @@ def _selftest() -> list[str]:
                 "监测数据自动添加工具_安装器_2026.10.6.1506_OLD勿交付.exe": exe})
     if not any("勿交付" in p for p in hygiene_problems(old)):
         problems.append("OLD勿交付 回到顶层未判红（守卫恒真）")
+
+    blocked = make({EXE_NAME: exe,
+                    "监测数据自动添加工具_安装器_2026.10.21.1606.exe": exe})
+    if not any("不得分发" in p for p in hygiene_problems(blocked)):
+        problems.append("已证伪构建 .1606 回到顶层未判红（守卫恒真）")
 
     no_inst = make({EXE_NAME: exe})
     if not hygiene_problems(no_inst):

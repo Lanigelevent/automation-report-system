@@ -13,7 +13,7 @@
 | 前置 | 要求 | 说明 |
 |---|---|---|
 | Python | 3.13+（本机实测 3.14.6），一律 `py -3` | 后端 venv 需 `--system-site-packages`，以继承系统 Python 的 `win32com` / `openpyxl` |
-| Node.js | 20+ | 前端产物**不入库**，出包前必须本机构建；便携 Node 位置见 ``records/archive-2026-12-03-doc-restructure/维护者指南.md``（内部记录，未随公开仓发布） §六 |
+| Node.js | `^20.19.0 \|\| >=22.12.0` | 前端产物**不入库**，出包前必须本机构建；便携 Node 位置见 ``records/archive-2026-12-03-doc-restructure/维护者指南.md``（内部记录，未随公开仓发布） §六 |
 | WPS | **仅**真机 E2E / UAT 需要 | 下方默认门禁是纯 CPU，不需要 WPS |
 | `data/` | 基准夹具目录，**不入库** | 全新 clone 缺失时会有套件判红 —— 环境缺失，不是代码缺陷 |
 
@@ -36,22 +36,22 @@ py -3 -m ruff check $files --select F401 # 硬门禁：tests/tools 未用导入�
 
 web/backend/.venv/Scripts/python.exe -m mypy   # 静态类型（core/wps/utils/ui + web/backend 全量 0 issues；Tk 按 ADR-7 排除）
 
-py -3 tests/run_all_tests.py             # 默认 **137**（纯 CPU、无须 WPS、约 1.5 分钟）
+py -3 tests/run_all_tests.py             # 默认 **138**（纯 CPU、无须 WPS、约 1.5 分钟）
 
 cd web/frontend && npx tsc --noEmit && npm run lint && npm run build
 #                                        ^ 改了前端必须跑；lint = ESLint9 + react-hooks 规则
 
 py -3 tools/_verify_doc_meta.py --selftest  # 文档里的套件数/门禁数/后端契约数须与实际一致
 
-# 后端契约测试（2026-10-03 起入 CI 阻断；改 web/backend 必跑，现行 954 项）
+# 后端契约测试（2026-10-03 起入 CI 阻断；改 web/backend 必跑，现行 959 项）
 web/backend/.venv/Scripts/python.exe -m pytest web/backend/tests -q
 ```
 
 **改动涉及下列情况时，还须补跑真机门禁**（本机装了 WPS 就能跑，别以"沙箱跑不了"为由跳过）：
 
 ```bash
-py -3 tests/run_all_tests.py --with-e2e --with-pack    # 169 套件（含真机 COM、外壳真机、PYZ 校验、模板体检）
-py -3 tests/run_all_tests.py --with-e2e --with-pack --with-web   # 169 套件（再加 Web 后端契约 pytest）
+py -3 tests/run_all_tests.py --with-e2e --with-pack    # 170 套件（含真机 COM、外壳真机、PYZ 校验、模板体检）
+py -3 tests/run_all_tests.py --with-e2e --with-pack --with-web   # 170 套件（再加 Web 后端契约 pytest）
 ```
 
 ## 二、必跑的三条红线
@@ -230,7 +230,7 @@ PY
 | 6 | ~~每表随机参数 token 值域~~ **已收敛（2026-10-06 C 域）**：值域表 `RANDOM_PARAM_DOMAIN` 收进 `core/constants.py` 单一源，读路径 / 桌面面板 / Web `_clean_random_params` / 写路径四处共用；残留不覆盖仅「未登记 ptype 保守放行」 | `pytest web/backend/tests/test_random_param_domain.py`（CI 阻断） |
 
 已纳入 CI 阻断的只有：主套件 · ruff F,I · 文档元数据守卫 · mypy · 后端契约 · 冻结层预算 · 前端 tsc+build+lint ‖
-本地 `dev.py guards` 另跑一批静态守卫（注册表 `tools/_guards.toml`，逐项**现取**：`py -3 tools/dev.py guards`）。
+本地 `dev.py guards` 另跑一批静态守卫（注册表 `tools/_guards.toml`，逐项**现取**：`py -3 tools/dev.py guards`）。CI 专属的增量覆盖率/执行计数可先跑 `dev.py precheck --base <上一发版提交> --keep` 生成产物，再跑 `dev.py guards --base <上一发版提交>`；缺产物时仍显式 SKIP(2)，不会当通过。
 退出码：`0` 通过 / `1` 有失败 / `2` 守卫拒绝（变异残留或孤儿套件未登记）。
 文档里的套件数 / 契约数一致性由 `tools/_verify_doc_meta.py` 守卫（含判别力自检）。
 

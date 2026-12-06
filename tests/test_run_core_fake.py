@@ -3160,6 +3160,27 @@ def test_rounds_weather_align_changed_path_names_sheet_and_skips_direct_write(tm
         "已经对齐上游输入格时**不得**再直写日期格（会把公式换成常量，不可逆）")
 
 
+def test_rounds_weather_cache_cleanup_skips_are_logged(monkeypatch):
+    """天气缓存清理的跳过原因必须逐条留痕（`or` 变 `and` 会整段静默）。"""
+    import monitor_tool.core.run_rounds as _rr
+
+    logs: list[str] = []
+    monkeypatch.setattr(_rr, "_disk_log", lambda s, *a, **k: logs.append(str(s)))
+    monkeypatch.setattr(_rr, "align_weather_date",
+                        lambda *a, **k: {"attempted": True, "changed": True,
+                                         "label": "天气查询"})
+    monkeypatch.setattr(_rr, "run_macro_robust", lambda *a, **k: True)
+    monkeypatch.setattr(_rr, "prune_failed_weather_cache",
+                        lambda *a, **k: {"removed": 0,
+                                         "skipped": ["缓存表缺失", "JSON 损坏"]})
+    ctx = MagicMock()
+    ctx.hooks.sleep = MagicMock()
+    _rr._refresh_weather_for_round(ctx, "2026-12-09")
+    joined = "".join(logs)
+    assert "天气缓存清理：缓存表缺失" in joined
+    assert "天气缓存清理：JSON 损坏" in joined
+
+
 # ==================== §400：单趟链的决策分支（变异试点首跑 8/25，17 个存活体）====================
 def test_stage_timer_done_is_empty_without_marks():
     """没打点时 ``done()`` 必须返回**空串**（否则每行摘要都拖一条「| 合计 0.0s」噪声）。

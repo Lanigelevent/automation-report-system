@@ -47,6 +47,7 @@ from monitor_tool.core.run_single import (
 from monitor_tool.core.sampling_wiring import apply_t2_sampling, capture_t2_date_snapshot
 from monitor_tool.core.sheet_sync import run_macro_robust
 from monitor_tool.core.weather_align import align_weather_date
+from monitor_tool.core.weather_cache import prune_failed_weather_cache
 from monitor_tool.core.weather_sync import (
     WEATHER_REFRESH_MACRO,
     set_weather_date,
@@ -259,6 +260,13 @@ def _refresh_weather_for_round(ctx, date_str: str) -> None:
             print("已刷新天气（%s 日期=%s）。" % (_sheet or "天气表", date_str))
         else:
             _disk_log("! 天气刷新宏（%s）未成功（不影响本轮数据）\n" % WEATHER_REFRESH_MACRO)
+        _cleaned = prune_failed_weather_cache(
+            ctx, date_str, safe_op=_safe_com_op, main_hwnd=ctx.main_hwnd, pid_set=ctx.pids)
+        if _cleaned.get("removed"):
+            _disk_log("天气缓存清理：删除目标日期 %s 的不可用条目 %d 条（下次同一天可重试）。\n"
+                      % (_cleaned.get("target"), _cleaned["removed"]))
+        for _s in (_cleaned.get("skipped") or [])[:2]:
+            _disk_log("! 天气缓存清理：%s\n" % _s)
     except Exception as _e:  # noqa: BLE001 - 天气刷新失败**不得**影响主流程
         _disk_log("! 天气刷新阶段异常：%r（主流程不受影响）\n" % (_e,))
 

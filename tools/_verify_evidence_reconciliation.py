@@ -60,7 +60,7 @@ from _run_records import same_head as _same_head  # noqa: E402
 EVIDENCE_REL = os.path.join("logs", "e2e_evidence.json")
 RECORDS_REL = os.path.join("logs", "e2e_run_records.json")
 DELIVERY_EXE = "监测数据自动添加工具.exe"
-NOTE_DIR = os.path.join("docs", "release")
+NOTE_DIR = os.path.join("records", "releases")
 # ⚠ 文件名正则**不在这里**：取"哪份最新"的单一是 `_lib.latest_release_note`
 #   （§266 起写侧与读侧共用；此前本文件有一份、`_write_e2e_evidence` 另有一份且是错的）。
 

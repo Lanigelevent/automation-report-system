@@ -32,6 +32,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import subprocess
@@ -342,6 +343,98 @@ def test_diffcov_assembles_argv_from_the_parsed_step_and_fails_closed(monkeypatc
     rc4 = _dev.cmd_diffcov(argparse.Namespace(base="HEAD~1", scope="", threshold=90,
                                               basetemp=args.basetemp))
     assert rc4 == 1, "那一步没有 --cov-report=json ⇒ 增量的分母没地方来，必须判红不是猜文件名"
+
+
+# ---------------------------------------------------------------------------
+# 【2026-12-06】`dev.py guards` 的产物感知调度：有 CI 产物就按 ci.yml 传参，
+# 没产物仍显式 SKIP(2)；不许再把「已经 precheck 过」误报成跳过。
+# ---------------------------------------------------------------------------
+
+def _artifact_plan() -> dict:
+    """构造一份最小的 ci.yml 解析计划（真值源仍是 `ci_precheck_plan`）。"""
+    return {
+        "cov_steps": [],
+        "diff_judges": [
+            {"json": "coverage-main.json", "source": "src/monitor_tool", "threshold": "90"},
+            {"json": "coverage-contract.json", "source": "web/backend/app", "threshold": "90"},
+            {"json": "coverage-shell.json", "source": "web/desktop_shell.py", "threshold": "90"},
+        ],
+        "other_judges": [
+            {"name": "_verify_ci_executed_count.py", "junit": "junit-main.xml",
+             "expected_dir": "", "selftest": False},
+            {"name": "_verify_ci_executed_count.py", "junit": "junit-contract.xml",
+             "expected_dir": "web/backend/tests", "selftest": False},
+        ],
+        "problems": [],
+    }
+
+
+def test_artifact_guard_argvs_come_from_ci_plan():
+    """两个带产物守卫的 argv 必须逐字段来自 ci.yml 计划，不能另抄参数。"""
+    plan = _artifact_plan()
+    assert _dev._artifact_guard_argvs("_verify_ci_executed_count.py", plan, "") == [
+        ["--junit", "junit-main.xml"],
+        ["--junit", "junit-contract.xml", "--expected-dir", "web/backend/tests"],
+    ]
+    assert _dev._artifact_guard_argvs("_verify_diff_coverage.py", plan, "BASE") == [
+        ["--coverage-json", "coverage-main.json", "--base", "BASE",
+         "--source", "src/monitor_tool", "--threshold", "90"],
+        ["--coverage-json", "coverage-contract.json", "--base", "BASE",
+         "--source", "web/backend/app", "--threshold", "90"],
+        ["--coverage-json", "coverage-shell.json", "--base", "BASE",
+         "--source", "web/desktop_shell.py", "--threshold", "90"],
+    ]
+    assert _dev._artifact_guard_argvs("_verify_diff_coverage.py", plan, "") == []
+
+
+def test_guards_dispatch_artifact_commands_when_present(monkeypatch, tmp_path):
+    """有 junit/coverage 产物时，guards 必须跑带参本体，而不是无参 SKIP。"""
+    import _verify_ci_static_guard_coverage as cov
+
+    plan = _artifact_plan()
+    for rel in ("junit-main.xml", "junit-contract.xml", "coverage-main.json",
+                "coverage-contract.json", "coverage-shell.json"):
+        (tmp_path / rel).write_text("{}", encoding="utf-8")
+    seen: list[list[str]] = []
+
+    def fake_run(cmd, label="", **_kwargs):
+        seen.append(list(cmd))
+        return 0
+
+    monkeypatch.setattr(cov, "CI_STATIC_GUARDS",
+                        ["_verify_ci_executed_count.py", "_verify_diff_coverage.py"])
+    monkeypatch.setattr(_dev, "ROOT", str(tmp_path))
+    monkeypatch.setattr(_dev, "ci_precheck_plan", lambda: plan)
+    monkeypatch.setattr(_dev, "_run", fake_run)
+
+    rc = _dev.cmd_guards(argparse.Namespace(base="BASE"))
+    assert rc == 0
+    assert len(seen) == 5, seen
+    assert seen[0][-2:] == ["--junit", "junit-main.xml"]
+    assert seen[1][-4:] == ["--junit", "junit-contract.xml", "--expected-dir", "web/backend/tests"]
+    assert all("--base" in cmd and "BASE" in cmd for cmd in seen[2:])
+
+
+def test_guards_missing_artifacts_fall_back_to_explicit_skip(monkeypatch, tmp_path):
+    """产物不在场时必须回退无参本体，让守卫自己输出 SKIP(2)，不能伪造 PASS。"""
+    import _verify_ci_static_guard_coverage as cov
+
+    seen: list[list[str]] = []
+
+    def fake_run(cmd, label="", **_kwargs):
+        seen.append(list(cmd))
+        return 2
+
+    monkeypatch.setattr(cov, "CI_STATIC_GUARDS", ["_verify_ci_executed_count.py"])
+    monkeypatch.setattr(_dev, "ROOT", str(tmp_path))
+    monkeypatch.setattr(_dev, "ci_precheck_plan", lambda: _artifact_plan())
+    monkeypatch.setattr(_dev, "_run", fake_run)
+
+    rc = _dev.cmd_guards(argparse.Namespace(base=""))
+    assert rc == 2
+    assert len(seen) == 1 and "--junit" not in seen[0], seen
+
+
 # ---------------------------------------------------------------------------
 # 【2026-11-16 新增】视觉回归「接口覆盖面」判据的本地消费者（**只跑 --selftest**）
 # ---------------------------------------------------------------------------

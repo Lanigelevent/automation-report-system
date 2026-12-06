@@ -49,12 +49,11 @@ function renderRow(over: Partial<Dataset> = {}, extra: Partial<Parameters<typeof
 }
 
 describe('BatchRow · 行内动作的可访问名带行标识（A-19）', () => {
-  it('校验 / 删除：可访问名 = 动作 + 批次名，可见文本只描述当前动作', () => {
+  it('校验 / 删除：可访问名同时包含可见动作与批次名', () => {
     renderRow({ status: 'pending' })
-    const validate = screen.getByRole('button', { name: '校验：现场数据甲.xlsx' })
+    const validate = screen.getByRole('button', { name: '校验：现场数据甲.xlsx，去校验' })
     expect(screen.getByRole('button', { name: '删除：现场数据甲.xlsx' })).toBeTruthy()
-    // 【2026-11-11】可见文本按状态说人话（待校验=去校验 / 校验失败=重新校验）；
-    // 可访问名保持「动作 + 行标识」不变 —— 改的是视觉文案，不是无障碍契约。
+    // 可见文本按状态说人话；可访问名保留行标识，同时包含可见文案，避免 label/name 不一致。
     expect(validate.textContent).toBe('去校验')
   })
 
@@ -75,6 +74,6 @@ describe('BatchRow · 行内动作的可访问名带行标识（A-19）', () => 
     expect(btns).toHaveLength(2)
     const names = btns.map((b) => b.getAttribute('aria-label'))
     expect(new Set(names).size).toBe(2)
-    expect(names).toEqual(['校验：甲.xlsx', '校验：乙.xlsx'])
+    expect(names).toEqual(['校验：甲.xlsx，去校验', '校验：乙.xlsx，去校验'])
   })
 })

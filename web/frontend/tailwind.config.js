@@ -70,7 +70,7 @@ export default {
         fast: '140ms',
         base: '220ms',
         slow: '320ms',
-        enter: '620ms',
+        enter: '420ms',
         progress: '900ms',
       },
       fontFamily: {
@@ -78,9 +78,9 @@ export default {
         latin: ['-apple-system', 'BlinkMacSystemFont', 'SF Pro Text', 'Inter', 'Segoe UI', 'system-ui', 'sans-serif'],
       },
       keyframes: {
-        itemIn: { from: { opacity: '0', transform: 'translateY(16px)' }, to: { opacity: '1', transform: 'none' } },
-        itemInX: { from: { opacity: '0', transform: 'translateX(-14px)' }, to: { opacity: '1', transform: 'none' } },
-        pageIn: { from: { opacity: '0', transform: 'translateY(10px)' }, to: { opacity: '1', transform: 'none' } },
+        itemIn: { from: { opacity: '0', transform: 'translateY(10px)' }, to: { opacity: '1', transform: 'none' } },
+        itemInX: { from: { opacity: '0', transform: 'translateX(-10px)' }, to: { opacity: '1', transform: 'none' } },
+        pageIn: { from: { opacity: '0', transform: 'translateY(8px)' }, to: { opacity: '1', transform: 'none' } },
         pulseRing: {
           '0%': { transform: 'scale(.6)', opacity: '.7' },
           '70%': { transform: 'scale(1.5)', opacity: '0' },
@@ -93,9 +93,9 @@ export default {
         toastIn: { from: { opacity: '0', transform: 'translate(-50%,20px)' }, to: { opacity: '1', transform: 'translate(-50%,0)' } },
       },
       animation: {
-        itemIn: 'itemIn 620ms cubic-bezier(.22,1,.36,1) both',
-        itemInX: 'itemInX 620ms cubic-bezier(.22,1,.36,1) both',
-        pageIn: 'pageIn 620ms cubic-bezier(.22,1,.36,1) both',
+        itemIn: 'itemIn 420ms cubic-bezier(.22,1,.36,1) both',
+        itemInX: 'itemInX 420ms cubic-bezier(.22,1,.36,1) both',
+        pageIn: 'pageIn 420ms cubic-bezier(.22,1,.36,1) both',
         pulseRing: 'pulseRing 1.8s cubic-bezier(.22,1,.36,1) infinite',
         shimmer: 'shimmer 1.4s ease-in-out infinite',
         toastIn: 'toastIn 320ms cubic-bezier(.34,1.4,.64,1) both',

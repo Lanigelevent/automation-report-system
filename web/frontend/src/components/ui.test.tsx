@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 
-import { Card, Chip, ConfirmDialog, Hint, Segmented } from './ui'
+import { Card, Chip, ConfirmDialog, Hint, Pagination, Segmented } from './ui'
 import { renderWithProviders } from '../test/helpers'
 
 afterEach(() => {
@@ -270,5 +270,35 @@ describe('Card · 可点击卡片与 hover/dark 组合', () => {
     expect(c.className).not.toContain('card-hover')
     expect(d.className).toContain('card-dark')
     expect(d.className).toContain('card-hover')
+  })
+})
+
+describe('Pagination · 长列表分页', () => {
+  it('短列表不渲染分页噪音', () => {
+    renderWithProviders(
+      <Pagination page={0} pages={1} total={30} pageSize={50} onPageChange={vi.fn()} />,
+    )
+    expect(screen.queryByRole('navigation', { name: '分页' })).toBeNull()
+  })
+
+  it('长列表显示页码与上下页动作', () => {
+    const onPageChange = vi.fn()
+    renderWithProviders(
+      <Pagination page={0} pages={10} total={500} pageSize={50} onPageChange={onPageChange} />,
+    )
+    expect(screen.getByText('第 1 / 10 页 · 共 500 条')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '上一页' })).toHaveProperty('disabled', true)
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }))
+    expect(onPageChange).toHaveBeenCalledWith(1)
+  })
+
+  it('超过 50 条时允许调整每页数量', () => {
+    const onPageSizeChange = vi.fn()
+    renderWithProviders(
+      <Pagination page={0} pages={10} total={500} pageSize={50}
+                  onPageChange={vi.fn()} onPageSizeChange={onPageSizeChange} />,
+    )
+    fireEvent.change(screen.getByRole('combobox', { name: '每页行数' }), { target: { value: '100' } })
+    expect(onPageSizeChange).toHaveBeenCalledWith(100)
   })
 })

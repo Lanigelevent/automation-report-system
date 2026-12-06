@@ -379,7 +379,7 @@ KB_SHELL_ANCHORS: tuple[dict[str, str], ...] = (
     {"id": "shell.nav.import", "kind": "aria", "label": "数据导入"},
     {"id": "shell.nav.task", "kind": "aria", "label": "报表任务"},
     {"id": "shell.nav.system", "kind": "aria", "label": "设置"},
-    {"id": "shell.palette", "kind": "aria", "label": "打开命令面板"},
+    {"id": "shell.palette", "kind": "aria", "label": "打开命令面板，Ctrl K"},
     {"id": "shell.theme.auto", "kind": "aria", "label": "跟随系统"},
     {"id": "shell.theme.light", "kind": "aria", "label": "亮色"},
     {"id": "shell.theme.dark", "kind": "aria", "label": "暗色"},
@@ -811,10 +811,10 @@ def selftest() -> int:
     _ro, _pr = judge_kb_route("home", rows_h[:5], [0, 1, 2, 3, 4], [])
     rows.append(("⑨ 登记表说页面有那个入口、实际没有 ⇒ 判红『登记表在说谎』（表与实现互相咬）",
                  any("说谎" in p for p in _pr)))
-    _keep = [r for r in rows_h if r["aria"] != "打开命令面板" and r["text"] != "打开命令面板"]
+    _keep = [r for r in rows_h if r["aria"] != "打开命令面板，Ctrl K" and r["text"] != "打开命令面板，Ctrl K"]
     _rows_np = [dict(r, i=n) for n, r in enumerate(_keep)]          # 把命令面板从**可 Tab 集合**里摘掉
     _ro, _pr = judge_kb_route("home", _rows_np, list(range(len(_rows_np))), [],
-                              [{"aria": "打开命令面板", "text": "", "tabbable": False}])
+                              [{"aria": "打开命令面板，Ctrl K", "text": "", "tabbable": False}])
     rows.append(("⑨c 入口在页面上但不在可 Tab 集合 ⇒ 判红文案是「被从键盘上摘掉」而不是「说谎」"
                  "（M1 变异实测到的分支：两种成因不能混成一条）",
                  any("摘掉" in p and "只能靠鼠标" in p for p in _pr)

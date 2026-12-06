@@ -226,6 +226,44 @@ export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button(
   )
 })
 
+/** 长列表分页：仅在超过一页或需要调整每页数量时出现，避免短列表增加噪音。 */
+export function Pagination({ page, pages, total, pageSize, onPageChange, onPageSizeChange, className = '' }: {
+  page: number
+  pages: number
+  total: number
+  pageSize: number
+  onPageChange: (page: number) => void
+  onPageSizeChange?: (size: number) => void
+  className?: string
+}) {
+  const safePages = Math.max(1, pages)
+  const showSize = Boolean(onPageSizeChange) && total > 50
+  if (total === 0 || (safePages <= 1 && !showSize)) return null
+  return (
+    <nav aria-label="分页" className={`mt-4 flex flex-wrap items-center gap-2 ${className}`}>
+      <Button variant="quiet" disabled={page <= 0} onClick={() => onPageChange(page - 1)}>上一页</Button>
+      <span className="t-caption text-muted" aria-live="polite">
+        第 {page + 1} / {safePages} 页 · 共 {total} 条
+      </span>
+      <Button variant="quiet" disabled={page >= safePages - 1} onClick={() => onPageChange(page + 1)}>下一页</Button>
+      {showSize ? (
+        <label className="ml-auto flex items-center gap-1.5 t-caption text-muted">
+          每页
+          <select
+            className="field !min-h-9 !w-auto !py-1.5 !text-sm"
+            aria-label="每页行数"
+            value={pageSize}
+            onChange={(e) => onPageSizeChange?.(Number(e.target.value))}
+          >
+            {[50, 100, 200].map((size) => <option key={size} value={size}>{size}</option>)}
+          </select>
+          条
+        </label>
+      ) : null}
+    </nav>
+  )
+}
+
 /* --------------------------------------------------------------------------- */
 /* 分段控件（滑动指示器）                                                          */
 /* --------------------------------------------------------------------------- */

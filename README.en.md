@@ -16,7 +16,7 @@ Scope (read first): this tool does **not** generate proposal/report documents (t
 |---|---|
 | Platform | Windows 10/11; single-machine desktop app (portable exe or installer), no server dependency |
 | Dependencies | WPS Office (with JSA macro support) for the real-device path; daily development and default gates do not need WPS |
-| Network | Fully offline; the only possible outbound call is the weather API embedded in the summary workbook's JSA macro, which can be disabled entirely |
+| Network | Offline by default; weather takeover and the workbook macro's weather APIs can be disabled entirely, and updates only contact a configured update source |
 | License | **Apache-2.0** (unified on 2026-12-03; full text in [LICENSE](LICENSE)) |
 
 ## Table of Contents
@@ -38,7 +38,7 @@ Scope (read first): this tool does **not** generate proposal/report documents (t
 
 - Batch generation of daily/periodic reports for foundation-pit / utility-tunnel / tunnel deformation monitoring.
 - Teams that already have a "summary + daily report" template and only need to append a new observation-date column each period.
-- Classified / offline environments (all weather APIs can be disabled; the tool itself never goes online).
+- Classified / offline environments (disable all weather APIs and leave the update source unconfigured).
 
 **Not suitable for**:
 
@@ -106,7 +106,7 @@ In one sentence: **the upstream system computes data into the summary workbook; 
 | OS | Windows 10/11 | The desktop shell needs WebView2 |
 | WPS | With JSA macro support | Only for device E2E / UAT; not for daily development or default gates |
 | Python | 3.13+, always via `py -3` | The backend venv must use `--system-site-packages` to inherit system `win32com` / `openpyxl` |
-| Node.js | 20+ | Frontend assets are not committed; build locally before packaging |
+| Node.js | `^20.19.0 \|\| >=22.12.0` | Frontend assets are not committed; build locally before packaging. See `web/frontend/package.json` |
 
 ### Shortest path (with a delivery package)
 
@@ -175,7 +175,7 @@ The authoritative full list is [OPERATIONS.md ("environment variable inventory" 
 
 ### Security constraints
 
-- The tool never goes online; the only outbound call is the weather API in the summary workbook's JSA macro, which can be fully disabled on the "API and keys" page. Backend egress goes through `netguard` (scheme/host allowlist).
+- The tool is offline by default. Weather takeover (enabled by default) and the workbook macro's weather APIs can be fully disabled on the "Weather and network" page; updates only contact a configured update source. Backend egress goes through `netguard` (scheme/host allowlist).
 - The local API carries a token by default and trusts loopback only; LAN access requires explicit `MONITOR_TRUSTED_HOSTS`.
 - All writes are constrained by `pathguard`; out-of-scope paths return 400.
 - The exe and installer carry Authenticode signatures + RFC3161 timestamps; auto-update verifies SHA256 plus a locally pinned signer fingerprint.

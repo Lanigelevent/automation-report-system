@@ -20,7 +20,7 @@ r"""发版产物生成器：**SBOM**（CycloneDX）+ **SHA256SUMS**（发版流�
 ----
 ::
 
-    # 生成 SBOM（写到 docs/release/SBOM_<全版本>.json）
+    # 生成 SBOM（写到 records/releases/SBOM_<全版本>.json）
     web/backend/.venv/Scripts/python.exe tools/_gen_release_artifacts.py --sbom --version 2026.10.20.1234
 
     # 生成校验和（产物取自 dist/ 与 release/）
@@ -52,14 +52,16 @@ import json
 import os
 import re
 import sys
+import tempfile
 import uuid
 import zipfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
 LOCK = os.path.join(_ROOT, "requirements.lock")
-RELEASE_DIR = os.path.join(_ROOT, "docs", "release")
+RELEASE_DIR = os.path.join(_ROOT, "records", "releases")
 
 EXE_NAME = "监测数据自动添加工具.exe"
 ZIP_PREFIX = "监测数据自动添加工具_v"
@@ -129,6 +131,19 @@ def sha256_zip_member(zip_path: str, name: str) -> str | None:
     except (OSError, zipfile.BadZipFile):
         return None
     return hashlib.sha256(data).hexdigest()
+
+
+def write_generated_manual(root: str, version: str, directory: str) -> str:
+    """从 ``docs/USAGE.md`` 生成与 release.zip 同口径的手册文件并返回路径。"""
+    if _HERE not in sys.path:
+        sys.path.insert(0, _HERE)
+    import release
+
+    text = release._strip_cross_doc_links_text(release.render_manual(root, version))
+    path = os.path.join(directory, "用户手册.md")
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+    return path
 
 
 # --------------------------------------------------------------------------- #
@@ -224,15 +239,77 @@ def _exists(p: str) -> bool:
     return bool(p) and os.path.isfile(p)
 
 
+_UPDATE_VERSION_RE = re.compile(r"^\d{4}\.\d{1,2}\.\d{1,2}(?:\.\d{1,4})?$")
+_UPDATE_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_UPDATE_THUMB_RE = re.compile(r"^[0-9A-Fa-f]{40}$")
+MAX_UPDATE_INSTALLER_BYTES = 512 * 1024 * 1024
+
+
+def _https_url(url: str, field: str) -> str:
+    """校验更新清单用的 HTTPS 地址；拒绝凭据、空主机与明文 HTTP。"""
+    parts = urlsplit((url or "").strip())
+    if parts.scheme != "https" or not parts.hostname:
+        raise ValueError("%s 必须是带主机名的 HTTPS 地址" % field)
+    if parts.username or parts.password:
+        raise ValueError("%s 不得包含用户名/密码" % field)
+    return url.strip()
+
+
+def build_update_manifest(version: str, installer_path: str, *, installer_url: str,
+                          notes_url: str, min_supported: str = "",
+                          published_at: str | None = None,
+                          signature_thumbprint: str | None = None) -> dict:
+    """从真实安装包生成 schema=1 更新清单；不发布、不联网。"""
+    if not _UPDATE_VERSION_RE.fullmatch(version):
+        raise ValueError("版本号格式非法：%r" % version)
+    if min_supported and not _UPDATE_VERSION_RE.fullmatch(min_supported):
+        raise ValueError("minSupported 格式非法：%r" % min_supported)
+    installer_url = _https_url(installer_url, "installer.url")
+    notes_url = _https_url(notes_url, "notesUrl")
+    if not _exists(installer_path):
+        raise ValueError("安装包不存在：%s" % installer_path)
+    size = os.path.getsize(installer_path)
+    if size <= 0 or size > MAX_UPDATE_INSTALLER_BYTES:
+        raise ValueError("安装包大小非法：%d 字节" % size)
+    digest = sha256_file(installer_path)
+    if not _UPDATE_SHA256_RE.fullmatch(digest):
+        raise ValueError("安装包 SHA256 计算失败")
+    manifest = {
+        "schema": 1,
+        "latest": version,
+        "notesUrl": notes_url,
+        "publishedAt": published_at or _dt.datetime.now(_dt.timezone.utc).isoformat(),
+        "installer": {
+            "url": installer_url,
+            "size": size,
+            "sha256": digest,
+        },
+    }
+    if min_supported:
+        manifest["minSupported"] = min_supported
+    if signature_thumbprint:
+        if not _UPDATE_THUMB_RE.fullmatch(signature_thumbprint):
+            raise ValueError("签名指纹必须是 40 位十六进制 SHA-1")
+        manifest["installer"]["signature"] = {"thumbprint": signature_thumbprint.upper()}
+    return manifest
+
+
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="发版产物生成器（SBOM + SHA256SUMS）")
+    ap = argparse.ArgumentParser(description="发版产物生成器（SBOM + SHA256SUMS + 更新清单）")
     ap.add_argument("--version", help="全版本（年.月.日.HHMM），如 2026.10.20.1234")
     ap.add_argument("--sbom", action="store_true", help="生成 SBOM")
     ap.add_argument("--sha256sums", action="store_true", help="生成 SHA256SUMS")
-    ap.add_argument("--out", help="输出路径（默认 docs/release/ 下按版本命名）")
+    ap.add_argument("--update-manifest", action="store_true", help="从真实安装包生成更新清单（不发布）")
+    ap.add_argument("--installer", help="安装包路径（默认 dist/ 下同版本安装器）")
+    ap.add_argument("--installer-url", help="清单中安装包的 HTTPS 地址")
+    ap.add_argument("--notes-url", help="清单中发布说明的 HTTPS 地址")
+    ap.add_argument("--min-supported", default="", help="可选：最低支持版本")
+    ap.add_argument("--signature-thumbprint", default="", help="可选：签名证书 SHA-1 指纹（仅告警）")
+    ap.add_argument("--manifest-out", help="更新清单输出路径（默认 records/releases/update-manifest_<版本>.json）")
+    ap.add_argument("--out", help="输出路径（默认 records/releases/ 下按版本命名）")
     ap.add_argument("--selftest", action="store_true", help="判别力自检（合成夹具）")
     args = ap.parse_args(argv)
 
@@ -241,12 +318,17 @@ def main(argv=None) -> int:
     if not args.version:
         print("✗ 需要 --version（全版本）")
         return 2
-    if not (args.sbom or args.sha256sums):
-        print("✗ 需要 --sbom 或 --sha256sums（或两者）")
+    if not (args.sbom or args.sha256sums or args.update_manifest):
+        print("✗ 需要 --sbom、--sha256sums 或 --update-manifest（可组合）")
+        return 2
+    if args.update_manifest and (not args.installer_url or not args.notes_url):
+        print("✗ 生成更新清单需要 --installer-url 与 --notes-url（均为 HTTPS）")
         return 2
 
-    with open(LOCK, encoding="utf-8") as f:
-        lock_text = f.read()
+    lock_text = ""
+    if args.sbom or args.sha256sums:
+        with open(LOCK, encoding="utf-8") as f:
+            lock_text = f.read()
 
     rc = 0
     if args.sbom:
@@ -261,45 +343,67 @@ def main(argv=None) -> int:
     if args.sha256sums:
         out = args.out or os.path.join(RELEASE_DIR, "SHA256SUMS_%s.txt" % args.version)
         note = os.path.join(RELEASE_DIR, "发布说明_%s.md" % args.version)
-        # 用户手册在 `release/`（**随包交付的那份**，与 tools/release.py 的四件套同源），
-        # 不在 docs/release/ —— 两者内容一致但路径不同，别写错。
-        manual = os.path.join(_ROOT, "release", "用户手册.md")
         exe = os.path.join(_ROOT, "dist", EXE_NAME)
         installer = os.path.join(_ROOT, "dist", INSTALLER_FMT % args.version)
         zpath = os.path.join(_ROOT, "release", "%s%s.zip" % (ZIP_PREFIX, args.version))
         zip_entry = (os.path.basename(zpath), zpath) if _exists(zpath) else None
-        entries = []
-        missing = []
-        from_zip = 0
-        for name, path in (("发布说明_%s.md" % args.version, note),
-                           ("用户手册.md", manual),
-                           (EXE_NAME, exe),
-                           (INSTALLER_FMT % args.version, installer)):
-            # 交付包在场时以**包内条目**为准：即使 dist/ 已归档清掉，仍能生成
-            # 可校验的清单；包内字节也是最终用户手里的那一份（手册会被改写）。
-            if zip_entry and sha256_zip_member(zpath, name) is not None:
-                entries.append((name, path))
-                from_zip += 1
-            elif _exists(path):
-                entries.append((name, path))
-            else:
-                missing.append(name)
-        if missing:
-            print("! 以下产物不存在（源文件与交付包内都没有），本文件将不含它们：%s"
-                  % "、".join(missing))
-        if not entries:
-            print("✗ 一个可校验的产物都没有（%s）—— 拒绝生成空壳校验和文件" % "、".join(missing))
-            return 2
-        if zip_entry:
-            print("  校验和口径：%d/%d 项取自交付包内字节（与解包后实际文件一致）"
-                  % (from_zip, len(entries)))
-        text = build_sha256sums(args.version, entries, zip_entry,
-                                zip_path=zpath if zip_entry else None)
+        with tempfile.TemporaryDirectory(prefix="_manual_") as td:
+            try:
+                manual = write_generated_manual(_ROOT, args.version, td)
+            except (OSError, RuntimeError) as exc:
+                print("✗ 无法从 docs/USAGE.md 生成用户手册：%s" % exc)
+                return 2
+            entries = []
+            missing = []
+            from_zip = 0
+            for name, path in (("发布说明_%s.md" % args.version, note),
+                               ("用户手册.md", manual),
+                               (EXE_NAME, exe),
+                               (INSTALLER_FMT % args.version, installer)):
+                # 交付包在场时以包内条目为准；否则手册也从唯一源现场生成，
+                # 绝不回退可能陈旧的 release/用户手册.md 镜像。
+                if zip_entry and sha256_zip_member(zpath, name) is not None:
+                    entries.append((name, path))
+                    from_zip += 1
+                elif _exists(path):
+                    entries.append((name, path))
+                else:
+                    missing.append(name)
+            if missing:
+                print("! 以下产物不存在（源文件与交付包内都没有），本文件将不含它们：%s"
+                      % "、".join(missing))
+            if not entries:
+                print("✗ 一个可校验的产物都没有（%s）—— 拒绝生成空壳校验和文件" % "、".join(missing))
+                return 2
+            if zip_entry:
+                print("  校验和口径：%d/%d 项取自交付包内字节（与解包后实际文件一致）"
+                      % (from_zip, len(entries)))
+            text = build_sha256sums(args.version, entries, zip_entry,
+                                    zip_path=zpath if zip_entry else None)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         with Path(out).open("w", encoding="utf-8", newline="\n") as f:
             f.write(text)
         print("已生成校验和：%s（%d 项%s）"
               % (out, len(entries), " + zip" if zip_entry else ""))
+
+    if args.update_manifest:
+        installer = args.installer or os.path.join(_ROOT, "dist", INSTALLER_FMT % args.version)
+        out = args.manifest_out or os.path.join(
+            RELEASE_DIR, "update-manifest_%s.json" % args.version)
+        try:
+            manifest = build_update_manifest(
+                args.version, installer, installer_url=args.installer_url,
+                notes_url=args.notes_url, min_supported=args.min_supported,
+                signature_thumbprint=args.signature_thumbprint or None)
+        except (OSError, ValueError) as exc:
+            print("✗ 无法生成更新清单：%s" % exc)
+            return 2
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with Path(out).open("w", encoding="utf-8", newline="\n") as f:
+            json.dump(manifest, f, ensure_ascii=False, indent=2, sort_keys=True)
+            f.write("\n")
+        print("已生成更新清单：%s（%d 字节安装包，sha256=%s）"
+              % (out, manifest["installer"]["size"], manifest["installer"]["sha256"][:12]))
     return rc
 
 
@@ -368,13 +472,49 @@ def _selftest() -> int:
         if hashlib.sha256(b"hello").hexdigest() not in text4:
             problems.append("包内缺该条目时未回退源文件哈希（凭空消失）")
 
+        # 手册唯一源：陈旧 release/ 镜像不得影响校验和所用字节。
+        root = os.path.join(td, "root")
+        os.makedirs(os.path.join(root, "docs"))
+        os.makedirs(os.path.join(root, "release"))
+        with Path(os.path.join(root, "docs", "USAGE.md")).open("w", encoding="utf-8") as f:
+            f.write("# 使用手册\n\n唯一源正文\n")
+        with Path(os.path.join(root, "release", "用户手册.md")).open("w", encoding="utf-8") as f:
+            f.write("陈旧镜像")
+        generated = write_generated_manual(root, "2026.12.5.2012", td)
+        with open(generated, encoding="utf-8") as f:
+            manual_text = f.read()
+        if "唯一源正文" not in manual_text or "2026.12.5.2012" not in manual_text:
+            problems.append("随包手册未从 docs/USAGE.md 现场生成或未注入构建版本")
+        if "陈旧镜像" in manual_text:
+            problems.append("随包手册仍回退读取 release/用户手册.md 陈旧镜像")
+
+        manifest = build_update_manifest(
+            "2026.12.5.2221", f1,
+            installer_url="https://updates.example.test/setup.exe",
+            notes_url="https://updates.example.test/notes/2026.12.5.2221.html",
+            published_at="2026-12-05T22:21:00+08:00",
+            signature_thumbprint="A" * 40)
+        if manifest["installer"]["sha256"] != hashlib.sha256(b"hello").hexdigest():
+            problems.append("更新清单未使用真实安装包 SHA256")
+        if manifest["installer"]["size"] != 5 or manifest["latest"] != "2026.12.5.2221":
+            problems.append("更新清单版本或大小字段不正确")
+        try:
+            build_update_manifest(
+                "2026.12.5.2221", f1,
+                installer_url="http://updates.example.test/setup.exe",
+                notes_url="https://updates.example.test/notes.html")
+        except ValueError:
+            pass
+        else:
+            problems.append("更新清单接受了明文 HTTP 安装包地址")
+
     for p in problems:
         print("  FAIL " + p)
     if problems:
         print("----- 结果：FAIL -----")
         return 1
     print("  判别力自检：lock 解析 / SBOM 结构 / 校验和渲染 / zip 缺如实说明 / "
-          "包内字节优先（含回退），五类均符合预期 ✓")
+          "包内字节优先（含回退）/ 手册唯一源 / 更新清单真实哈希与 HTTPS，七类均符合预期 ✓")
     print("----- 结果：PASS -----")
     return 0
 

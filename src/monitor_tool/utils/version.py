@@ -244,7 +244,7 @@ from __future__ import annotations
 # 【§369】2026.11.20 跨日 bump（< .2108 倒退）。§383 11-21 跨日（< .2343）。§386 11-22 跨日（< .2336）。§392 11-23 再跨日（< .2337 即倒退）；快捷键 ctrl/meta 永久不命中修复 + F 键显示 + 诊断包文件名可读化。§393 11-24 再跨日（< .1442 即倒退）；日期进位标志误报修复（行为中性）+ 变异试点扩到 7 个模块。§496 12-03 再跨日（< .1658 即倒退）；TM-01b 步长判据改按步长位判（堵「只改一半」漏判）+ param_shape/half_param_scan 入变异试点 —— 报表数值、公式、PDF 与界面一处未动。
 # 【2026-12-02 · §489 收尾】跨日 bump：本轮含 `param_shape.py`（TM-01b）、`template_precheck` 接线、
 #   engine 变异判据 72 条 ⇒ 必须重建 exe + 安装器（清 T6 债）；不 bump 则语义段停在 11-29 与实际改动不符。§507 12-04 再跨日：§506 改了 `web/frontend/package.json`（许可证字段）⇒ 按 `_verify_dist_freshness` 属随 exe 发布的代码，重建清 T6 债。
-__version__ = "2026.12.5"
+__version__ = "2026.12.6"
 # 供需要元组形式的场合（如 VSVersionInfo 的 filevers）使用，与 __version__ 同源。
 VERSION_TUPLE = tuple(int(p) for p in __version__.split("."))
 

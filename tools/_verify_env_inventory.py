@@ -4,7 +4,7 @@
 为什么需要它
 ------------
 §198 把仓库首页 `README.md` 加厚时，在「配置、数据落点与环境变量」一节写了
-「**完整清单以 `docs/用户手册.md` §十一 为权威**」，而 §11.1 那张自称「本表是权威清单」的表
+「**完整清单以 `docs/OPERATIONS.md` §5 为权威**」，而那张自称「本表是权威清单」的表
 当时只有 **15** 个变量。本轮现量：交付件（`src/**` + `web/backend/app/**` +
 `web/backend/run.py` + `web/desktop_shell.py`）里**有真实读取点**的 `MONITOR_` 变量共 **26** 个
 ⇒ 指路的那一句比被指的表能兑现的范围大 11 个变量（自动更新 5 个、任务超时上下限 2 个、
@@ -311,7 +311,7 @@ def render(cov: dict) -> list[str]:
     out = [
         "  扫描面：交付件 %d 个 .py 文件（`src/**` ‖ `web/backend/app/**` ‖ `web/backend/run.py` ‖ "
         "`web/desktop_shell.py`）⇒ 有真实读取点的变量 **%d** 个" % (cov["files"], cov["code_vars"]),
-        "  文档面：`docs/用户手册.md` §11.1 数据行 %d 行 ⇒ 表内变量 **%d** 个" % (cov["doc_rows"], cov["doc_vars"]),
+        "  文档面：`docs/OPERATIONS.md` §5 数据行 %d 行 ⇒ 表内变量 **%d** 个" % (cov["doc_rows"], cov["doc_vars"]),
         "  排除面（只报数，不在对账范围）：`tools/` `tests/` `web/backend/tests/` `packaging/` "
         "共 %d 个 .py 文件、%d 个 `MONITOR_` 变量（开发机 / 测试专用旋钮）"
         % (cov["non_ship_files"], cov["non_ship_vars"]),

@@ -432,6 +432,23 @@ def test_source_formulas_are_untouched():
     assert ws.formulas == formulas, "源列公式被改动 ⇒ 下一轮抽样会停滞"
 
 
+def test_takeover_target_stays_constant_when_template_parameters_change():
+    """已接受取舍：接管列写常量，参数变化不会让该列自动重算。
+
+    这条把用户可见边界钉成行为判据：目标格写入后公式必须消失；之后改模板参数格，
+    目标值仍保持本次写入值。要恢复公式语义只能重跑本期（见 docs/USAGE.md §10）。
+    """
+    ws = _FakeSheet()
+    ws.formulas[(2, 2)] = "=LET(x,1,x+RAND())"  # 目标列若原本有公式，写值必须清掉
+    ws.values[(2, 4)] = 1.0                    # 模板参数格
+    rep = apply_sampling_plan(ws, _plan([_cell(2, 1.5)]), enabled=True)
+    assert rep.written == 1 and rep.error is None
+    assert (2, 2) not in ws.formulas
+    assert ws.values[(2, 2)] == 1.5
+    ws.values[(2, 4)] = 999.0                  # 模拟用户改模板参数
+    assert ws.values[(2, 2)] == 1.5, "接管列被参数变化重算 ⇒ 已接受的常量语义被改变"
+
+
 def test_mismatch_after_write_restores_prior_values():
     """写入后逐格校验发现不符 ⇒ **恢复目标列原值** + 报错（不静默）。"""
     ws = _SilentMissSheet()

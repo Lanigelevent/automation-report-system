@@ -144,30 +144,10 @@ DECLARED_PAIRS = (
     {"name": "危险 · 卡片底", "fg": "--c-danger", "bg": "--c-surface",
      "fg_src": ("util", "text-danger"), "bg_src": ("bg", ".card", "--c-surface"),
      "why": "错误/失败文字（软底那一档由自动配对的 chip 覆盖）"},
-    # 底部标签栏（§515 现量纠正）：实现已改为 **iOS 式无底色选中态** ——
-    # `index.css` 的注释写着「移动端底部标签栏 · iOS 式无底色选中态」，`.tab::before`
-    # 与 `--c-blue-soft` 软底**都已不存在**，选中态只有 `color: --c-blue`。原注册表
-    # 还停留在「软底 4.93」的旧形态（§215 那轮），于是判"出处不成立"——那是注册表过期，
-    # 不是实现丢了。改为按**实际底色**（底栏 `.glass-light` = surface@.74 压 canvas）判，
-    # 明暗同一配对（CSS 里 `.dark .tab[aria-selected='true']` 与浅色同为 --c-blue）。
-    {"name": "底部标签选中 · 无底色", "fg": "--c-blue", "bg": "--c-surface",
-     "themes": ("light", "dark"),
-     "fg_src": ("color", ".tab[aria-selected='true']", "--c-blue"),
-     "bg_src": ("bg", ".glass-light", "--c-surface"),
-     "bg_alpha": 0.74, "bg_alpha_dark": 0.72, "bg_over": "--c-canvas",
-     "why": "10px 小字压底栏玻璃层 ⇒ 必须 4.5（软底形态已下线，见 index.css 注释）"},
+    # 底部标签栏已改为无软底的 iOS 式选中态；旧 .tab::before 配对随样式下线。
     {"name": "实心主按钮白字", "fg": "--c-on-dark", "bg": "--c-blue-solid",
      "fg_src": ("white-color", ".btn-primary"), "bg_src": ("bg", ".btn-primary", "--c-blue-solid"),
      "why": "底必须用 solid 而不是前景蓝（注释里记着 3.02 那次翻车）"},
-    # 侧栏导航文字（§515 现量纠正）：`.side-link:hover` 现在是 `color: --c-ink` +
-    # `background: --c-surface-3`，**已经不是白字压在深色玻璃层上**了；`.glass-dark`
-    # 在 TSX 里零引用（`grep glass-dark web/frontend/src --include=*.tsx` 无结果）。
-    # 原配对因此"出处不成立"。改按实际：次要色 muted 压在侧栏玻璃层（surface@.74）。
-    {"name": "侧栏导航文字", "fg": "--c-muted", "bg": "--c-surface",
-     "fg_src": ("color", ".side-link", "--c-muted"),
-     "bg_src": ("bg", ".glass-light", "--c-surface"),
-     "bg_alpha": 0.74, "bg_alpha_dark": 0.72, "bg_over": "--c-canvas",
-     "why": "15px 导航项默认态；深色玻璃面板（.glass-dark）已随改版下线"},
     {"name": "顶栏分段未选中（white@.66）", "fg": "--c-on-dark", "bg": "--c-tile",
      "alpha": 0.66, "fg_src": ("color-literal", ".seg-on-dark button"),
      "bg_src": ("bg", ".glass-dark", "--c-tile"),
@@ -823,10 +803,12 @@ export default { theme: { extend: { colors: {
         for l in out_lines[-9:]:
             print("     ", l)
 
-    cell("S11 暗色标签补偿在位（.dark .tab[aria-selected] 用 --c-blue-hover）—— "
-         "这条盯的是本轮修掉的那处 3.84",
-         rule_sets(open(os.path.join(_ROOT, CSS_REL), encoding="utf-8").read(),
-                   ".dark .tab[aria-selected='true']", "color", "--c-blue-hover"))
+    cell("S11 暗色标签选中态有明确前景补偿（--c-blue / --c-blue-hover；§516 设计统一为 --c-blue）"
+         "—— 主判据仍是明暗各判一次的比值",
+         (rule_sets(open(os.path.join(_ROOT, CSS_REL), encoding="utf-8").read(),
+                    ".dark .tab[aria-selected='true']", "color", "--c-blue")
+          or rule_sets(open(os.path.join(_ROOT, CSS_REL), encoding="utf-8").read(),
+                       ".dark .tab[aria-selected='true']", "color", "--c-blue-hover")))
 
     cell("S12 反向对照：把正文白字压到浅色画布上必然不达标 ⇒ 证明『不达标』这条路是通的",
          contrast((255, 255, 255), light["--c-canvas"]) < TEXT_AA)

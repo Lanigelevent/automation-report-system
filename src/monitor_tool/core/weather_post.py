@@ -26,7 +26,8 @@ from typing import Any
 
 from monitor_tool.core.sheet_sync import run_macro_robust
 from monitor_tool.core.template_recog import detect_weather_sheet
-from monitor_tool.core.weather_align import apply_after_macro, newest_column_date
+from monitor_tool.core.weather_align import apply_after_macro, newest_column_date, weather_row_date
+from monitor_tool.core.weather_cache import prune_failed_weather_cache
 from monitor_tool.core.weather_sync import (
     WEATHER_REFRESH_MACRO,
     _com_row,
@@ -208,6 +209,16 @@ def run_post_macro_weather(ctx: Any, *, safe_op: Callable[..., Any] | None = Non
                 ctx.result.weather_ok = ok2
                 if note2:
                     ctx.result.weather_note = note2
+
+    day = newest_column_date(ctx) or weather_row_date(ctx)
+    if day is not None:
+        cleaned = prune_failed_weather_cache(
+            ctx, day, safe_op=safe_op, main_hwnd=main_hwnd, pid_set=pid_set)
+        if cleaned.get("removed"):
+            _log("天气缓存清理：删除目标日期 %s 的失败条目 %d 条（下次同一天可重试）。\n"
+                 % (cleaned.get("target"), cleaned["removed"]))
+        for _s in (cleaned.get("skipped") or [])[:3]:
+            _log("! 天气缓存清理：%s\n" % _s)
 
     return {"decision": decision, "aligned": aligned, "refreshed": refreshed,
             "weather_ok": ctx.result.weather_ok, "fallback": fallback}

@@ -170,7 +170,7 @@ export function CommandPalette({ open, commands, onClose }: Props) {
           />
         </div>
 
-        <div ref={listRef} className="max-h-[52vh] overflow-y-auto p-2">
+        <div ref={listRef} tabIndex={0} aria-label="命令列表" className="max-h-[52vh] overflow-y-auto p-2 focus-visible:outline-none">
           {/* listbox 容器**始终存在**：combobox 的 aria-controls 指向的 id 不能悬空 */}
           <div id={`${baseId}-list`} role="listbox" aria-label="可用命令">
             {groups.map((group) => (
@@ -201,9 +201,9 @@ export function CommandPalette({ open, commands, onClose }: Props) {
                     >
                       <span className="min-w-0 flex-1 truncate text-sm font-medium">{cmd.label}</span>
                       {cmd.disabled && cmd.disabledReason ? (
-                        <span className="shrink-0 t-xs text-muted2">{cmd.disabledReason}</span>
+                        <span className="shrink-0 t-xs text-muted">{cmd.disabledReason}</span>
                       ) : cmd.hint ? (
-                        <span className="shrink-0 t-xs text-muted2">{cmd.hint}</span>
+                        <span className="shrink-0 t-xs text-muted">{cmd.hint}</span>
                       ) : null}
                     </div>
                   )

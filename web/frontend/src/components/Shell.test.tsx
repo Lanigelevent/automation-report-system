@@ -1045,7 +1045,7 @@ describe('命令面板入口', () => {
     const user = userEvent.setup()
     renderShell({ route: 'home', onOpenPalette })
 
-    const entries = screen.getAllByRole('button', { name: '打开命令面板' })
+    const entries = screen.getAllByRole('button', { name: /打开命令面板/ })
     // 手机没有侧栏，入口只能在顶栏 —— 桌面有、手机整缺是不行的
     expect(entries).toHaveLength(2)
     await user.click(entries[0])
@@ -1056,7 +1056,7 @@ describe('命令面板入口', () => {
     installMatchMedia(true)
     renderShell({ route: 'home', onOpenPalette: vi.fn() })
 
-    expect(within(sideNav()).getByRole('button', { name: '打开命令面板' }).textContent).toBe('')
-    expect(screen.getAllByRole('button', { name: '打开命令面板' })).toHaveLength(2)
+    expect(within(sideNav()).getByRole('button', { name: /打开命令面板/ }).textContent).toBe('')
+    expect(screen.getAllByRole('button', { name: /打开命令面板/ })).toHaveLength(2)
   })
 })
