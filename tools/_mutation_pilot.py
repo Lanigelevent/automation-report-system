@@ -221,6 +221,8 @@ _MODULES = {
         "target": "monitor_tool.core.run_result_summary",
         "tests": [
             "tests/test_readback_summary.py",
+            # 【2026-12-11 · F1-5′】backup_warnings 的摘要消费（写进结果对象 ≠ 看得见）。
+            "tests/test_backup_failure_visibility.py",
         ],
     },
     # 【§441 扩面 · 47 ⇒ 48】`core/template_js_text.py` = 28 个补丁步骤共用的**纯 JS
@@ -260,6 +262,18 @@ _MODULES = {
         "path": "src/monitor_tool/core/macro_patch.py",
         "target": "monitor_tool.core.macro_patch",
         "tests": [
+            "tests/test_write_parts_preserved.py",
+        ],
+    },
+    # 【2026-12-11 · F1-2 行数债拆】备份创建/轮转/预运行快照搬到 `core/auto_backup.py`，
+    #   算子覆盖面随代码走：不登记它 = 这 30 个算子从变异目录里**静默消失**。
+    #   判别面 = 轮转保留 + 截断/完整性 + 部件保全（均纯 CPU）。
+    "auto_backup": {
+        "path": "src/monitor_tool/core/auto_backup.py",
+        "target": "monitor_tool.core.auto_backup",
+        "tests": [
+            "tests/test_backup_retention.py",
+            "tests/test_backup_truncated_source.py",
             "tests/test_write_parts_preserved.py",
         ],
     },
@@ -661,6 +675,8 @@ _MODULES = {
             "tests/test_run_core_resilience.py",
             "tests/test_run_core_pdf_name.py",
             "tests/test_run_snapshot.py",
+            # 【2026-12-11 · F1-5′】逐轮预运行/中间落盘的备份失败告警与去重判据。
+            "tests/test_backup_failure_visibility.py",
         ],
     },
     # 【§396 扩面 · 8 ⇒ 9】`core/config_validate.py` = **参数值域校验**（配置值清洗 + 随机参数域）。
@@ -989,6 +1005,8 @@ _MODULES = {
         "tests": [
             "tests/test_run_core_resilience.py",
             "tests/test_run_core_fake.py",
+            # 【2026-12-11 · F1-5′】收尾保存的备份失败告警必须进结果对象+摘要。
+            "tests/test_backup_failure_visibility.py",
         ],
     },
     # 【§406 扩面 · 18 ⇒ 19】`core/template_steps_prefill.py` = **宏注入的十步"已打补丁"判定**。
@@ -1217,9 +1235,10 @@ KNOWN_HANGS: dict[tuple[str, int, str], str] = {
         "`if remain <= 0: break` 改成 `>=` ⇒ 到点不退出，`cv.wait(<=0)` 立即返回后继续循环，"
         "形成**真实活锁**（180s 超时）。生产写法正确；§489 补 `events_since(timeout=0)` "
         "判据后首次驱动到该行。若将来把该判据删掉，本轮排除会失效 ⇒ 该变异体重新变成 timeout。"),
-    # ⚠ 行号随源码改动漂移（§429 顶部加一行 import ⇒ 841→842）：锚点以 **`hooks = _hooks`
+    # ⚠ 行号随源码改动漂移（§429 顶部加一行 import ⇒ 841→842；2026-12-11 F1-1′ 加
+    #   import + ctx 槽位 + 采集调用 ⇒ 842→**848**）：锚点以 **`hooks = _hooks`
     #   这一行**为准，改源码后按该行重新定位，否则排除失效 ⇒ 该变异体拖到 180s 超时。
-    ("run_core", 842, "IsNot->Is"): (
+    ("run_core", 848, "IsNot->Is"): (
         "`hooks = _hooks if _hooks is not None else RunHooks()` 的 `is not` 写成 `is` ⇒ "
         "fake 测试传入的假 hooks 被丢弃、改用默认 `RunHooks()` ⇒ 测试路径直接去起真 WPS/COM，"
         "180s 超时。影响面：调用方无法注入 hooks ⇒ 整个测试替身体系失效、真机表现为"

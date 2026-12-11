@@ -572,7 +572,9 @@ def test_rotate_backups_uses_default_keep_when_none(tmp_path):
 
 
 def test_rotate_backups_respects_min_floor(tmp_path, monkeypatch):
-    mp = _mp()
+    # 【2026-12-11 · 行数债拆分】备份轮转已搬到 core/auto_backup.py；常量在**定义模块**
+    # 解析（monkeypatch 常量必须打到那里，macro_patch 只是再导出）。
+    import monitor_tool.core.auto_backup as mp
     bk = tmp_path / "backups"
     bk.mkdir()
     for i in range(4):
@@ -641,7 +643,7 @@ def test_verify_sheet_refs_accepts_valid_relationship(tmp_path):
     rels = b'<Relationships><Relationship Id="rId1" Target="drawing1.xml"/></Relationships>'
     _mkzip(orig, {"xl/worksheets/sheet1.xml": sheet, "xl/worksheets/_rels/sheet1.xml.rels": rels})
     _mkzip(final, {"xl/worksheets/sheet1.xml": sheet, "xl/worksheets/_rels/sheet1.xml.rels": rels})
-    mp._verify_sheet_refs(str(orig), str(final))
+    assert mp._verify_sheet_refs(str(orig), str(final)) is None, "合法关系必须静默通过"
 
 
 def test_verify_sheet_refs_rejects_dangling_rid(tmp_path):

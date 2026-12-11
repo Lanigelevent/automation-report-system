@@ -28,6 +28,10 @@ export function TaskDetailSide({ merged, stages, times, running, templateLabel, 
 }) {
   const pdfs = merged.files.filter(isPdfName)
   const firstPdf = pdfs[0]?.name ?? ''
+  // 失败/中断原因：后端一直填 `fatalErr` / `stopReason`，前端此前零引用 ——
+  // 任务超时或崩溃后详情页只剩「任务已结束」+ 空日志，用户无从判断是 WPS 没装、
+  // 文件被占用还是断电。这两个字段是唯一的一手原因，必须露出来。
+  const failReason = merged.result?.fatalErr || merged.result?.stopReason || ''
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start">
       {stages.length ? (
@@ -35,6 +39,12 @@ export function TaskDetailSide({ merged, stages, times, running, templateLabel, 
       ) : null}
 
       <div className="flex flex-col gap-4">
+        {failReason ? (
+          <Card className="card-flat">
+            <SectionHead title="未完成原因" />
+            <p className="m-0 t-body text-danger" role="alert">{failReason}</p>
+          </Card>
+        ) : null}
         <Card className="card-flat">
           {/* 【§336d · B】「在本页预览」原先渲染在**第 2 个文件行下方**（PDF 那行），
               于是它看起来像那个文件的附属操作 —— 实测基线里它夹在「汇总表.xlsm」与

@@ -25,6 +25,23 @@ const FOCUSABLE = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ')
 
+/**
+ * 找对话框所在页面的**真实滚动容器**（`Shell.tsx` 的 `<main class="scroll-area">`）。
+ *
+ * 【F2-3 · 2026-12-11】弹层此前锁 `document.body.style.overflow`，而页面实际滚动的是
+ * Shell 的 `main.scroll-area` ⇒ 弹层打开时背后照样能滚（锁了个不滚的元素）。
+ * 从 dialog 根节点向上找最近祖先；找不到（弹层挂在 Shell 外 / 测试直接 render）
+ * ⇒ 返回 null，由调用方回落 `document.body`（11 个共用调用点，不能假设都在 Shell 里）。
+ */
+function findScrollContainer(from: HTMLElement | null): HTMLElement | null {
+  let el: HTMLElement | null = from
+  while (el) {
+    if (el.classList?.contains('scroll-area')) return el
+    el = el.parentElement
+  }
+  return null
+}
+
 export interface DialogA11yOptions {
   open: boolean
   /** 对话框根节点（焦点陷阱的边界） */
@@ -48,6 +65,9 @@ export function useDialogA11y({
 
   useEffect(() => {
     if (!open) return
+    // 打开它的那个人：关闭后焦点要还回去。键盘用户按 Esc 关掉弹窗后焦点会落到
+    // <body>，只能从头 Tab 一遍（实测：命令面板 / 快捷键地图 / 确认框都这样）。
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && escRef.current) {
         closeRef.current()
@@ -76,8 +96,12 @@ export function useDialogA11y({
       }
     }
     document.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    if (lockScroll) document.body.style.overflow = 'hidden'
+    // 锁**真实滚动容器**（找不到则回落 body）—— 见 findScrollContainer 的注释。
+    const scrollEl = lockScroll
+      ? (findScrollContainer(rootRef.current) ?? document.body)
+      : null
+    const prev = scrollEl ? scrollEl.style.overflow : ''
+    if (scrollEl) scrollEl.style.overflow = 'hidden'
     const target = initialFocusRef?.current
       ?? rootRef.current?.querySelector<HTMLElement>(FOCUSABLE)
       ?? null
@@ -85,8 +109,10 @@ export function useDialogA11y({
     const timer = window.setTimeout(() => target?.focus(), 0)
     return () => {
       document.removeEventListener('keydown', onKey)
-      if (lockScroll) document.body.style.overflow = prev
+      if (scrollEl) scrollEl.style.overflow = prev
       window.clearTimeout(timer)
+      // 只在元素还在文档里时还焦点：弹窗是"跳页后卸载"的话原元素可能已被换掉。
+      if (opener && document.contains(opener)) opener.focus()
     }
   }, [open, lockScroll, rootRef, initialFocusRef])
 }

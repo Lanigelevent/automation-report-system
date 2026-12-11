@@ -829,7 +829,7 @@ describe('创建生成任务', () => {
         pdfAppendDate: false, randomSeed: 0,
       }),
     )
-    expect(screen.getByRole('status').textContent).toContain('任务已创建，正在排队…')
+    expect(toastText()).toContain('任务已创建，正在排队…')
     await waitFor(() => expect(window.location.hash).toBe('#/task/k-new'))
     expect(await screen.findByLabelText('任务详情页面')).toBeTruthy()
     expect(stubField('页面数据·任务')).toBe('k-new')
@@ -865,7 +865,7 @@ describe('创建生成任务', () => {
 
     await user.click(screen.getByRole('button', { name: '一键生成报表' }))
 
-    expect(screen.getByRole('status').textContent).toContain(
+    expect(toastText()).toContain(
       '真实 WPS 模式需要先把模板汇总表放进 data/ 目录',
     )
     expect(mocked.createTask).not.toHaveBeenCalled()
@@ -903,9 +903,9 @@ describe('创建生成任务', () => {
     await user.click(screen.getByRole('button', { name: '一键生成报表' }))
 
     await waitFor(() =>
-      expect(screen.getByRole('status').textContent).toContain('模板缺宏，无法执行'),
+      expect(toastText()).toContain('模板缺宏，无法执行'),
     )
-    expect(screen.getByRole('status').textContent).not.toContain('任务已创建')
+    expect(toastText()).not.toContain('任务已创建')
     expect(window.location.hash).toBe('#/home')
     expect(screen.getByLabelText('工作台页面')).toBeTruthy()
   })
@@ -961,7 +961,7 @@ describe('批量生成（多选批次逐个提交）', () => {
     expect(mocked.createTask).toHaveBeenNthCalledWith(2, expect.objectContaining({
       datasetId: 'd2', title: '乙坑 报表',
     }))
-    expect(screen.getByRole('status').textContent).toContain('已提交 2 个报表任务，正在排队…')
+    expect(toastText()).toContain('已提交 2 个报表任务，正在排队…')
     await waitFor(() => expect(window.location.hash).toBe('#/task'))
     // 提交后必须刷新共享数据（任务数变了）—— 与单条生成同一口径
     await waitFor(() => expect(callCounts().datasets).toBe(before.datasets + 1))
@@ -979,10 +979,10 @@ describe('批量生成（多选批次逐个提交）', () => {
     await user.click(screen.getByRole('button', { name: '批量生成（全部批次）' }))
 
     // 409 = 本机容量满 ⇒ 后面的批次必然同样被拒 ⇒ 必须停，不能刷一串失败
-    await waitFor(() => expect(screen.getByRole('status').textContent)
+    await waitFor(() => expect(toastText())
       .toContain('已提交 1/3 个任务'))
     expect(mocked.createTask).toHaveBeenCalledTimes(2)   // d3 没被提交
-    const txt = screen.getByRole('status').textContent ?? ''
+    const txt = toastText() ?? ''
     expect(txt).toContain('同时只能执行一个任务')
     expect(txt).toContain('真实 WPS 同时只能执行一个任务')
     expect(txt).not.toContain('已提交 3 个报表任务')       // 绝不假装全成功
@@ -1000,7 +1000,7 @@ describe('批量生成（多选批次逐个提交）', () => {
     await user.click(screen.getByRole('button', { name: '批量生成（全部批次）' }))
 
     await waitFor(() => expect(mocked.createTask).toHaveBeenCalledTimes(2))
-    const txt = screen.getByRole('status').textContent ?? ''
+    const txt = toastText() ?? ''
     expect(txt).toContain('已提交 1/2 个任务')
     expect(txt).toContain('模板缺宏')
   })
@@ -1014,7 +1014,7 @@ describe('批量生成（多选批次逐个提交）', () => {
     const hashBefore = window.location.hash
     await user.click(screen.getByRole('button', { name: '批量生成（全部批次）' }))
 
-    await waitFor(() => expect(screen.getByRole('status').textContent)
+    await waitFor(() => expect(toastText())
       .toContain('批量生成失败：后端炸了'))
     expect(window.location.hash).toBe(hashBefore)      // 停在导入页
   })
@@ -1039,7 +1039,7 @@ describe('批量生成（多选批次逐个提交）', () => {
     await renderPage('#/import', '导入数据页面')
     await user.click(screen.getByRole('button', { name: '批量生成（无模板）' }))
 
-    await waitFor(() => expect(screen.getByRole('status').textContent)
+    await waitFor(() => expect(toastText())
       .toContain('真实 WPS 模式需要先把模板汇总表放进 data/ 目录'))
     expect(mocked.createTask).not.toHaveBeenCalled()
     await waitFor(() => expect(window.location.hash).toBe('#/import'))
@@ -1077,7 +1077,7 @@ describe('重新执行原任务', () => {
 
     await user.click(screen.getByRole('button', { name: '重新执行原任务' }))
 
-    expect(screen.getByRole('status').textContent).toContain('任务已创建，正在排队…')
+    expect(toastText()).toContain('任务已创建，正在排队…')
     await waitFor(() => expect(window.location.hash).toBe('#/task/k-new'))
   })
 
@@ -1089,7 +1089,7 @@ describe('重新执行原任务', () => {
     await user.click(screen.getByRole('button', { name: '重新执行原任务' }))
 
     await waitFor(() =>
-      expect(screen.getByRole('status').textContent).toContain('原数据批次已不存在，无法重跑'),
+      expect(toastText()).toContain('原数据批次已不存在，无法重跑'),
     )
     expect(mocked.createTask).not.toHaveBeenCalled()
   })
@@ -1210,10 +1210,21 @@ describe('页面写操作后的刷新', () => {
 // --------------------------------------------------------------------------- //
 // 8. 路由、底部吸附栏与外壳上下文（App 算好再交给 Shell 的东西）
 // --------------------------------------------------------------------------- //
+/**
+ * toast 文案：2026-12-07 起错误回执走独立的 role=alert（assertive）容器，
+ * 普通回执仍走 role=status。断言要同时读两个区域，否则「如实报错」这一族会假红。
+ */
+function toastText(): string {
+  return [...screen.queryAllByRole('status'), ...screen.queryAllByRole('alert')]
+    .map((r) => r.textContent ?? '')
+    .join(' | ')
+}
+
 describe('路由与外壳上下文', () => {
   it.each([
     ['#/home', '工作台', '工作台页面'],
-    ['#/import', '导入数据', '导入数据页面'],
+    // 2026-12-07：移动端顶栏标题与侧栏导航同名（此前是「导入数据」，与导航「数据导入」两个名字）。
+  ['#/import', '数据导入', '导入数据页面'],
     ['#/system', '设置', '设置页面'],
     ['#/task', '报表任务', '任务详情页面'],
     ['#/task/k-old', '任务详情', '任务详情页面'],
@@ -1420,7 +1431,10 @@ describe('全局快捷键与命令面板', () => {
     expect(screen.getByRole('dialog', { name: '命令面板' })).toBeTruthy()
   })
 
-  it('命令面板里按 ? 是输入问号，不会把地图叠上来', async () => {
+  it('命令面板里按 ? 打开快捷键地图（底栏那句提示必须是真的）', async () => {
+    // 2026-12-07 行为变更（UI 审查）：面板底栏写着「按 ? 查看全部快捷键」，而全局
+    // 快捷键的 `?` 会被 isTypingTarget 拦掉（焦点就在输入框里）⇒ 那句提示此前是**死键**。
+    // 现在面板自己接这个键：关掉面板、打开快捷键地图。
     const user = userEvent.setup()
     await renderApp()
     await press(user, '{Control>}k{/Control}')
@@ -1429,9 +1443,9 @@ describe('全局快捷键与命令面板', () => {
 
     await press(user, '?')
 
-    expect(screen.queryByRole('dialog', { name: '键盘快捷键' })).toBeNull()
-    expect(screen.getByRole('dialog', { name: '命令面板' })).toBeTruthy()
-    expect(box.value).toContain('?')
+    expect(await screen.findByRole('dialog', { name: '键盘快捷键' })).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: '命令面板' })).toBeNull()
+    expect(box.value).not.toContain('?')
   })
 
   it('「去设置」命令真的改地址栏并换页', async () => {
@@ -1460,7 +1474,7 @@ describe('全局快捷键与命令面板', () => {
     await press(user, '{Enter}')
 
     await waitFor(() => expect(mocked.openFolder).toHaveBeenCalledWith('data'))
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('已打开：C:/data'))
+    await waitFor(() => expect(toastText()).toContain('已打开：C:/data'))
   })
 
   it('没有可用汇总表时，「仅模板运行」可见但禁用并写明原因', async () => {
@@ -1665,7 +1679,7 @@ describe('启动崩溃提示（W2-5）', () => {
 
     await waitFor(() => expect(mocked.diagnose).toHaveBeenCalledTimes(1))
     await waitFor(() =>
-      expect(screen.getByRole('status').textContent).toContain('诊断包已导出：诊断包_20261030_012345.zip'))
+      expect(toastText()).toContain('诊断包已导出：诊断包_20261030_012345.zip'))
   })
 
   it('导出失败 ⇒ 如实报错，绝不谎报"已导出"', async () => {
@@ -1678,8 +1692,8 @@ describe('启动崩溃提示（W2-5）', () => {
     await user.click(screen.getByRole('button', { name: '导出诊断包' }))
 
     await waitFor(() =>
-      expect(screen.getByRole('status').textContent).toContain('导出诊断包失败：磁盘已满'))
-    expect(screen.getByRole('status').textContent).not.toContain('诊断包已导出')
+      expect(toastText()).toContain('导出诊断包失败：磁盘已满'))
+    expect(toastText()).not.toContain('诊断包已导出')
   })
 
   it('打开日志文件夹 ⇒ 走 api.openFolder(\'logs\') 并如实回报', async () => {
@@ -1693,7 +1707,7 @@ describe('启动崩溃提示（W2-5）', () => {
 
     await waitFor(() => expect(mocked.openFolder).toHaveBeenCalledWith('logs'))
     await waitFor(() =>
-      expect(screen.getByRole('status').textContent).toContain('已打开：C:/app/logs'))
+      expect(toastText()).toContain('已打开：C:/app/logs'))
   })
 
   it('扫描接口本身失败 ⇒ 静默不弹提示（连接问题由离线横幅统一反馈）', async () => {

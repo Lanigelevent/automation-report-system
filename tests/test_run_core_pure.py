@@ -681,10 +681,11 @@ def test_point_spec_still_accepts_finite_and_none():
     """反例守卫：有限数与 None（不覆盖）照常通过，别把防线加过头。"""
     from monitor_tool.core import point_params as pp
 
-    pp.validate_spec(pp.PointSpec(noise_min=-0.5, noise_max=0.8, alarm=35.0, step=0.5), "正常")
-    pp.validate_spec(pp.PointSpec(), "全空不覆盖")
+    assert pp.validate_spec(pp.PointSpec(noise_min=-0.5, noise_max=0.8, alarm=35.0, step=0.5),
+                            "正常") is None
+    assert pp.validate_spec(pp.PointSpec(), "全空不覆盖") is None
     # 大但有限的值不该被"非有限数"防线误伤（若有人把阈值写成 abs(v)<1e6 就会红）
-    pp.validate_spec(pp.PointSpec(alarm=1e9), "大但有限")
+    assert pp.validate_spec(pp.PointSpec(alarm=1e9), "大但有限") is None
 
 
 # --------------------------------------------------------------------------- #

@@ -147,35 +147,43 @@ def test_load_geometry_offscreen_falls_back(shell):
 # S12（2026-10-15）：后端绑定失败的根因必须**可达**，不得随守护线程静默死掉
 # --------------------------------------------------------------------------- #
 def test_serve_thread_failure_is_surfaced_not_swallowed(shell, monkeypatch):
-    """🔴 核心判据：``_serve_http`` 里绑定失败必须被捕获并走 ``warn_visible``。
+    """🔴 核心判据：``_serve_http`` 绑定失败必须被捕获并走 ``warn_visible``。
 
-    缺陷形态：``_serve_http`` 裸跑在守护线程里，端口占用（WinError 10048）抛出的
-    traceback 只进 **stderr**；而交付形态是 PyInstaller ``console=False`` →
-    stderr 被指向 devnull → **根因彻底不可达**，用户最终只看到
-    「后端服务未在超时内就绪」这句无指向的话。
-
-    判据：源码里 `_serve_http` 不得存在"能逃逸出函数体的 serve 调用"，
-    且必须把异常记进供启动失败提示读取的容器（``serve_error``）。
-    判据取**源码结构**而非运行整个启动流程（真机起服务需 WPS/端口，不适合本档）。
+    【2026-12-11 · ADR-6 行为化】原实现切片 `inspect.getsource(main)` 后找
+    `try:`/`except`/`serve_error`/`warn_visible(` 字面。现改为**真调用** main 里
+    内嵌的 `_serve_http`（从 `main.__code__` 取 code object，用假 app/端口/容器
+    构造闭包）：让 `app.run` 抛「端口占用」，断言异常真的进了 ``serve_error``
+    且 ``warn_visible`` 真的被调用。缺陷形态：异常随守护线程静默死掉 ⇒
+    console=False 的交付形态里 stderr 是 devnull ⇒ 根因彻底不可达。
     """
     mod, _ = shell
-    import inspect
+    import types
+    from types import SimpleNamespace
 
-    src = inspect.getsource(mod.main)
-    body = src[src.index("def _serve_http"):]
-    # 截到线程启动处即可（其后的健康检查/提示文案不在守卫范围内）
-    body = body[:body.index("threading.Thread(")]
+    code = next((c for c in mod.main.__code__.co_consts
+                 if isinstance(c, types.CodeType) and c.co_name == "_serve_http"), None)
+    assert code is not None, "main 里应保留内嵌 _serve_http（启动失败留痕的唯一落点）"
 
-    # ① serve/app.run 必须被 try 包住
-    assert "try:" in body, "_serve_http 内没有 try —— 异常会随守护线程静默逃逸"
-    # ② 必须有 except 兜住
-    assert "except" in body, "_serve_http 内没有 except —— 绑定失败无从留痕"
-    # ③ 必须把异常存进容器，供 wait_health 失败时说出真因
-    assert "serve_error" in body, (
-        "捕获到的异常没有存进 serve_error —— 启动失败提示仍然只能说『未就绪』")
-    # ④ 必须走既有双通道留痕
-    assert "warn_visible(" in body, (
-        "绑定失败未走 warn_visible —— exe 形态下 print 不可见，根因仍然不可达")
+    warns: list[str] = []
+    monkeypatch.setattr(mod, "warn_visible", lambda m: warns.append(m))
+
+    class _App:
+        def run(self, **kw):  # noqa: ANN001, ANN003 - 模拟 Flask app.run
+            raise OSError("模拟端口占用（WinError 10048）")
+
+    values = {
+        "app": _App(),
+        "args": SimpleNamespace(server="werkzeug"),
+        "port": 1,
+        "serve_error": [],
+    }
+    closure = tuple(types.CellType(values[n]) for n in code.co_freevars)
+    fn = types.FunctionType(code, mod.__dict__, "_serve_http_probe", None, closure)
+    fn()
+
+    err_list = values["serve_error"]
+    assert err_list and "端口占用" in str(err_list[0]),         "绑定失败必须存进 serve_error（供启动失败提示说出真因）"
+    assert warns and "未监听" in warns[0],         "绑定失败必须走 warn_visible（exe 形态下 print 不可见）"
 
 
 def test_startup_failure_message_names_the_real_cause(shell):

@@ -42,6 +42,8 @@ export function TemplateOps({
   const [showBackups, setShowBackups] = useState(false)
   const [opsBusy, setOpsBusy] = useState<string | null>(null)
   const [pendingRestore, setPendingRestore] = useState<string | null>(null)
+  // 「撤销本次运行」同样是破坏性操作（回滚已写进汇总表的数据），此前点下去直接执行。
+  const [confirmUndo, setConfirmUndo] = useState(false)
   // —— 模板模块体检 / 自动补全（2026-10-23 · 「天气查询集成进面板」）——
   const [modules, setModules] = useState<TplModulesReport | null>(null)
   const [autofill, setAutofill] = useState<TplAutofillResult | null>(null)
@@ -217,7 +219,7 @@ export function TemplateOps({
         {/* 备份与撤销 */}
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <Button variant="quiet" disabled={opsBusy !== null || !(backups?.latestPrerunName || backups?.latestAutoName)}
-                  onClick={() => void doUndo()}>
+                  onClick={() => setConfirmUndo(true)}>
             {opsBusy === 'undo' ? '撤销中…' : '↺ 撤销本次运行'}
           </Button>
           <Button variant="quiet" onClick={() => setShowBackups((v) => !v)}>
@@ -278,6 +280,26 @@ export function TemplateOps({
 
       {/* 恢复是**覆盖当前汇总表**的破坏性操作：确认框必须说清要回到哪一份，
           且初始焦点落在「取消」上（ConfirmDialog 已保证）。 */}
+      <ConfirmDialog
+        open={confirmUndo}
+        title="撤销本次运行？"
+        confirmLabel="撤销本次运行"
+        busy={opsBusy === 'undo'}
+        onCancel={() => setConfirmUndo(false)}
+        onConfirm={() => {
+          setConfirmUndo(false)
+          void doUndo()
+        }}
+      >
+        <p className="m-0 mb-3 text-sm">
+          将把汇总表回滚到<b>本次运行之前</b>的备份，本次追加的数据会从文件里去掉。
+        </p>
+        <p className="m-0 text-sm text-warn">
+          ⚠ 回滚范围取决于备份点：若只退到「最后一次写盘前」，本次运行的更早几期仍留在文件里，
+          回执里会写明实际退到哪一步。撤销前会自动另存一份当前版本（生成失败时回执会明说无法再撤销）。
+        </p>
+      </ConfirmDialog>
+
       <ConfirmDialog
         open={pendingRestore !== null}
         title="用这份备份覆盖当前汇总表？"

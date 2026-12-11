@@ -11,7 +11,7 @@
 import { Hint, Toggle } from './ui'
 import type { TplConfigField, TplConfigSnapshot } from '../types'
 
-const INPUT = 'rounded-1 border border-line bg-surface px-2.5 py-1.5 t-body'
+const INPUT = 'field-sm'
 
 type TplConfigSnapshotGroup = TplConfigSnapshot['groups'][number]
 

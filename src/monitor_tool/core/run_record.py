@@ -115,6 +115,9 @@ def build_run_record(result: Any, *, started_at: Any = None,
         "weather_note": _get(result, "weather_note"),
         "contract_state": _get(result, "contract_state"),
         "template_warnings": list(_get(result, "template_warnings", None) or []),
+        # 【2026-12-11 · F1-5′】写前备份失败的用户可见通道（与 template_warnings 分列，
+        # 两类告警语义不同）。旧记录没有该键 ⇒ 读侧按空列表处理。
+        "backup_warnings": list(_get(result, "backup_warnings", None) or []),
         "macro_repatch_done": bool(_get(result, "macro_repatch_done", False)),
         "macro_repatch_error": _get(result, "macro_repatch_error"),
         "readback_ok": (None if rb is None else bool(getattr(rb, "ok", False))),

@@ -39,6 +39,8 @@ interface Props {
   open: boolean
   commands: readonly PaletteCommand[]
   onClose: () => void
+  /** 打开快捷键地图；不传则底栏不再显示「按 ?」提示（那句提示此前是死键） */
+  onOpenShortcuts?: () => void
 }
 
 interface Group {
@@ -46,7 +48,7 @@ interface Group {
   items: PaletteCommand[]
 }
 
-export function CommandPalette({ open, commands, onClose }: Props) {
+export function CommandPalette({ open, commands, onClose, onOpenShortcuts }: Props) {
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
@@ -165,6 +167,13 @@ export function CommandPalette({ open, commands, onClose }: Props) {
                 e.preventDefault()
                 const cmd = active >= 0 ? enabled[active] : undefined
                 if (cmd) run(cmd)
+                return
+              }
+              // 面板内焦点在输入框里，全局快捷键的 `?` 会被 isTypingTarget 拦掉；
+              // 底栏那句「按 ? 查看全部快捷键」此前是死键 —— 这里补一条局部处理。
+              if (e.key === '?' && onOpenShortcuts) {
+                e.preventDefault()
+                onOpenShortcuts()
               }
             }}
           />
@@ -220,7 +229,9 @@ export function CommandPalette({ open, commands, onClose }: Props) {
 
         <div className="flex items-center justify-between gap-3 border-t border-linesoft px-4 py-2">
           <span className="t-caption">
-            ↑↓ 选择 · Enter 执行 · Esc 关闭 · 按 ? 查看全部快捷键
+            {onOpenShortcuts
+              ? '↑↓ 选择 · Enter 执行 · Esc 关闭 · 按 ? 查看全部快捷键'
+              : '↑↓ 选择 · Enter 执行 · Esc 关闭'}
           </span>
           <Button variant="quiet" onClick={onClose}>关闭</Button>
         </div>

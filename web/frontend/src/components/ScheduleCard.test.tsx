@@ -31,9 +31,12 @@ const TEMPLATES = [
   { id: 't2', name: '汇总表B' },
 ] as unknown as TemplateItem[]
 
-function settingsWith(schedule?: Partial<ScheduleSettings>): Settings {
+function settingsWith(schedule?: Partial<ScheduleSettings>, dailyPath: string | null = null): Settings {
   return {
     theme: 'light', lowMotion: false,
+    // 2026-12-07：导出 PDF 依赖日报表工作簿 —— 没选日报表时本卡不再允许勾选
+    // （与导入页 RunParamsFields 同一口径）。夹具默认无日报表。
+    runParams: { dailyPath } as never,
     schedule: {
       enabled: false, time: '08:00', task: {},
       lastFiredDate: null, lastError: null, lastTaskId: null,
@@ -112,10 +115,10 @@ describe('ScheduleCard · 入口校验先于 PATCH', () => {
 })
 
 describe('ScheduleCard · 保存', () => {
-  it('选好模板+启用 → PATCH 携带正确 schedule 形状并提示已启用', async () => {
+  it('选好模板+启用（有日报表）→ PATCH 携带正确 schedule 形状并提示已启用', async () => {
     mocked.patchSettings.mockResolvedValue(
       settingsWith({ enabled: true, time: '08:00', task: { templateId: 't1', rounds: 1, exportPdf: true } }) as never)
-    renderWithProviders(<ScheduleCard settings={settingsWith()} templates={TEMPLATES} />)
+    renderWithProviders(<ScheduleCard settings={settingsWith(undefined, 'D:/日报表.xlsm')} templates={TEMPLATES} />)
     fireEvent.click(screen.getByLabelText('启用每日计划任务'))
     fireEvent.change(screen.getByLabelText('汇总表模板'), { target: { value: 't1' } })
     fireEvent.click(screen.getByRole('button', { name: '保存计划' }))
@@ -123,6 +126,19 @@ describe('ScheduleCard · 保存', () => {
       schedule: { enabled: true, time: '08:00', task: { templateId: 't1', rounds: 1, exportPdf: true } },
     }))
     await waitFor(() => expect(toastTexts().join(' ')).toContain('已启用每日计划：08:00'))
+  })
+
+  it('⚠ 没选日报表 → 「同时导出 PDF」置灰且写明原因，PATCH 里也不带 true', async () => {
+    mocked.patchSettings.mockResolvedValue(settingsWith() as never)
+    renderWithProviders(<ScheduleCard settings={settingsWith()} templates={TEMPLATES} />)
+    const pdf = screen.getByLabelText(/同时导出 PDF/) as HTMLButtonElement
+    expect(pdf.disabled).toBe(true)
+    expect(screen.getByText(/依赖日报表工作簿/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('汇总表模板'), { target: { value: 't1' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存计划' }))
+    await waitFor(() => expect(mocked.patchSettings).toHaveBeenCalledWith({
+      schedule: { enabled: false, time: '08:00', task: { templateId: 't1', rounds: 1, exportPdf: false } },
+    }))
   })
 
   it('⚠ 保存失败 → 明确报错（不静默）', async () => {

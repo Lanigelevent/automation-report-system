@@ -108,6 +108,12 @@ def summary_lines(result: "RunResult") -> list[str]:
         _t = str(_w).lstrip("!").strip()
         if _t:
             lines.append("! " + _t)
+    # 【2026-12-11 · F1-5′】写前备份失败必须进摘要（同 F1 形态：写进结果对象 ≠ 用户看得见）。
+    # 用 getattr 兜底：旧运行记录反序列化时可能没有该键。
+    for _w in getattr(result, "backup_warnings", None) or []:
+        _t = str(_w).lstrip("!").strip()
+        if _t:
+            lines.append("! " + _t)
     # 【2026-10-23】模板契约结论：只有"满足"以外的状态才出声。
     # ⚠ 「未满足」的明细已在上面逐条列出；这里再给一个总标签，
     #   免得用户在长摘要里漏看其中一条。

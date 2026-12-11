@@ -94,7 +94,7 @@ In one sentence: **the upstream system computes data into the summary workbook; 
 
 > Two settled positions; read this section before changing either. The decision records live in `docs/DECISIONS.md` and the corresponding rounds under `records/`.
 
-- **PDF export defaults to direct COM export** (native WPS, not `ExportAsFixedFormat`): page-for-page identical to manual "Export to PDF" inside WPS (measured 0.0000% pixel difference); `dialog` (native dialog) remains an optional verification path and is not used in automated batches. Decided by the maintainer on 2026-11-19.
+- **PDF export defaults to direct COM export** (same WPS rendering engine, via `ExportAsFixedFormat`, not through the "Export to PDF" dialog): page-for-page identical to manual "Export to PDF" inside WPS (measured 0.0000% pixel difference); `dialog` (native dialog) remains an optional verification path and is not used in automated batches. Decided by the maintainer on 2026-11-19.
 - **No EV certificate purchase**: since 2024-08 EV certificates no longer bypass SmartScreen (Microsoft's official position), so buying one would not remove the prompt; external trust instead uses "internal CA + GPO root distribution + SHA256 manifest + internal trusted source". Decided on 2026-11-12, premise corrected on 2026-11-20.
 
 ## Installation & Usage

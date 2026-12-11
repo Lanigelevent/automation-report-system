@@ -6,11 +6,48 @@
  * 所有改动都通过 `onSave(patch)` 回父级 —— 去抖 PATCH 与「卸载补发」
  * 的逻辑仍在页面里（那是数据完整性的关键路径，不上提也不下放）。
  */
+import { useState } from 'react'
 import { Segmented, Toggle } from './ui'
 import { isPerRound } from '../lib/runparams'
 import type { RunParams } from '../types'
 
 const INPUT = 'field'
+
+/**
+ * 数字输入：输入过程走草稿，只有**能解析成有限数**才提交。
+ *
+ * 为什么不能直接 `onSave({ x: Number(e.target.value) })`：清空输入框时
+ * `Number('') === 0`，而 0 落在合法域内 —— 用户只是想清空重填，却把
+ * 「等待时间系数」改成了 0（= 不等待），轮数被归一成 1。空串一律不提交，
+ * 失焦时回落到已提交值。
+ */
+function NumberField({ id, value, min, max, step, className, inputMode, onCommit }: {
+  id: string
+  value: number
+  min?: number
+  max?: number
+  step?: number
+  className: string
+  inputMode?: 'numeric' | 'decimal'
+  onCommit: (n: number) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  return (
+    <input
+      id={id} type="number" min={min} max={max} step={step} inputMode={inputMode}
+      className={className}
+      value={draft ?? String(value)}
+      onChange={(e) => {
+        const raw = e.target.value
+        setDraft(raw)
+        if (raw.trim() === '') return
+        const n = Number(raw)
+        if (Number.isFinite(n)) onCommit(n)
+      }}
+      onBlur={() => setDraft(null)}
+    />
+  )
+}
 
 export function RunParamsFields({
   runParams,
@@ -29,11 +66,11 @@ export function RunParamsFields({
           {/* P1-6 PDF 前置校验：导出依赖日报表工作簿——事前禁用并说明，
               而不是让客户等运行完才看到「跳过」。 */}
           <label className="t-title" htmlFor="k">逐轮轮数 K</label>
-          <input
-            id="k" type="number" min={1} max={365} step={1}
+          <NumberField
+            id="k" min={1} max={365} step={1}
             className="field w-[120px]"
             value={runParams.rounds}
-            onChange={(e) => onSave({ rounds: Number(e.target.value) })}
+            onCommit={(n) => onSave({ rounds: n })}
           />
           {/* 与桌面版同口径：超过上限会被钳到 365（core.constants.ROUNDS_MAX 单一源） */}
           <span className="t-caption">上限 365（与桌面版一致）</span>
@@ -100,11 +137,11 @@ export function RunParamsFields({
           <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
             <div className="flex flex-col gap-1.5">
               <label className="t-title" htmlFor="ss">等待时间系数</label>
-              <input
-                id="ss" type="number" min={0.1} step={0.1}
+              <NumberField
+                id="ss" min={0.1} step={0.1}
                 className={`w-[120px] ${INPUT}`}
                 value={runParams.sleepScale}
-                onChange={(e) => onSave({ sleepScale: Number(e.target.value) })}
+                onCommit={(n) => onSave({ sleepScale: n })}
               />
               <span className="t-caption">各阶段等待(s)乘数：1.0=默认，0.3=加速（已验证等价）。</span>
             </div>
@@ -150,11 +187,11 @@ export function RunParamsFields({
           <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
             <div className="flex flex-col gap-1.5">
               <label className="t-title" htmlFor="seed">随机种子</label>
-              <input
-                id="seed" type="number" min={0} step={1} inputMode="numeric"
+              <NumberField
+                id="seed" min={0} step={1} inputMode="numeric"
                 className={`w-[160px] ${INPUT}`}
                 value={runParams.randomSeed}
-                onChange={(e) => onSave({ randomSeed: Number(e.target.value) })}
+                onCommit={(n) => onSave({ randomSeed: n })}
               />
               <span className="t-caption">0 = 正常随机（默认）。非 0 = 确定性模式。</span>
             </div>

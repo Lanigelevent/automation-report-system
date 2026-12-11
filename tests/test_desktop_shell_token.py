@@ -209,24 +209,60 @@ def test_wait_health_without_token_sends_no_header(shell, monkeypatch):
 # --------------------------------------------------------------------------- #
 # ④ 防误删锚点：默认启用凭证（字面断言，理由见模块 docstring）
 # --------------------------------------------------------------------------- #
-def test_desktop_shell_enables_token_by_default():
-    """★ 防误删锚点：交付 exe 的本地 API **默认必须**有凭证。
+def test_desktop_shell_enables_token_by_default(shell, monkeypatch):
+    """★ 行为判据（2026-12-11 · ADR-6 行为化）：main() 默认**必须**生成随机凭证放进
+    ``MONITOR_API_TOKEN``；``--no-token`` 才放行且必须大声告警。
 
-    ⚠ 源码字面断言 —— ADR-6 允许的「防误删锚点」例外：
-    这条安全不变量横跨 `main()` 的多步（生成 → 设 `MONITOR_API_TOKEN` → 传给
-    渲染层与健康检查），**没有可注入的纯函数入口**能整条覆盖；
-    而它一旦被静默删掉，上述纯函数用例**仍然全绿**（它们不依赖 main 的接线）。
-    ⇒ 只能在此把它钉住。
-
-    判别力：把 `os.environ["MONITOR_API_TOKEN"] = token` 那行删掉 ⇒ 本用例立刻红。
+    原实现读 `desktop_shell.py` 源文本找三行字面 —— 纯重构即假红。现改为**真调 main**：
+    把 `create_app` 换成「抛哨兵」的桩，让 main 在完成凭证生成后立刻停下（不启服务、
+    不建窗口），再断言环境变量与告警通道。判别力：删掉 token 生成那步 ⇒ 本用例红。
     """
-    src = _SHELL.read_text(encoding="utf-8")
-    assert 'os.environ["MONITOR_API_TOKEN"] = token' in src, \
-        "桌面外壳未把凭证交给后端 ⇒ 交付 exe 的 /api 破坏性端点回到无鉴权状态"
-    assert "--no-token" in src, \
-        "缺少 `--no-token` 逃生口 ⇒ 一旦凭证流程出问题，用户没有绕行办法"
-    # 逃生口必须是**显式开关**而不是默认路径：默认路径里必须有 token 生成
-    assert "secrets.token_urlsafe" in src, "凭证生成方式被移除（应仍用 secrets）"
+    mod = shell
+    import os
+
+    class _Stop(Exception):
+        pass
+
+    monkeypatch.setattr(mod, "acquire_single_instance", lambda: True)
+    monkeypatch.setattr(mod, "find_free_port", lambda: 54321)
+    monkeypatch.setattr(mod, "mint_bootstrap", lambda: "BT")
+    warns: list[str] = []
+    monkeypatch.setattr(mod, "warn_visible", lambda m: warns.append(m))
+    monkeypatch.setattr(mod, "native_message", lambda *a, **k: None)
+
+    # fixture 的 app 包里没有 instancelock（main 运行期 `from app import instancelock`）
+    il = types.ModuleType("app.instancelock")
+    il.acquire = lambda *a, **k: None
+    il.release = lambda *a, **k: None
+    sys.modules["app"].instancelock = il
+    sys.modules["app.instancelock"] = il
+
+    def _stop(*_a, **_k):
+        raise _Stop()
+
+    monkeypatch.setattr(mod, "create_app", _stop)
+
+    old = os.environ.pop("MONITOR_API_TOKEN", None)
+    try:
+        with pytest.raises(_Stop):
+            mod.main(["--selftest"])
+        tok = os.environ.get("MONITOR_API_TOKEN")
+        assert tok and len(tok) >= 30, (
+            "默认路径必须生成随机凭证并写进 MONITOR_API_TOKEN；实际=%r" % (tok,))
+
+        os.environ.pop("MONITOR_API_TOKEN", None)
+        with pytest.raises(_Stop):
+            mod.main(["--selftest", "--no-token"])
+        assert not os.environ.get("MONITOR_API_TOKEN"), "--no-token 不得设置凭证"
+        assert any("无凭证" in w for w in warns), (
+            "--no-token 必须走 warn_visible 大声告警（console=False 形态 print 不可见）；"
+            "实际=%r" % (warns,))
+    finally:
+        if old is None:
+            os.environ.pop("MONITOR_API_TOKEN", None)
+        else:
+            os.environ["MONITOR_API_TOKEN"] = old
+        sys.modules.pop("app.instancelock", None)
 
 
 # --------------------------------------------------------------------------- #

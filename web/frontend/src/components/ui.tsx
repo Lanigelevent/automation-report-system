@@ -3,6 +3,7 @@ import {
   type ButtonHTMLAttributes, type ReactElement, type ReactNode,
 } from 'react'
 import { useTheme } from '../theme'
+import { usePageErrorSignal } from '../lib/pageError'
 import type { ThemePref } from '../types'
 import { useDialogA11y } from './useDialogA11y'
 
@@ -274,10 +275,17 @@ interface SegmentedProps<T extends string> {
   onDark?: boolean
   className?: string
   ariaLabel?: string
+  /**
+   * 【F2-5 · 2026-12-11】受控内容面板的 id（调用方渲染 `role="tabpanel"` 的那个节点）。
+   * 给了才补 `aria-controls` / 页签 `id`；不给则保持现状 —— 本控件也常被用作
+   * **分段选择器**（Settings 的主题 / 刷新强度），那里没有可关联的 tabpanel，
+   * 硬编一个指向不存在节点的 aria-controls 反而是坏语义。
+   */
+  panelId?: string
 }
 
 export function Segmented<T extends string>({
-  options, value, onChange, onDark, className = '', ariaLabel,
+  options, value, onChange, onDark, className = '', ariaLabel, panelId,
 }: SegmentedProps<T>) {
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const [ind, setInd] = useState({ x: 0, w: 0 })
@@ -303,6 +311,8 @@ export function Segmented<T extends string>({
       <span className="seg-ind" style={{ transform: `translateX(${ind.x}px)`, width: ind.w }} aria-hidden="true" />
       {options.map((o) => (
         <button key={o.value} role="tab" aria-selected={o.value === value}
+                id={panelId ? `${panelId}-tab-${o.value}` : undefined}
+                aria-controls={panelId || undefined}
                 tabIndex={o.value === value ? 0 : -1} data-value={o.value}
                 onClick={() => onChange(o.value)}
                 onKeyDown={(e) => {
@@ -530,6 +540,8 @@ export function StateBlock({ tone, title, detail, action }: {
   action?: ReactNode
 }) {
   const iconCls = tone === 'error' ? 'text-danger' : 'text-muted'
+  // 错误块在场时，App 的离线横幅让路（两处文案与重试按钮重复，见 lib/pageError.ts）
+  usePageErrorSignal(tone === 'error')
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
       <div className={iconCls}>
@@ -539,7 +551,7 @@ export function StateBlock({ tone, title, detail, action }: {
             ? <Icons.todo className="w-7 h-7" />
             : <EmptyIllustration />}
       </div>
-      <div className="text-body font-semibold">{title}</div>
+      <div className="t-title">{title}</div>
       {detail ? <div className="t-caption max-w-[420px] leading-relaxed">{detail}</div> : null}
       {action}
     </div>
@@ -583,7 +595,7 @@ function EmptyIllustration() {
  * --------------------------------------------------------------------------- */
 export function ConfirmDialog({
   open, title, children, confirmLabel = '确认', cancelLabel = '取消',
-  busy = false, confirmDisabled = false, onConfirm, onCancel,
+  busy = false, confirmDisabled = false, tone = 'danger', onConfirm, onCancel,
 }: {
   open: boolean
   title: string
@@ -596,6 +608,11 @@ export function ConfirmDialog({
    * ⚠ 不用「把文案改成提示」代替禁用 —— 那样用户会以为操作已经生效。
    */
   confirmDisabled?: boolean
+  /**
+   * 确认键的语义色。默认 `danger`（破坏性操作）；**非破坏性**的确认（如「按映射重新解析」
+   * 「关闭」）必须传 `primary` —— 此前一律染红，用户会把"关个窗口"当成危险操作。
+   */
+  tone?: 'danger' | 'primary'
   onConfirm: () => void
   onCancel: () => void
 }) {
@@ -631,7 +648,8 @@ export function ConfirmDialog({
         <div className="text-[15px] leading-relaxed text-ink2">{children}</div>
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button ref={cancelRef} variant="quiet" disabled={busy} onClick={onCancel}>{cancelLabel}</Button>
-          <Button variant="danger" disabled={busy || confirmDisabled} onClick={onConfirm}>
+          <Button variant={tone === 'primary' ? 'primary' : 'danger'}
+                  disabled={busy || confirmDisabled} onClick={onConfirm}>
             {busy ? '正在执行…' : confirmLabel}
           </Button>
         </div>

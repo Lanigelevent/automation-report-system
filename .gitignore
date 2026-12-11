@@ -172,3 +172,10 @@ win_key.pub
 # 安全/供应链工具二进制（79MB，不入库；见 deliverables/实施方案手册）
 tools/bin/
 wheelhouse/
+
+# --- 会话临时产物（2026-12-11）---
+# 上一轮审查会话（run 4b22363c）的子代理执行者报告 + 后台日志。
+# 与 .hypothesis / .pytest-tmp 同型：工具自动生成、可重建、非产物、不入库。
+# ⚠ 必须同时改 tools/_verify_archive_scope_coverage.py 的 CACHE_DIRS —— 该守卫
+#    用 os.listdir 扫仓根，**不认 .gitignore**，只加这一行它仍会 FAIL。
+/.zwork/

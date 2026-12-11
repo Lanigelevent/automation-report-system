@@ -23,6 +23,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from monitor_tool.core.constants import _DATE_RE
+from monitor_tool.core.readback_advance import (
+    describe_not_advanced,
+    find_not_advanced,
+)
 from monitor_tool.core.template_recog import detect_data_sheets
 
 # 日期表头扫描范围：宏侧 MF_DetectSheet 在表内定位日期表头行（通常为第 1 行，
@@ -145,6 +149,8 @@ class SheetReadback:
     # 真实模板各表起始日期本就不同，逐轮是「各表按自身最大日期续列」，
     # 故 behind 只能在同起始日期的表族内比较（否则跨族必误报）。
     first_date: str | None = None
+    #: 【F1-1′ · 2026-12-11】运行前末次日期（None = 无基线可比）。
+    pre_last_date: str | None = None
 
 
 @dataclass
@@ -157,6 +163,9 @@ class ReadbackReport:
     expected_last_date: str | None = None  # 逐轮模式宏返回的最末追加日期
     expected_match: bool | None = None     # True/False=已比对；None=无预期可比
     error: str | None = None               # 回读自身失败的原因（软着陆）
+    #: 【F1-1′ · 2026-12-11】未推进的表名（落盘末次日期 ≤ 运行前末次日期）。
+    #: 只在**逐轮模式**（expected_last_date 非 None）判定 —— 见 verify_append_readback。
+    not_advanced: list[str] = field(default_factory=list)
     # 【O2 修复 · 2026-10-14】表族基准（见 verify_append_readback 内注释）。
     # 真实模板各表**起始日期本就不同**（实测：支撑轴力 2021-12 系列、
     # 其余 2020-08 系列、地墙应力 2020-09 系列），宏按「各表自身最大日期」
@@ -174,7 +183,7 @@ class ReadbackReport:
             return False
         if self.expected_match is False:
             return False
-        return not self.behind and not self.no_dates
+        return not self.behind and not self.no_dates and not self.not_advanced
 
     def summary_lines(self) -> list[str]:
         """生成可直接进日志/弹窗的对账文案（纯函数，供测试断言）。"""
@@ -204,6 +213,7 @@ class ReadbackReport:
                          f"（表族={self._family_of.get(name, '?')}）——可能漏写该表，请核对。")
         for name in self.no_dates:
             lines.append(f"! 表「{name}」未读到任何日期表头——可能为空表或识别口径不同，请核对。")
+        lines.extend(describe_not_advanced(self))
         return lines
 
 
@@ -325,12 +335,14 @@ def _judge_expected(expected_last_date: str | None,
 
 def verify_append_readback(template_path: str,
                            sheet_names: list[str] | None = None,
-                           expected_last_date: str | None = None) -> ReadbackReport:
+                           expected_last_date: str | None = None,
+                           pre_last_dates: dict[str, str] | None = None) -> ReadbackReport:
     """保存后回读汇总表，逐表核对末列日期表头。
 
     template_path:      已保存的汇总表路径（只读打开）。
     sheet_names:        要核对的表名清单（通常为本次启用的监测表）。None 时自动识别。
     expected_last_date: 宏本轮实际追加的最末日期（逐轮模式由宏返回值提供）。
+    pre_last_dates:     宏前**日期值**基线（``readback_pre.capture_pre_last_dates``）。
 
     永不抛错：所有失败进入 report.error。
 
@@ -371,6 +383,9 @@ def verify_append_readback(template_path: str,
             rpt.expected_last_date = norm
         if match is not None:
             rpt.expected_match = match
+        # 【F1-1′】推进量：口径与"只在逐轮判"的理由见 core/readback_advance.py。
+        rpt.not_advanced = find_not_advanced(
+            rpt.sheets, pre_last_dates, expected_last_date)
         return rpt
     finally:
         # 只读工作簿句柄释放：rpt 已装配完毕并 return，失败最多留个句柄到进程退出。

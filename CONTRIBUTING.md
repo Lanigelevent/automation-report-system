@@ -36,7 +36,7 @@ py -3 -m ruff check $files --select F401 # 硬门禁：tests/tools 未用导入�
 
 web/backend/.venv/Scripts/python.exe -m mypy   # 静态类型（core/wps/utils/ui + web/backend 全量 0 issues；Tk 按 ADR-7 排除）
 
-py -3 tests/run_all_tests.py             # 默认 **138**（纯 CPU、无须 WPS、约 1.5 分钟）
+py -3 tests/run_all_tests.py             # 默认 **143**（纯 CPU、无须 WPS、约 1.5 分钟）
 
 cd web/frontend && npx tsc --noEmit && npm run lint && npm run build
 #                                        ^ 改了前端必须跑；lint = ESLint9 + react-hooks 规则
@@ -50,8 +50,8 @@ web/backend/.venv/Scripts/python.exe -m pytest web/backend/tests -q
 **改动涉及下列情况时，还须补跑真机门禁**（本机装了 WPS 就能跑，别以"沙箱跑不了"为由跳过）：
 
 ```bash
-py -3 tests/run_all_tests.py --with-e2e --with-pack    # 170 套件（含真机 COM、外壳真机、PYZ 校验、模板体检）
-py -3 tests/run_all_tests.py --with-e2e --with-pack --with-web   # 170 套件（再加 Web 后端契约 pytest）
+py -3 tests/run_all_tests.py --with-e2e --with-pack    # 175 套件（含真机 COM、外壳真机、PYZ 校验、模板体检）
+py -3 tests/run_all_tests.py --with-e2e --with-pack --with-web   # 175 套件（再加 Web 后端契约 pytest）
 ```
 
 ## 二、必跑的三条红线

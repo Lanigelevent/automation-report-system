@@ -84,7 +84,7 @@ export function RuleCard({ title, desc, chip, chipTone }: {
   return (
     <Card hover className="flex flex-col items-start gap-2.5">
       {/* h3：它是「数据校验规则」这个 h2 区块下的子项（原来是 h4，跳过了一级） */}
-      <h3 className="m-0 text-body font-semibold">{title}</h3>
+      <h3 className="m-0 t-title">{title}</h3>
       <p className="m-0 t-xs leading-relaxed text-muted">{desc}</p>
       <Chip tone={chipTone}>{chip}</Chip>
     </Card>

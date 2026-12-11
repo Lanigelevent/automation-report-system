@@ -377,7 +377,10 @@ BUDGETS = {
     # 每一段都是踩过之后的结论（首次接线把 error 判在"打不开"上 ⇒ 12 个假夹具用例当场全红）。
     # 【§492】286 → **257**：`read_alarm_thresholds` 下沉到 `alarm_check.py`、半参数化扫描下沉到 `half_param_scan.py`；预检本体只留薄包装与记账（棘轮只减不增）
     os.path.join("src", "monitor_tool", "core", "template_precheck.py"): 254,
-    os.path.join("src", "monitor_tool", "core", "backup.py"): 361,
+    # 【2026-12-11 · F1-3】361⇒**367**（+6）：恢复前 zip 完整性校验的**接线**（校验本体已下沉
+    #   `core/auto_backup.py::assert_backup_zip_intact`，本模块只留调用 + 两行归因）。
+    #   同时把写前备份的导入从 macro_patch 改到新模块（单向依赖）。实施计划步骤 10。
+    os.path.join("src", "monitor_tool", "core", "backup.py"): 367,
     os.path.join("src", "monitor_tool", "core", "block_header.py"): 167,
     os.path.join("src", "monitor_tool", "core", "chart_rows.py"): 251,
     # §186：日期⇄序列号搬去 `core/date_conv.py`（单源）⇒ 238 → 195（**调小**，锁住瘦身）
@@ -403,24 +406,33 @@ BUDGETS = {
     # §385 242⇒250（+8）：import math + JSON NaN/Infinity 入口拦截（Python json 默认接受，
     #   float() 不抛异常）；与 core 防线纵深，8 行就在解析循环内、拆开反而不读。
     os.path.join("web", "backend", "app", "api", "points.py"): 250,
-    os.path.join("src", "monitor_tool", "core", "macro_patch.py"): 604,
+    # 【2026-12-11 · F1-2/F1-4/行数债拆】604⇒**514**（-90）：备份创建/轮转/预运行快照整体
+    #   搬到 `core/auto_backup.py`（只搬不改），本模块只留再导出 ⇒ 棘轮**调小**锁住瘦身。
+    os.path.join("src", "monitor_tool", "core", "macro_patch.py"): 514,
     os.path.join("src", "monitor_tool", "core", "module_autofill.py"): 849,
     os.path.join("src", "monitor_tool", "core", "random_inject.py"): 1322,  # 2026-11-16 1301⇒**1322**（+21）：参数写回跟随每表开关（产品拍板）——_plan_random_writes/_from_disk/write_in_session 各加可选 sheet_values；关掉的表不写、未登记表按 on（与 run_session 的 get(n,True) 同口径）；不传时**连参数都不出现**（兼容 11 处旧 lambda 桩）+ 判据 4 条，变异实证注入去过滤判红、还原复绿
-    os.path.join("src", "monitor_tool", "core", "readback.py"): 662,
+    # 【2026-12-11 · F1-1′】662⇒**677**（+15）：对账新增「推进量」维度必需的三个接点
+    #   （pre_last_date / not_advanced 字段、ok、参数、组装调用）。采集/口径/文案已分别拆到
+    #   `readback_pre.py` / `readback_advance.py`；剩余净增是字段与接线本身。实施计划步骤 12。
+    os.path.join("src", "monitor_tool", "core", "readback.py"): 677,
     os.path.join("src", "monitor_tool", "core", "rerun_period.py"): 463,
-    os.path.join("src", "monitor_tool", "core", "run_core.py"): 1133,   # §257 1118⇒1122：装配处多传一个注入回调 + 注释（A-29② 接线；数字取守卫打印的实测）；2026-11-16 1122⇒**1133**（+11）：_inject_random_values 两处调用按条件传 sheet_values（关掉的表不写随机参数，口径与 _readback_target_names 一致）+ 注释
+    os.path.join("src", "monitor_tool", "core", "run_core.py"): 1143,   # 【2026-12-11 · F1-1′】1133⇒1143（+10）：宏前日期值基线的一处接线（ctx 槽位 + 采集调用 + import）；采集本体在 readback_pre.py。 # §257 1118⇒1122：装配处多传一个注入回调 + 注释（A-29② 接线；数字取守卫打印的实测）；2026-11-16 1122⇒**1133**（+11）：_inject_random_values 两处调用按条件传 sheet_values（关掉的表不写随机参数，口径与 _readback_target_names 一致）+ 注释
     # 【§297 413 ⇒ 309】把 `summary_lines()` 整体拆到 `core/run_result_summary.py`
     #   （U-1 需要加「PDF 路径逐行进摘要」；摘要是只读展示逻辑，与数据契约无耦合）。
     #   ⇒ 模块回到 309，预算**顶格锁到实测**。
-    os.path.join("src", "monitor_tool", "core", "run_result.py"): 309,
+    # 【2026-12-11 · F1-5′】309⇒**316**（+7）：新增 `backup_warnings` 用户可见通道字段。
+    #   与 template_warnings 分列（语义不同）；写前备份失败的摘要消费在 run_result_summary。
+    os.path.join("src", "monitor_tool", "core", "run_result.py"): 316,
     # §186：`_refresh_weather_for_round` 改成「先对齐上游格、再退回直写」（A-17 修法）
     # §189：退回直写那支补「**被覆盖的公式要留痕 + 告诉用户怎么还原**」（A-17 剩余②）
     #       ⇒ 显式上调 529 → 541（+12：一段日志与一句用户提示；不新增分支、不改控制流。
     #       这一档增长没有可拆的结构 —— 要搬的就是"日志文案"本身，搬出去反而让调用点更难读）
     # §518：541 → 549（+8）：A-28 剩余边界接线。失败缓存识别/JSON 判定/COM 删除已整体
     #       下沉到新模块 core/weather_cache.py（127 行），本模块只留 import + 一次调用 + 留痕。
-    os.path.join("src", "monitor_tool", "core", "run_rounds.py"): 549,
-    os.path.join("src", "monitor_tool", "core", "run_session.py"): 1093,  # §300 1069→1084（+15）：A 档 1 import + 3 打点；C2 助手与 4 处接线；ruff I001 排序 +1；§317 1084→1088（+4 = 1 import + 1 取分 + 2 注释）：_prepare_execution 内同一工作簿原被全表枚举 6 遍（S5 三遍 + S5d build_view 三遍），改为一份 score_sheets 快照跨 S5/S5d 复用 ⇒ 6 遍降 2 遍；判据见 tests/test_template_recog_bulk.py 的 prepare_chain 用例。⚠ 加代码前已尽量压注释（首版 +6），若后续还要在此模块加分叉，应先做结构拆分而不是再上调；§337 1088⇒**1093**（+5）：S5 取分时一并收集 `_scores_failed`（1 行）+ build_view 传 `failed`（1 行）+ 3 行注释，与 template_recog 同批省掉 S5d 那次重复实算
+    # 【2026-12-11 · F1-5′】549⇒**561**（+12）：逐轮预运行/中间落盘两条备份失败告警进
+    #   `backup_warnings`（与单趟同口径；print 通道保留）。实施计划步骤 8。
+    os.path.join("src", "monitor_tool", "core", "run_rounds.py"): 561,
+    os.path.join("src", "monitor_tool", "core", "run_session.py"): 1100,  # 【2026-12-11 · F1-5′/F1-1′】1093⇒1100（+7）：备份失败进 backup_warnings(2)+对账传 pre_last_dates(1)+import(1)+注释(3)。 # §300 1069→1084（+15）：A 档 1 import + 3 打点；C2 助手与 4 处接线；ruff I001 排序 +1；§317 1084→1088（+4 = 1 import + 1 取分 + 2 注释）：_prepare_execution 内同一工作簿原被全表枚举 6 遍（S5 三遍 + S5d build_view 三遍），改为一份 score_sheets 快照跨 S5/S5d 复用 ⇒ 6 遍降 2 遍；判据见 tests/test_template_recog_bulk.py 的 prepare_chain 用例。⚠ 加代码前已尽量压注释（首版 +6），若后续还要在此模块加分叉，应先做结构拆分而不是再上调；§337 1088⇒**1093**（+5）：S5 取分时一并收集 `_scores_failed`（1 行）+ build_view 传 `failed`（1 行）+ 3 行注释，与 template_recog 同批省掉 S5d 那次重复实算
     os.path.join("src", "monitor_tool", "core", "run_shift.py"): 657,
     # §186：单趟宏后新增「对齐取数日期 + 重取天气」一步（编排已搬去 weather_align.py，
     #       这里只剩调用与闭包）⇒ 显式上调 525 → 553（先拆分、后上调）

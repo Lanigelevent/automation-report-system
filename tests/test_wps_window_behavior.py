@@ -364,7 +364,7 @@ def test_bring_to_front_swallows_errors(fake_win):
         raise OSError()
     fake_win["gui"].ShowWindow = boom
     fake_win["gui"].SetForegroundWindow = boom
-    ww._bring_to_front(100)  # 不抛即通过
+    assert ww._bring_to_front(100) is None, "异常必须被吞掉（返回 None，不炸看门狗）"
 
 
 # ===========================================================================

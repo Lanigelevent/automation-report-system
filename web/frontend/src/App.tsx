@@ -13,6 +13,7 @@ import { api, ApiError } from './lib/api'
 import type { SharedDataKey } from './types'
 import { normalizeRunParams } from './lib/runparams'
 import { apiOffline, subscribeApiHealth } from './lib/apiHealth'
+import { getPageError, subscribePageError } from './lib/pageError'
 import type { AppData, CrashReport, Dataset, RunParams, Task } from './types'
 import { errorMessage } from './lib/errors'
 import { formatShortcut, useGlobalShortcuts } from './lib/shortcuts'
@@ -79,7 +80,7 @@ function PageSkeleton() {
 
 const PAGE_TITLE: Record<string, string> = {
   home: '工作台',
-  import: '导入数据',
+  import: '数据导入',
   task: '报表任务',
   points: '测点参数',
   // 与一级导航的文字必须一致：此前导航叫「设计规范」、用户点进去看到的 H1 却是
@@ -337,6 +338,14 @@ export function App() {
     setDashboardIntent(intent)
     go('home')
   }, [go])
+
+  /** 侧栏点某个模板：跳到导入页并把那份模板选中（否则用户点「模板：X」却落在未选 X 的页面） */
+  const [importTemplateIntent, setImportTemplateIntent] = useState<string | null>(null)
+  const pickTemplate = useCallback((id: string) => {
+    setImportTemplateIntent(id)
+    go('import')
+  }, [go])
+  const clearImportTemplateIntent = useCallback(() => setImportTemplateIntent(null), [])
 
   /** 【W2-1】命令面板「重新查看上手引导」：清掉跳过标记并回到工作台 */
   const reopenOnboarding = useCallback(() => {
@@ -617,8 +626,10 @@ export function App() {
   /* ---- 传给页面的稳定回调（配合页面 memo：全局状态切换不重渲染页面子树）---- */
   const handleDashboardGenerate = useCallback(
     (d: Dataset) => createFrom(d), [createFrom])
+  // 返回 Promise（不再 void）：导入页要按在途态禁用「生成报表」，否则真实 WPS 模式下
+  // 连点两下会发两次 POST /tasks（第二次 409），用户却以为排队成功。
   const handleImportGenerate = useCallback(
-    (d: Dataset, tid: string) => void createFrom(d, { templateId: tid }), [createFrom])
+    (d: Dataset, tid: string) => createFrom(d, { templateId: tid }), [createFrom])
   const handleImportGenerateMany = useCallback(
     (ds: Dataset[], tid: string) => void createMany(ds, tid), [createMany])
   const handleGenerateFromTemplate = useCallback(
@@ -638,6 +649,8 @@ export function App() {
    * 「没数据」与「连不上」。修法：由 `api.ts` 的统一出口上报成败，这里订阅并挂横幅。
    */
   const offline = useSyncExternalStore(subscribeApiHealth, apiOffline, apiOffline)
+  // 页面已经在渲染自己的错误块时不再叠横幅（同一句话 + 两个重试按钮，见 lib/pageError.ts）
+  const pageError = useSyncExternalStore(subscribePageError, getPageError, getPageError)
 
   const backendDown = Boolean(data.error) && !data.loading && data.projects.length === 0
 
@@ -662,6 +675,8 @@ export function App() {
         onChanged={onChangedScoped}
         onNavigate={go}
         setActionBar={setActionBar}
+        templateIntent={importTemplateIntent}
+        onIntentHandled={clearImportTemplateIntent}
       />
     )
   } else if (route === 'task') {
@@ -713,11 +728,12 @@ export function App() {
         actionBar={shellAction}
         onOpenPalette={() => setPaletteOpen(true)}
         templates={data.templates}
+        onPickTemplate={pickTemplate}
       >
-        {offline ? (
+        {offline && !pageError ? (
           <div
             role="alert"
-            className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-3 border border-danger/25 bg-danger-soft/70 px-4 py-3"
+            className="notice notice-danger mb-4 flex flex-wrap items-center gap-x-3 gap-y-2"
           >
             <span className="t-title text-danger">与后端连接中断</span>
             <span className="t-caption">{offline}</span>
@@ -751,6 +767,7 @@ export function App() {
         open={paletteOpen}
         commands={commands}
         onClose={() => setPaletteOpen(false)}
+        onOpenShortcuts={handleOpenShortcuts}
       />
       <ShortcutMap open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </>

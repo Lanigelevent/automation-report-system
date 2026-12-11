@@ -3,22 +3,43 @@
 from __future__ import annotations
 
 import contextlib
-import datetime
 import os
 import re
-import shutil
 import sys
 import zipfile
 from typing import Any
 
 # A-16②：宏部件注册项的**净化**下沉到 `jsa_parts`（受管模块只留调用；§187 结构拆分）
 from monitor_tool.core import jsa_parts as _jsa
+
+# 【2026-12-11 · 行数债拆分】备份创建/轮转/预运行快照已搬到 core/auto_backup.py；
+# 本模块**再导出**同名符号 ⇒ 既有导入路径零改动（单一事实源在新模块）。
+from monitor_tool.core.auto_backup import (  # noqa: F401
+    AUTO_BACKUP_KEEP,
+    AUTO_BACKUP_MAX_TOTAL_BYTES,
+    AUTO_BACKUP_MIN_KEEP,
+    PRERUN_BACKUP_KEEP,
+    _backup_template_before_write,
+    _backup_template_prerun,
+    _rotate_auto_backups,
+)
 from monitor_tool.core.common import MACRO_PATCH_MARKERS
 from monitor_tool.core.constants import BIN_MACRO
 
 # 2026-09-02（ADR-3）：_disk_log 原置于文件尾破环。utils.log 顶层仅依赖
 # core.constants（本文件上方已 import）→ 无环，按决策③前移至顶部。
 from monitor_tool.utils.log import _disk_log
+
+# 【2026-12-11 · 行数债拆分】显式再导出（mypy 的 attr-defined 只认 __all__ 或 as-别名导入）。
+__all__ = [
+    "AUTO_BACKUP_KEEP",
+    "AUTO_BACKUP_MAX_TOTAL_BYTES",
+    "AUTO_BACKUP_MIN_KEEP",
+    "PRERUN_BACKUP_KEEP",
+    "_backup_template_before_write",
+    "_backup_template_prerun",
+    "_rotate_auto_backups",
+]
 
 
 def _auto_discover_template(base_dir: str | None = None, prefer: str | None = None,
@@ -203,117 +224,6 @@ def _restore_wps_macro_parts(path: str, parts: dict[str, Any]) -> None:
         # B4：必须抛出，让上层感知“宏回注失败”，从而放弃替换、保留原始文件，
         # 而不是把“回注失败、无宏”的临时文件 os.replace 覆盖到原始文件上。
         raise RuntimeError(f"回注 WPS 宏失败（宏可能丢失）：{e}")
-
-# 备份保留策略（2026-09-02 全检 P1-5）。
-#   原 keep=10：在「每天跑一次 + 偶尔保存配置」的频率下，回滚窗口只有 5~7 天；
-#   用户隔一周发现数据错了，备份已被轮转删除，等于没有备份。
-#   改为 **份数与总容量双重上限，先到先删**：
-#     · 份数 30 —— 覆盖约一个月的日常使用；
-#     · 总容量 2 GB —— 单个汇总表动辄数 MB~数十 MB，纯按份数在超大文件上会吃掉整块磁盘；
-#     · 地板 5 —— 两个上限再怎么触发，也至少留 5 份，绝不清空（清空 = 备份形同虚设）。
-AUTO_BACKUP_KEEP = 30
-AUTO_BACKUP_MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024
-AUTO_BACKUP_MIN_KEEP = 5
-
-
-def _backup_template_before_write(path: str) -> str | None:
-    """写模板前自动备份（时间戳命名）到同目录 backups/ 子目录。
-
-    保留策略见 AUTO_BACKUP_KEEP / AUTO_BACKUP_MAX_TOTAL_BYTES（份数与总容量双上限）。
-    返回备份路径；任何失败返回 None 且静默（备份失败不得阻断主写操作）。"""
-    try:
-        if not path or not os.path.exists(path):
-            return None
-        d = os.path.dirname(os.path.abspath(path))
-        bk = os.path.join(d, "backups")
-        os.makedirs(bk, exist_ok=True)
-        ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-        name, ext = os.path.splitext(os.path.basename(path))
-        dst = os.path.join(bk, f"{name}.自动备份_{ts}{ext}")
-        shutil.copy2(path, dst)
-        _rotate_auto_backups(bk, name)
-        return dst
-    except Exception:
-        return None
-
-
-def _rotate_auto_backups(bk_dir: str, name_prefix: str, keep: int | None = None,
-                         marker: str = "自动备份") -> None:
-    """轮转同名前缀的备份：先按份数、再按总容量，但永不低于最小保留份数。
-
-    文件按名倒序 = 时间倒序（文件名含 %Y%m%d-%H%M%S-%f 时间戳），
-    因此**从列表尾部删**删的就是最老的。
-    【2026-09-02 全检 P1-5 半项】增加 marker 参数：预运行备份（.预运行_）
-    复用同一轮转逻辑，但独立于 .自动备份_ 池、份数上限更小。
-    """
-    keep = AUTO_BACKUP_KEEP if keep is None else keep
-    # 轮转是**纯 housekeeping**：备份此刻已成功落盘（本函数返回值不参与任何判定），
-    # 轮不过去只意味着多留几份旧备份，且下一次调用会重试。抑制整段即可 —— 留痕
-    # 反而会在每次保存时刷屏，把真告警淹掉。
-    with contextlib.suppress(Exception):
-        pat = f"{name_prefix}.{marker}_"
-        files = [f for f in os.listdir(bk_dir)
-                 if f.startswith(pat) and f.lower().endswith(".xlsm")]
-        files.sort(reverse=True)
-
-        def _drop(f: str) -> bool:
-            try:
-                os.remove(os.path.join(bk_dir, f))
-                return True
-            except Exception:
-                return False
-
-        # 1) 份数上限
-        for old in files[keep:]:
-            if _drop(old):
-                files.remove(old)
-
-        # 2) 总容量上限：从最老往回删，直到总大小回落或触到地板
-        while len(files) > AUTO_BACKUP_MIN_KEEP:
-            total = 0
-            for f in files:
-                try:
-                    total += os.path.getsize(os.path.join(bk_dir, f))
-                except OSError:
-                    pass
-            if total <= AUTO_BACKUP_MAX_TOTAL_BYTES:
-                break
-            oldest = files.pop()
-            if not _drop(oldest):
-                break       # 删不动（被占用/只读）就停，避免死循环
-
-
-# 【2026-09-02 全检 P1-5 半项】预运行备份保留份数：独立于 .自动备份_ 池，
-# 只为「整轮跑废了回到运行前」这一个场景服务，5 份足够覆盖最近 5 次逐轮运行。
-PRERUN_BACKUP_KEEP = 5
-
-
-def _backup_template_prerun(path: str) -> str | None:
-    """逐轮运行首轮前另存一份 .预运行_ 快照（独立于 .自动备份_ 轮转池）。
-
-    ## 为什么自动备份不够、非要单设预运行池
-      .自动备份_ 是「每次写盘前」的滚动快照，保留 30 份、按份数+总容量轮转。
-      逐轮一次运行会对同一文件写盘多次，跑完后 .自动备份_ 里全是**运行中途**
-      的状态——想回到「本次运行开始前」的那一份，早已被轮转挤掉。
-      .预运行_ 独立命名、独立轮转（keep=5），保证任何时刻都有最近 5 次运行的
-      干净起点可回滚。
-
-    返回备份路径；失败返回 None（调用方告警后继续，写盘仍有 .自动备份_ 兜底）。
-    """
-    try:
-        if not path or not os.path.exists(path):
-            return None
-        d = os.path.dirname(os.path.abspath(path))
-        bk = os.path.join(d, "backups")
-        os.makedirs(bk, exist_ok=True)
-        ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-        name, ext = os.path.splitext(os.path.basename(path))
-        dst = os.path.join(bk, f"{name}.预运行_{ts}{ext}")
-        shutil.copy2(path, dst)
-        _rotate_auto_backups(bk, name, keep=PRERUN_BACKUP_KEEP, marker="预运行")
-        return dst
-    except Exception:
-        return None
 
 
 def _openpyxl_changed_parts(tmp_path: str, orig_names: set[str]) -> dict[str, bytes]:

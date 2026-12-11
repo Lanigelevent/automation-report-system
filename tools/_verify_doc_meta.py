@@ -71,6 +71,7 @@ import _lib  # noqa: E402 — 版本号口径的单一源（VER_SEG / same_versi
 # 项目总览此前自称「由本守卫守卫」却不在扫描清单内，属过度承诺）。
 FILES = [
     "README.md",
+    "README.en.md",
     "CONTRIBUTING.md",
     os.path.join("docs", "INDEX.md"),
     os.path.join("docs", "OPERATIONS.md"),
@@ -334,8 +335,11 @@ RE_MANUAL_EXE = re.compile(
 #     同样能"通过"，那是判据的覆盖面被"删文案"绕开（本仓 N9 同型）⇒ 另加一条**在场**判据，
 #     只对 README 生效（它是唯一对外声明该默认值的地方）。
 RE_PDF_STALE = re.compile(
-    r"刻意(?:不用|避开)[^\n]{0,40}ExportAsFixedFormat|刻意复用[^\n]{0,40}原生对话框")
-RE_PDF_DEFAULT = re.compile(r"默认\s*\**COM\s*直出")
+    # 【2026-12-11】去掉「刻意」的强制要求：实际矛盾措辞没有这两个字（实测 finditer 命中 0）。
+    # 覆盖「不用 / 避开 / 不经 / 不使用」；正确口径「经 ExportAsFixedFormat 直出」语序相反，不命中。
+    r"(?:刻意)?(?:不用|避开|不经|不使用|避免使用)[^\n]{0,30}ExportAsFixedFormat"
+    r"|刻意复用[^\n]{0,40}原生对话框")
+RE_PDF_DEFAULT = re.compile(r"默认\s*\**COM\s*直出|defaults? to direct COM export")
 
 # 【§368 · 路线图 S2】EV 证书决策前提锚。微软官方已明确 EV 自 2024-08 起不再绕过 SmartScreen
 #   ⇒ 台账旧触发条件「用户投诉 ⇒ 上 EV」**前提失效**（买它也不消提示）。这条锚防两件事回流：
@@ -606,7 +610,7 @@ def check_text(text: str, exp: dict[str, int], where: str) -> list[str]:
             continue
         bad.append("%s：写着「%s」⇒ 与现行口径矛盾（默认 COM 直出，实测与原生对话框像素差 "
                    "0.0000%%）" % (where, m.group(0).strip().replace("**", "")))
-    if where == "README.md" and not RE_PDF_DEFAULT.search(text):
+    if where in ("README.md", "README.en.md") and not RE_PDF_DEFAULT.search(text):
         bad.append("README.md：找不到「默认 COM 直出」口径锚 ⇒ PDF 红线声明被删或已被改写"
                    "（维护者 2026-11-19 拍板的口径必须有落点）")
     # 【§368】EV 证书决策前提（S2）：失效前提回流判红 ＋ README 的结论在场锚

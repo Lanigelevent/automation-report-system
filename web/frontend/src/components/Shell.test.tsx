@@ -579,12 +579,12 @@ describe('项目上下文与全局主操作', () => {
     expect(screen.queryByText(/一号基坑/)).toBeNull()
   })
 
-  it('「生成新报表」把用户送到数据导入页', async () => {
+  it('顶栏主按钮把用户送到数据导入页（2026-12-07 起文案改为「去导入数据」：它只是跳转）', async () => {
     const onNavigate = vi.fn()
     const user = userEvent.setup()
     renderShell({ route: 'home', onNavigate })
 
-    await user.click(screen.getByRole('button', { name: '生成新报表' }))
+    await user.click(screen.getByRole('button', { name: '去导入数据' }))
 
     expect(onNavigate).toHaveBeenCalledTimes(1)
     expect(onNavigate).toHaveBeenCalledWith('import')
@@ -841,7 +841,9 @@ describe('最近任务与常用模板', () => {
     await settle()
 
     const group = within(sideNav()).getByRole('group', { name: '最近任务' })
+    // 空列表（无错误）仍说「暂无任务」—— 只有**读取失败**才显示「读取失败 · 重试」。
     expect(within(group).getByText('暂无任务')).toBeTruthy()
+    expect(within(group).queryByRole('button', { name: /读取失败/ })).toBeNull()
     expect(within(group).queryByRole('button', { name: /^最近任务：/ })).toBeNull()
   })
 
@@ -851,7 +853,9 @@ describe('最近任务与常用模板', () => {
     renderShell({ route: 'home' })
 
     const group = within(sideNav()).getByRole('group', { name: '最近任务' })
+    // 挂起（未返回）不是失败：仍按「暂无任务」占位，等结果回来再换成条目。
     expect(within(group).getByText('暂无任务')).toBeTruthy()
+    expect(within(group).queryByRole('button', { name: /读取失败/ })).toBeNull()
     expect(within(sideNav()).getByRole('button', { name: '工作台' })).toBeTruthy()
 
     await act(async () => {
@@ -869,7 +873,10 @@ describe('最近任务与常用模板', () => {
     await settle()
 
     const group = within(sideNav()).getByRole('group', { name: '最近任务' })
-    expect(within(group).getByText('暂无任务')).toBeTruthy()
+    // 2026-12-07 行为变更（UI 审查）：读取失败不再显示「暂无任务」—— 那与"真的没有
+    // 任务"无法区分，后端抖动时用户会以为历史丢了。现在显示可点的「读取失败 · 重试」。
+    expect(within(group).getByRole('button', { name: /读取失败/ })).toBeTruthy()
+    expect(within(group).queryByText('暂无任务')).toBeNull()
     for (const r of ROUTES) {
       expect(within(sideNav()).getByRole('button', { name: r.full })).toBeTruthy()
     }

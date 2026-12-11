@@ -169,6 +169,10 @@ export function Points({ data }: { data: AppData }) {
   const [query, setQuery] = useState('')
   const [onlyConfigured, setOnlyConfigured] = useState(false)
   const [bulk, setBulk] = useState<BulkDraft>({})
+  // 批量行的**输入草稿**：与数据行同理（见 PointRow 的 drafts），输入过程不能被
+  // 解析结果回写 —— 否则敲 `-` 立刻被清空、敲 `1.5` 变成 `15`（parseField 对
+  // `'-'`/`'1.'` 判为无效/截断，fmt(null) 又把框清空）。失焦或回车才提交。
+  const [bulkDraft, setBulkDraft] = useState<Record<string, string>>({})
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   /** 分页：真实模板 364 测点 × 4 输入框，全量渲染会拖慢首屏；默认每页 100。 */
   const [page, setPage] = useState(0)
@@ -459,7 +463,7 @@ export function Points({ data }: { data: AppData }) {
         </div>
 
         {payload && payload.config.problems.length > 0 && (
-          <div className="mt-3 rounded-2 border border-danger/40 bg-danger-soft px-4 py-3">
+          <div className="notice notice-danger mt-3">
             <div className="t-title text-danger">
               现有配置与这份汇总表对不上（{payload.config.problems.length} 处）
             </div>
@@ -473,7 +477,7 @@ export function Points({ data }: { data: AppData }) {
         )}
 
         {dirtyItems.length > 0 && (
-          <div className="mt-3 rounded-2 bg-blue/5 px-4 py-3">
+          <div className="notice notice-info mt-3">
             <div className="t-title">待保存的改动（{dirtyItems.length}）</div>
             <ul className="mt-1 list-disc pl-5 t-caption">
               {dirtyItems.slice(0, 3).map((it) => {
@@ -618,10 +622,27 @@ export function Points({ data }: { data: AppData }) {
                     <td key={f.key} className="px-3 py-1.5">
                       <input className={BULK_INPUT} type="text" inputMode="decimal"
                              aria-label={`批量${f.label}`} placeholder="—"
-                             value={fmt(bulk[f.key])}
+                             value={bulkDraft[f.key] ?? fmt(bulk[f.key])}
                              onChange={(e) => {
-                               const v = parseField(e.target.value)
+                               const raw = e.target.value
+                               setBulkDraft((prev) => ({ ...prev, [f.key]: raw }))
+                               const v = parseField(raw)
+                               if (v.error) return
                                setBulk((prev) => ({ ...prev, [f.key]: v.value }))
+                             }}
+                             onBlur={() => {
+                               // 失焦时把草稿定稿：无效输入按「不填」处理并清掉草稿，
+                               // 免得框里留着永远不生效的字面量。
+                               const raw = bulkDraft[f.key]
+                               if (raw === undefined) return
+                               const v = parseField(raw)
+                               if (v.error) show(`${f.label}：${v.error}`, 'error')
+                               setBulk((prev) => ({ ...prev, [f.key]: v.value }))
+                               setBulkDraft((prev) => {
+                                 const next = { ...prev }
+                                 delete next[f.key]
+                                 return next
+                               })
                              }} />
                     </td>
                   ))}

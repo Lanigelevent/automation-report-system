@@ -920,13 +920,16 @@ describe('TaskDetail · 列表模式（无 taskId）', () => {
     expect(screen.queryByText('任务 1')).toBeNull()
   })
 
-  it('取不到盘点 → 「清空全部记录」置灰并说明原因（破坏性操作不许无依据地可点）', async () => {
+  it('取不到盘点 → 「清空全部记录」说明失败原因并允许重试（仍不许无依据地执行）', async () => {
+    // 2026-12-07 行为变更（UI 审查）：失败不再与「正在读取」混为一谈 —— 此前按钮
+    // 永久置灰且提示「正在读取可清空内容…」。现在放开按钮 + 写明失败，点击只是
+    // 重新盘点；真正执行仍以 openPurge 拿到盘点为前提（见 TaskListPanel 的用例）。
     mockedApi.maintenanceRecords.mockRejectedValue(new Error('后端离线'))
     renderList([makeTask()])
 
     const btn = await waitFor(() => screen.getByRole('button', { name: '清空全部记录' }))
-    await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(true))
-    expect(btn.getAttribute('title')).toBe('正在读取可清空内容…')
+    await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false))
+    expect(btn.getAttribute('title')).toBe('读取盘点失败，点此重试')
   })
 
   it('确认框列出**确切条数**；有任务在跑时额外给警告（不可逆操作要说清后果）', async () => {

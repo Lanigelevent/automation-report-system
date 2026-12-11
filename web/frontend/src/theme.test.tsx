@@ -47,13 +47,48 @@ function deferred() {
 beforeEach(() => {
   vi.clearAllMocks()
   window.localStorage.clear()
-  mocked.settings.mockResolvedValue({ theme: 'light', lowMotion: false } as Settings)
+  // 【F2-1′】恰用 **dark** 而不是 light：light 恰好等于系统默认解析结果，
+  // 会让「后端值没生效」这一缺陷被替身掩盖（旧版 mock 就是 light）。
+  mocked.settings.mockResolvedValue({ theme: 'dark', lowMotion: false } as Settings)
   mocked.patchSettings.mockResolvedValue({} as Settings)
 })
 
 afterEach(() => {
   cleanup()
+  window.history.replaceState({}, '', '/')
   vi.restoreAllMocks()
+})
+
+describe('ThemeProvider · 后端主题回填（F2-1′）', () => {
+  it('空 localStorage + 后端 dark ⇒ 应用后端主题并落本地存储', async () => {
+    renderWithProviders(<PrefProbe />)
+    await act(async () => { /* 放行 api.settings 的微任务 */ })
+
+    expect(screen.getByTestId('pref').textContent).toBe('dark')
+    expect(window.localStorage.getItem('monitor-theme')).toBe('dark')
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+  })
+
+  it('?theme=light 深链接优先于后端值', async () => {
+    window.history.replaceState({}, '', '/?theme=light')
+    renderWithProviders(<PrefProbe />)
+    await act(async () => { /* 放行 api.settings 的微任务 */ })
+
+    expect(screen.getByTestId('pref').textContent).toBe('light')
+    expect(window.localStorage.getItem('monitor-theme')).toBe('light')
+  })
+
+  it('回填完成前用户已点击 ⇒ 后端值不得覆盖刚做的选择', async () => {
+    const pending = deferred()
+    mocked.settings.mockImplementationOnce(() => pending.promise)
+
+    renderWithProviders(<PrefProbe />)
+    fireEvent.click(screen.getByRole('button', { name: '亮色' }))
+    await act(async () => { pending.resolve({ theme: 'dark', lowMotion: false } as Settings) })
+
+    expect(screen.getByTestId('pref').textContent).toBe('light')
+    expect(window.localStorage.getItem('monitor-theme')).toBe('light')
+  })
 })
 
 describe('ThemeProvider · 偏好写回', () => {

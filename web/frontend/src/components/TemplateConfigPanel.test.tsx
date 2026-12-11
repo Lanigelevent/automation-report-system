@@ -8,7 +8,7 @@
 //   这也是本文件成立的前提：断言的是**组件与后端契约之间的行为**，
 //   而非组件内部实现 —— 后端契约变了，这里会红，那正是我们想要的。
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { TemplateConfigPanel } from './TemplateConfigPanel'
@@ -632,7 +632,10 @@ describe('TemplateConfigPanel · 运维操作对话流', () => {
     } as never)
     renderPanel()
     await waitFor(() => expect(screen.getByText('没有未保存的改动')))
+    // 2026-12-07：撤销是破坏性操作，点了先弹确认框（此前一点就直接执行）。
     await user.click(screen.getByRole('button', { name: /撤销本次运行/ }))
+    const dlg = await screen.findByRole('dialog')
+    await user.click(within(dlg).getByRole('button', { name: '撤销本次运行' }))
     await waitFor(() => {
       expect(mocked.undoLastAppend).toHaveBeenCalledWith('t1')
     })
@@ -653,6 +656,7 @@ describe('TemplateConfigPanel · 运维操作对话流', () => {
     renderPanel()
     await waitFor(() => expect(screen.getByText('没有未保存的改动')))
     await user.click(screen.getByRole('button', { name: /撤销本次运行/ }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '撤销本次运行' }))
     await waitFor(() => {
       expect(screen.getByText(/已撤销上次追加（回到 .*） · 撤销前的版本已另存，可再次撤销/)).toBeTruthy()
     })
@@ -665,6 +669,7 @@ describe('TemplateConfigPanel · 运维操作对话流', () => {
     renderPanel()
     await waitFor(() => expect(screen.getByText('没有未保存的改动')))
     await user.click(screen.getByRole('button', { name: /撤销本次运行/ }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '撤销本次运行' }))
     await waitFor(() => {
       expect(screen.getByText('操作失败')).toBeTruthy()
     })
@@ -685,6 +690,7 @@ describe('TemplateConfigPanel · 运维操作对话流', () => {
     renderPanel()
     await waitFor(() => expect(screen.getByText('没有未保存的改动')))
     await user.click(screen.getByRole('button', { name: /撤销本次运行/ }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '撤销本次运行' }))
     // 忙态：文案变「撤销中…」，且修补宏/恢复按钮同步禁用
     await waitFor(() => expect(screen.getByText('撤销中…')).toBeTruthy())
     expect((screen.getByRole('button', { name: '修补宏' }) as HTMLButtonElement).disabled).toBe(true)

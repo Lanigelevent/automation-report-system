@@ -74,7 +74,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       timers.current = timers.current.filter((h) => h !== handle)
       // 【§386】多行报错（如后端整批拒绝，最多 20 条）默认停留 8s：2.6s 来不及读完，
       // 用户就只能重按一次保存来"再看一眼"。单行仍 2600ms —— 既有行为逐字不变。
-    }, opts?.durationMs ?? (message.includes('\n') ? 8000 : 2600))
+      // 2026-12-07：单行**错误**回执抬到 6s（成功/提示仍 2.6s）—— 错误是用户最需要
+      // 读完的那条，2.6s 只够扫一眼标题。
+    }, opts?.durationMs ?? (message.includes('\n') ? 8000 : tone === 'error' ? 6000 : 2600))
     timers.current.push(handle)
   }, [])
 
@@ -96,12 +98,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         加上后既补上了 WCAG 4.1.3（Status Messages），也让测试能按语义定位
         toast 文案，而不必去匹配 CSS 类名（那是实现细节，改样式就会误伤测试）。
       */}
+      {/*
+        两个容器：普通回执 polite、错误 assertive —— 错误此前也走 polite，
+        读屏用户要等当前朗读结束才听到「保存失败」，容易错过。
+        位置：移动端底部有 68px 标签栏 + 吸附操作栏，bottom-7 会把 toast 压在它们下面。
+      */}
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-7 z-[90] flex flex-col items-center gap-2 px-4"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(96px+env(safe-area-inset-bottom))] z-[90] flex flex-col items-center gap-2 px-4 md:bottom-7"
       >
-        {items.map((t) => (
+        {items.filter((t) => t.tone !== 'error').map((t) => (
           <div
             key={t.id}
             // 【§386】多行报错走 `--multiline` 变体：胶囊（inline-flex + rounded-full）
@@ -124,6 +131,35 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           </div>
         ))}
       </div>
+      {/* 仅在真有错误回执时挂载：常驻一个空的 role=alert 会让"页面上有没有告警"的
+          判据（含读屏与测试的 getByRole('alert')）恒真。 */}
+      {items.some((t) => t.tone === 'error') ? (
+      <div
+        role="alert"
+        aria-live="assertive"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(96px+env(safe-area-inset-bottom))] z-[91] flex flex-col items-center gap-2 px-4 md:bottom-7"
+      >
+        {items.filter((t) => t.tone === 'error').map((t) => (
+          <div
+            key={t.id}
+            className={t.message.includes('\n')
+              ? 'toast-item toast-item--multiline pointer-events-auto'
+              : 'toast-item pointer-events-auto'}
+          >
+            <span className={TONE_CLS[t.tone]}>{t.message}</span>
+            {t.action ? (
+              <button
+                type="button"
+                className="toast-action"
+                onClick={() => act(t.id, t.action as ToastAction)}
+              >
+                {t.action.label}
+              </button>
+            ) : null}
+          </div>
+        ))}
+      </div>
+      ) : null}
     </Ctx.Provider>
   )
 }

@@ -69,6 +69,33 @@ def _mk_bk(backups_dir: str, marker: str, stamp: str, content: str = "b") -> str
     return _mk(os.path.join(backups_dir, _bk_name(marker, stamp)), content)
 
 
+def _mk_zip(path: str, token: str) -> str:
+    """写一个**合法 zip**（``payload.txt`` 装 token），返回路径。
+
+    【2026-12-11 · F1-3】恢复路径新增 zip 结构完整性校验 ⇒ 走恢复链的夹具
+    必须是合法 zip；文本「内容」用 payload 承载，断言仍按内容语义比对。
+    """
+    import zipfile
+
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as zf:
+        zf.writestr("payload.txt", token)
+    return path
+
+
+def _zip_token(path: str) -> str:
+    """读回 ``_mk_zip`` 写入的内容 token（恢复后按内容断言）。"""
+    import zipfile
+
+    with zipfile.ZipFile(path) as zf:
+        return zf.read("payload.txt").decode("utf-8")
+
+
+def _mk_zip_bk(backups_dir: str, marker: str, stamp: str, token: str) -> str:
+    """在 backups/ 里造一份**合法 zip** 形态的受管备份。"""
+    return _mk_zip(os.path.join(backups_dir, _bk_name(marker, stamp)), token)
+
+
 # --------------------------------------------------------------------------- #
 # list_backups：**只**列受管备份 —— 用户的其它 .xlsm 绝不能被当成备份
 # --------------------------------------------------------------------------- #
@@ -385,18 +412,18 @@ def test_restore_refuses_when_template_locked(tmp_path, monkeypatch):
 
 def test_restore_replaces_content_and_keeps_pre_backup(tmp_path):
     """正常恢复：内容被备份覆盖，且**恢复前的版本被另存一份**（可链式回退）。"""
-    tpl = _mk(str(tmp_path / TPL), "current-content")
-    b = _mk_bk(os.path.join(str(tmp_path), "backups"), bk.MARKER_AUTO,
-               "20260901-143512-000001", "backup-content")
+    tpl = _mk_zip(str(tmp_path / TPL), "current-content")
+    b = _mk_zip_bk(os.path.join(str(tmp_path), "backups"), bk.MARKER_AUTO,
+                   "20260901-143512-000001", "backup-content")
 
     res = bk.restore_from_backup(tpl, b)
 
-    assert open(tpl, encoding="utf-8").read() == "backup-content", "恢复后内容应是备份内容"
+    assert _zip_token(tpl) == "backup-content", "恢复后内容应是备份内容"
     assert res["restored"] is True, res
     assert res["backup"] == os.path.basename(b), res
     pre = res["preBackup"]
     assert pre and os.path.isfile(pre), "恢复前必须另存一份：%r" % res
-    assert open(pre, encoding="utf-8").read() == "current-content", "preBackup 应是恢复前的内容"
+    assert _zip_token(pre) == "current-content", "preBackup 应是恢复前的内容"
 
 
 # --------------------------------------------------------------------------- #
@@ -405,16 +432,16 @@ def test_restore_replaces_content_and_keeps_pre_backup(tmp_path):
 
 def test_undo_last_append_restores_latest_auto_backup(tmp_path):
     """「撤销上次追加」= 取最新自动备份恢复（与历史恢复是同一个核心）。"""
-    tpl = _mk(str(tmp_path / TPL), "after-append")
+    tpl = _mk_zip(str(tmp_path / TPL), "after-append")
     d = os.path.join(str(tmp_path), "backups")
-    old = _mk_bk(d, bk.MARKER_AUTO, "20260901-100000-000001", "old")
-    new = _mk_bk(d, bk.MARKER_AUTO, "20260902-100000-000002", "new")
+    old = _mk_zip_bk(d, bk.MARKER_AUTO, "20260901-100000-000001", "old")
+    new = _mk_zip_bk(d, bk.MARKER_AUTO, "20260902-100000-000002", "new")
 
     res = bk.undo_last_append(tpl)
 
     assert res["verb"] == "撤销", res
     assert res["backup"] == os.path.basename(new), res
-    assert open(tpl, encoding="utf-8").read() == "new", "应恢复到**最新**那份自动备份"
+    assert _zip_token(tpl) == "new", "应恢复到**最新**那份自动备份"
     assert os.path.isfile(old), "旧备份不应被删"
 
 
@@ -505,27 +532,26 @@ def test_latest_prerun_backup_returns_none_when_dir_unreadable(tmp_path, monkeyp
 def test_undo_prefers_prerun_snapshot_over_newer_auto_backup(tmp_path):
     """有预运行快照 ⇒ 撤销必须回到**它**（一次撤掉整轮），而不是更新的自动备份。"""
     tpl = str(tmp_path / TPL)
-    _mk(tpl, "当前内容")
+    _mk_zip(tpl, "当前内容")
     d = os.path.join(str(tmp_path), "backups")
-    pre = _mk_bk(d, bk.MARKER_PRERUN, "20260901-140000-000002", "运行前内容")
-    _mk_bk(d, bk.MARKER_AUTO, "20260901-143512-000001", "中途内容")
+    pre = _mk_zip_bk(d, bk.MARKER_PRERUN, "20260901-140000-000002", "运行前内容")
+    _mk_zip_bk(d, bk.MARKER_AUTO, "20260901-143512-000001", "中途内容")
 
     res = bk.undo_last_append(tpl)
     assert res["restored"] is True
     assert res["backup"] == os.path.basename(pre), (
         "撤销必须回到**本次运行开始前**的预运行快照，实际回到 %r" % res["backup"])
     assert res.get("scope") == "本次运行", res
-    with open(tpl, encoding="utf-8") as fh:
-        assert fh.read() == "运行前内容", "文件内容必须真的被回退"
+    assert _zip_token(tpl) == "运行前内容", "文件内容必须真的被回退"
     assert "scopeWarning" not in res, "整轮撤干净时不得再吓唬用户：%r" % res
 
 
 def test_undo_without_prerun_snapshot_warns_not_fully_undone(tmp_path):
     """没有预运行快照 ⇒ 退回旧口径，但**必须明说**「未撤干净」。"""
     tpl = str(tmp_path / TPL)
-    _mk(tpl, "当前内容")
+    _mk_zip(tpl, "当前内容")
     d = os.path.join(str(tmp_path), "backups")
-    auto = _mk_bk(d, bk.MARKER_AUTO, "20260901-143512-000001", "中途内容")
+    auto = _mk_zip_bk(d, bk.MARKER_AUTO, "20260901-143512-000001", "中途内容")
 
     res = bk.undo_last_append(tpl)
     assert res["backup"] == os.path.basename(auto), res
@@ -547,9 +573,9 @@ def test_restore_is_atomic_and_leaves_no_temp_file(tmp_path, monkeypatch):
     非原子实现直接把汇总表当拷贝目标 ⇒ 此处必然不成立 ⇒ 打坏即判红。
     """
     tpl = str(tmp_path / TPL)
-    _mk(tpl, "当前内容")
+    _mk_zip(tpl, "当前内容")
     d = os.path.join(str(tmp_path), "backups")
-    bk_path = _mk_bk(d, bk.MARKER_AUTO, "20260901-143512-000001", "备份内容")
+    bk_path = _mk_zip_bk(d, bk.MARKER_AUTO, "20260901-143512-000001", "备份内容")
 
     seen: list[tuple[str, str]] = []
     _real_copy2 = bk_mod.shutil.copy2
@@ -562,8 +588,7 @@ def test_restore_is_atomic_and_leaves_no_temp_file(tmp_path, monkeypatch):
 
     res = bk_mod.restore_from_backup(tpl, bk_path)
     assert res["restored"] is True, res
-    with open(tpl, encoding="utf-8") as fh:
-        assert fh.read() == "备份内容", "恢复后内容必须是备份内容"
+    assert _zip_token(tpl) == "备份内容", "恢复后内容必须是备份内容"
 
     # ⚠ 只看"**从待恢复备份拷出去**"的那一次（写盘前的自动备份是另一条路径，
     #   它的目标是备份目录 ⇒ 不能拿它的 dst 来判"同目录"）。
@@ -597,9 +622,9 @@ def test_restore_failure_keeps_original_intact(tmp_path, monkeypatch):
     ⇒ 判据：``copy2`` 往目标里写了一半才炸 ⇒ 汇总表必须还是原内容。
     """
     tpl = str(tmp_path / TPL)
-    _mk(tpl, "当前内容")
+    _mk_zip(tpl, "当前内容")
     d = os.path.join(str(tmp_path), "backups")
-    bk_path = _mk_bk(d, bk.MARKER_AUTO, "20260901-143512-000001", "备份内容")
+    bk_path = _mk_zip_bk(d, bk.MARKER_AUTO, "20260901-143512-000001", "备份内容")
 
     _real_copy2 = bk_mod.shutil.copy2
 
@@ -614,11 +639,36 @@ def test_restore_failure_keeps_original_intact(tmp_path, monkeypatch):
     monkeypatch.setattr(bk_mod.shutil, "copy2", _partial_then_fail)
     with pytest.raises(OSError):
         bk_mod.restore_from_backup(tpl, bk_path)
-    with open(tpl, encoding="utf-8") as fh:
-        assert fh.read() == "当前内容", \
-            "恢复失败**不得**动原文件（不能留下截断文件）"
+    assert _zip_token(tpl) == "当前内容", \
+        "恢复失败**不得**动原文件（不能留下截断文件）"
     leftovers = [p for p in os.listdir(str(tmp_path)) if p.endswith(".__restore__")]
     assert not leftovers, "失败后残留临时文件：%r" % (leftovers,)
+
+
+def test_restore_protects_selected_oldest_backup_from_rotation(tmp_path):
+    """F1-4：池满 30 份 + 手选**最旧**备份 ⇒ 恢复成功且恢复源仍在。
+
+    缺陷形态（2026-12-11 审查）：``restore_from_backup`` 的 pre-backup 会触发
+    ``_rotate_auto_backups``（keep=30，从**最老**开始删）；若恢复源恰是最老那份，
+    它会在 ``copy2`` **之前**被删 ⇒ 恢复直接报 FileNotFoundError。
+    修法：``protect=<本次选中的备份文件名>`` ⇒ 轮转跳过它（池可临时超 keep 一份）。
+    """
+    tpl = _mk_zip(str(tmp_path / TPL), "当前内容")
+    d = os.path.join(str(tmp_path), "backups")
+    names = []
+    for i in range(30):
+        dt = datetime.datetime(2020, 1, 1) + datetime.timedelta(minutes=i)
+        names.append(_mk_zip_bk(d, bk.MARKER_AUTO, _stamp(dt), "v%d" % i))
+    oldest = names[0]
+
+    res = bk.restore_from_backup(tpl, oldest)
+
+    assert res["restored"] is True, res
+    assert os.path.isfile(oldest), "F1-4：恢复源被轮转删掉了（copy 前删除 ⇒ 恢复必失败）"
+    assert _zip_token(tpl) == "v0", "应恢复到选中的**最旧**那份额"
+    assert len([n for n in os.listdir(d) if n.endswith(".xlsm")]) == 31, (
+        "保护命中 ⇒ 不删任何旧份（31 = 30 原有 + 1 份 pre-backup）；"
+        "池临时超 keep 一份是正确代价")
 
 
 if __name__ == "__main__":

@@ -150,10 +150,23 @@ async function send<T>(
     // 上报离线态 —— 这是界面那条「连不上」横幅的唯一数据来源（UAT 缺陷修复）。
     reportApiDown(msg)
     throw new ApiError(msg, 0)
+  }
+  // 【F2-2 · 2026-12-11】超时窗口必须覆盖**响应体读取**（unwrap 里的 res.text）。
+  // 旧实现 finally 里立刻 t.settled() ⇒ 头到了、体不到时定时器已被清掉 ⇒ 永久 loading。
+  try {
+    return await unwrap<T>(res)
+  } catch (err) {
+    if (err instanceof ApiError) throw err
+    if (init?.signal?.aborted) throw err
+    if (t.signal.aborted) {
+      const msg = timeoutHint(timeoutMs)
+      reportApiDown(msg)
+      throw new ApiError(msg, 0)
+    }
+    throw err
   } finally {
     t.settled()
   }
-  return unwrap<T>(res)
 }
 
 /** multipart 专用出口（2026-10-04 R1 修复 F1）：**不得**经 request()——
@@ -171,10 +184,21 @@ async function requestForm<T>(path: string, form: FormData): Promise<T> {
     const msg = t.signal.aborted ? timeoutHint(REQUEST_TIMEOUT_MS * 4) : OFFLINE_HINT
     reportApiDown(msg)
     throw new ApiError(msg, 0)
+  }
+  // 【F2-2 · 2026-12-11】同 send()：超时窗口覆盖响应体读取。
+  try {
+    return await unwrap<T>(res)
+  } catch (err) {
+    if (err instanceof ApiError) throw err
+    if (t.signal.aborted) {
+      const msg = timeoutHint(REQUEST_TIMEOUT_MS * 4)
+      reportApiDown(msg)
+      throw new ApiError(msg, 0)
+    }
+    throw err
   } finally {
     t.settled()
   }
-  return unwrap<T>(res)
 }
 
 export const api = {
@@ -519,26 +543,43 @@ export const api = {
    * 文件名用后端 `Content-Disposition` 里的值（已在后端带上时间戳），解析失败再兜底。
    */
   diagnose: async (): Promise<{ blob: Blob; filename: string }> => {
+    // 【F2-2 · 2026-12-11】此前是**裸 fetch**（完全无超时）⇒ 后端挂死时永久 loading。
+    // 诊断包可能较大，窗口与 requestForm 同口径（4 倍常规超时）。
+    const t = withTimeout(REQUEST_TIMEOUT_MS * 4)
     let res: Response
     try {
-      res = await fetch(`${BASE}/maintenance/diagnose`)
+      res = await fetch(`${BASE}/maintenance/diagnose`, { signal: t.signal })
     } catch {
-      throw new ApiError(OFFLINE_HINT, 0)
+      const msg = t.signal.aborted ? timeoutHint(REQUEST_TIMEOUT_MS * 4) : OFFLINE_HINT
+      reportApiDown(msg)
+      throw new ApiError(msg, 0)
     }
-    if (!res.ok) throw new ApiError(await readErrorMessage(res), res.status)
-    const disp = res.headers.get('Content-Disposition') ?? ''
-    // filename*=UTF-8''xxx 优先，其次 filename="xxx"
-    // §392：兜底名原为 `诊断包_2026-11-23053702.zip` —— 日期与时间**粘连**、还留着
-    // 连字符，用户要把文件发给维护者时既难读也难口述。改成 `诊断包_20261123_053702.zip`。
-    const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '_')
-    let filename = `诊断包_${stamp}.zip`
-    const star = /filename\*=UTF-8''([^;]+)/i.exec(disp)
-    const plain = /filename="?([^";]+)"?/i.exec(disp)
     try {
-      if (star) filename = decodeURIComponent(star[1])
-      else if (plain) filename = plain[1]
-    } catch { /* 头编码异常时保留兜底名，不影响下载 */ }
-    return { blob: await res.blob(), filename }
+      if (!res.ok) throw new ApiError(await readErrorMessage(res), res.status)
+      const disp = res.headers.get('Content-Disposition') ?? ''
+      // filename*=UTF-8''xxx 优先，其次 filename="xxx"
+      // §392：兜底名原为 `诊断包_2026-11-23053702.zip` —— 日期与时间**粘连**、还留着
+      // 连字符，用户要把文件发给维护者时既难读也难口述。改成 `诊断包_20261123_053702.zip`。
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '_')
+      let filename = `诊断包_${stamp}.zip`
+      const star = /filename\*=UTF-8''([^;]+)/i.exec(disp)
+      const plain = /filename="?([^";]+)"?/i.exec(disp)
+      try {
+        if (star) filename = decodeURIComponent(star[1])
+        else if (plain) filename = plain[1]
+      } catch { /* 头编码异常时保留兜底名，不影响下载 */ }
+      return { blob: await res.blob(), filename }
+    } catch (err) {
+      if (err instanceof ApiError) throw err
+      if (t.signal.aborted) {
+        const msg = timeoutHint(REQUEST_TIMEOUT_MS * 4)
+        reportApiDown(msg)
+        throw new ApiError(msg, 0)
+      }
+      throw err
+    } finally {
+      t.settled()
+    }
   },
   openFolder: (target: 'data' | 'reports' | 'uploads' | 'logs' | 'template' | 'backups' | 'templateDir',
                templateId?: string) =>
@@ -620,6 +661,13 @@ export interface StreamHandlers {
 const FRAME_SEP = /(?:\r\n|\r|\n){2}/
 /** SSE 行分隔：块内单行同样可能是 CRLF。 */
 const LINE_SEP = /\r\n|\r|\n/
+/**
+ * SSE 空闲看门狗：后端每 15s 发一次 `: keep-alive` 注释帧（`tasks.py`），
+ * 前端窗口与后端对齐并留 5s 余量 ⇒ 20s 无**任何**帧即认为连接已失活。
+ * 没有它时，连接被中间设备悄悄掐断后 `reader.read()` 永久挂起，
+ * 界面停在「运行中」直到用户刷新。
+ */
+const SSE_IDLE_TIMEOUT_MS = 20_000
 
 /**
  * 订阅任务事件流（SSE）。
@@ -640,6 +688,26 @@ const LINE_SEP = /\r\n|\r|\n/
 export function streamTaskEvents(taskId: string, since: number, handlers: StreamHandlers): () => void {
   const ctrl = new AbortController()
   let closed = false
+  let ended = false
+  let idleTimer: number | null = null
+
+  const clearIdle = () => {
+    if (idleTimer !== null) {
+      window.clearTimeout(idleTimer)
+      idleTimer = null
+    }
+  }
+  /** 每收到一块数据就重置；到点仍无帧 ⇒ 报错并断开（交给调用方重连/报错）。 */
+  const armIdle = () => {
+    clearIdle()
+    idleTimer = window.setTimeout(() => {
+      if (closed || ended) return
+      closed = true          // 先置位：ctrl.abort 引发的 read 失败不得再报一次
+      ctrl.abort()
+      handlers.onError?.(new Error(
+        `事件流 ${SSE_IDLE_TIMEOUT_MS / 1000}s 无任何帧（连接可能已失活，请重试）`))
+    }, SSE_IDLE_TIMEOUT_MS)
+  }
 
   const run = async () => {
     try {
@@ -652,7 +720,7 @@ export function streamTaskEvents(taskId: string, since: number, handlers: Stream
       const reader = res.body.getReader()
       const decoder = new TextDecoder()
       let buffer = ''
-      let ended = false
+      armIdle()
 
       while (!closed) {
         const { value, done } = await reader.read()
@@ -660,6 +728,7 @@ export function streamTaskEvents(taskId: string, since: number, handlers: Stream
         // **下一轮**循环，read 兑现后若不复查就会继续解析并回调 —— React 里表现为
         // 对已卸载组件 setState（卸载后仍收到一次事件）。此处立即复查。
         if (done || closed) break
+        armIdle()               // 任何帧（含 keep-alive 注释）都算连接活着
         buffer += decoder.decode(value, { stream: true })
 
         // 【2026-10-16 修复】帧分隔按 SSE 规范同时接受 LF 与 CRLF（原实现只找 '\n\n'，
@@ -691,12 +760,15 @@ export function streamTaskEvents(taskId: string, since: number, handlers: Stream
       if (!closed) handlers.onEnd?.()
     } catch (err) {
       if (!closed) handlers.onError?.(err as Error)
+    } finally {
+      clearIdle()
     }
   }
 
   void run()
   return () => {
     closed = true
+    clearIdle()
     ctrl.abort()
   }
 }

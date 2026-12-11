@@ -83,7 +83,12 @@ CODE_DOC_DIRS = (".gitea", ".mimosa", "config", "docs", "packaging",
 #: 「当前身份的 TEMP + run 号」，与 ``tests/run_all_tests.py`` 的 ``tempfile.gettempdir()`` 同口径。
 #: 条目**继续保留**：``.gitignore`` 仍列它、旧 workspace 里可能仍有残留、手工按老写法跑也还会造它；
 #: 它是 pytest 每次启动都会**清空重建**的临时根，不是产物、也不该有归档口径 ⇒ 与上面几个缓存同类。
-CACHE_DIRS = (".hypothesis", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".pytest-tmp")
+#: 【2026-12-11】``.zwork`` —— 审查会话的子代理报告与后台日志（216 KB）。
+#:   与上面几个同类：工具自动生成、删掉不影响任何判据、非产物、不入库。
+#:   ⚠ 本守卫用 ``os.listdir`` 扫仓根 ⇒ **不认 .gitignore** ⇒ 光加 .gitignore 不够，
+#:   必须同时登记在这里（doc_links 与 ledger_claims 则认 .gitignore，那两条靠 .gitignore 修）。
+CACHE_DIRS = (".hypothesis", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".pytest-tmp",
+              ".zwork")
 
 #: VCS 元数据（**不是残留** ⇒ 无需口径）。
 VCS_DIRS = (".git",)

@@ -22,9 +22,7 @@ import { datasetStatus, fmtSize } from '../lib/format'
 import type { Dataset, RunParams, TemplateItem, ValidationResult } from '../types'
 
 const WIZARD_STEPS = ['上传数据', '预览校验', '选模板', '运行参数', '生成报表']
-const SELECT_CLS =
-  'rounded-1 border border-line bg-surface2 px-3 py-2.5 text-sm outline-none ' +
-  'transition-colors duration-base focus:border-blue'
+const SELECT_CLS = 'field-sm'
 
 interface Props {
   datasets: Dataset[]

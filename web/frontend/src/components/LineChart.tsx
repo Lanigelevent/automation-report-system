@@ -248,7 +248,8 @@ export function LineChart({ dates, series, hidden, onToggle, thresholdMm, label 
         ) : null}
       </svg>
 
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+      {/* 图例限高可滚：测点多的表（如 364 个 series）会把图例铺满整屏并把弹层撑出视口。 */}
+      <div className="mt-2 flex max-h-28 flex-wrap items-center gap-x-4 gap-y-1.5 overflow-y-auto pr-1">
         {series.map((s, si) => {
           const color = PALETTE[si % PALETTE.length]
           const dim = hidden.has(s.id)

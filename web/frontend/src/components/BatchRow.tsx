@@ -14,7 +14,7 @@ import type { Dataset, Project } from '../types'
 import { Button, Chip, Icons } from './ui'
 
 export function BatchRow({
-  d, busy, projects, templateId, deleting,
+  d, busy, projects, templateId, deleting, generating = false,
   onValidate, onGenerate, onMap, onDelete,
   selectable, selected, onToggleSelect,
 }: {
@@ -25,6 +25,8 @@ export function BatchRow({
   templateId: string
   /** 是否有删除进行中（禁用删除按钮，防重复提交） */
   deleting: boolean
+  /** 该行的「生成报表」是否已提交在途（防连点发出两次建任务请求） */
+  generating?: boolean
   onValidate: (id: string) => void
   onGenerate: (d: Dataset, templateId: string) => void
   onMap: (d: Dataset) => void
@@ -61,8 +63,9 @@ export function BatchRow({
         {/* 【简洁易懂优化】操作按钮文案精简；失败且有headers才显示列映射 */}
         {d.status === 'validated' ? (
           <Button variant="primary" aria-label={`生成报表：${d.name}`}
+                  disabled={generating}
                   onClick={() => onGenerate(d, templateId)}>
-            生成报表
+            {generating ? '生成中…' : '生成报表'}
           </Button>
         ) : d.status === 'failed' ? (
           <Button variant="ghost" disabled={busy} aria-label={`校验：${d.name}，${busy ? '校验中…' : '重新校验'}`}

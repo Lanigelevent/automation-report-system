@@ -29,7 +29,10 @@ export function ColumnMapDialog({
       open={ds !== null}
       title="列映射（把实际表头指认为必填列）"
       confirmLabel="按映射重新解析"
+      tone="primary"
       busy={busy}
+      // 文案写着「至少指认一列」，按钮却一直可点 —— 没指认就点会直接失败。
+      confirmDisabled={!(ds?.headers?.length) || !SEMANTIC_FIELDS.some((k) => mapping[k])}
       onCancel={onClose}
       onConfirm={onConfirm}
     >

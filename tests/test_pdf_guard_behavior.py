@@ -122,6 +122,7 @@ def test_guard_allows_pdf_target(tmp_path):
     p = tmp_path / "t.pdf"
     p.write_bytes(b"%PDF-1.4")
     _guard_pdf_target(str(p))          # 不得抛
+    assert p.exists() and p.read_bytes() == b"%PDF-1.4", "放行不得改动目标文件"
 
 
 def test_guard_rejects_non_pdf_target(tmp_path):
@@ -164,11 +165,13 @@ def test_guard_allows_empty_stale_file(tmp_path):
     p = tmp_path / "空壳.pdf"
     p.write_bytes(b"")
     _guard_pdf_target(str(p))          # 不得抛
+    assert p.exists() and p.stat().st_size == 0, "放行不得改动 0 字节残壳"
 
 
 def test_guard_allows_missing_path(tmp_path):
     """目标还不存在（首次导出）应放行。"""
     _guard_pdf_target(str(tmp_path / "新文件.pdf"))
+    assert not (tmp_path / "新文件.pdf").exists(), "放行「不存在」不得顺手创建文件"
 
 
 # --------------------------------------------------------------------------- #

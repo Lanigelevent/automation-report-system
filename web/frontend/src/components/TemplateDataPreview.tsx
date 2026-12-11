@@ -22,6 +22,9 @@ import { LineChart } from './LineChart'
 
 type PreviewData = Awaited<ReturnType<typeof api.dataPreview>>
 
+/** 【F2-5】曲线/表格视图的 tabpanel id（把 aria-controls 与 role=tabpanel 关联起来）。 */
+const VIEW_PANEL_ID = 'snapshot-view-panel'
+
 export function TemplateDataPreview({
   templateId, thresholdMm, sheet, onClose,
 }: {
@@ -132,6 +135,7 @@ export function TemplateDataPreview({
       open={sheet !== null}
       title={`数据快照 · ${sheet ?? ''}`}
       confirmLabel="关闭"
+      tone="primary"
       onCancel={onClose}
       onConfirm={onClose}
     >
@@ -144,6 +148,7 @@ export function TemplateDataPreview({
           <div className="mb-3 flex flex-wrap items-center gap-3">
             <Segmented<'curve' | 'table'>
               ariaLabel="快照视图"
+              panelId={VIEW_PANEL_ID}
               value={previewTab}
               onChange={setPreviewTab}
               options={[
@@ -153,8 +158,8 @@ export function TemplateDataPreview({
             />
             <Segmented<'10' | '30' | 'all'>
               ariaLabel="期数过滤"
-              value={String(filterN) as '10' | '30' | 'all'}
-              onChange={(v) => setFilterN(Number(v) as 10 | 30 | 0)}
+              value={filterN > 0 ? (String(filterN) as '10' | '30') : 'all'}
+              onChange={(v) => setFilterN(v === 'all' ? 0 : (Number(v) as 10 | 30))}
               options={[
                 { value: '10', label: '最近 10 期' },
                 { value: '30', label: '最近 30 期' },
@@ -166,6 +171,9 @@ export function TemplateDataPreview({
               共 {previewData.dates.length} 期 · 只读快照，非实时
             </span>
           </div>
+          {/* 【F2-5】tabpanel 语义：内容容器与当前页签关联（display:contents 保持布局不变） */}
+          <div role="tabpanel" id={VIEW_PANEL_ID}
+               aria-labelledby={`${VIEW_PANEL_ID}-tab-${previewTab}`} className="contents">
           {previewTab === 'curve' ? (
             <LineChart
               dates={filteredDates}
@@ -199,6 +207,7 @@ export function TemplateDataPreview({
               </table>
             </div>
           )}
+          </div>
         </>
       ) : (
         <>

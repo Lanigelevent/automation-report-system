@@ -19,12 +19,10 @@ import { useToast } from '../toast'
  * 对应，Settings 主组件不持有也不读取其中任何一个 ⇒ 纯增量挂载。
  * --------------------------------------------------------------------------- */
 
-const SELECT_CLS =
-  'rounded-1 border border-line bg-surface2 px-3 py-2.5 text-sm outline-none ' +
-  'transition-colors duration-base focus:border-blue'
-const INPUT_CLS =
-  'rounded-1 border border-line bg-surface2 px-3 py-2.5 text-sm outline-none ' +
-  'transition-colors duration-base focus:border-blue'
+// 输入框样式统一走 `.field-sm`（与主输入 `.field` 同源，带焦点环）；此前这里
+// 复制了两份**逐字相同**的样式串，且都没有焦点环。
+const SELECT_CLS = 'field-sm'
+const INPUT_CLS = 'field-sm'
 
 // 与后端 app.scheduler._TIME_RE 同口径（00-23 时 / 00-59 分）。入口先拦一道，
 // 免得用户对着 400 猜；最终判定仍以后端为准（单一真源在后端）。
@@ -50,6 +48,9 @@ export function ScheduleCard({ settings, templates }: {
 }) {
   const toast = useToast()
   const sched = settings?.schedule
+  // 导出 PDF 依赖日报表工作簿（与导入页 RunParamsFields 同一口径）：没有日报表时
+  // 勾了也只会在到点建任务时被跳过、失败原因留在「执行状态」里，用户当天根本不会去看。
+  const dailyPath = settings?.runParams?.dailyPath ?? null
 
   const [enabled, setEnabled] = useState(false)
   const [time, setTime] = useState('08:00')
@@ -89,7 +90,8 @@ export function ScheduleCard({ settings, templates }: {
     setSaving(true)
     try {
       const next = await api.patchSettings({
-        schedule: { enabled, time, task: { templateId, rounds: r, exportPdf } },
+        // 无日报表时强制 false：不让"勾了却做不到"的配置写进后端。
+        schedule: { enabled, time, task: { templateId, rounds: r, exportPdf: dailyPath ? exportPdf : false } },
       })
       setDirty(false)
       setStatus(statusOf(next.schedule))
@@ -177,11 +179,16 @@ export function ScheduleCard({ settings, templates }: {
       <div className="mt-4">
         <Toggle
           id="schedule-pdf"
-          checked={exportPdf}
+          checked={dailyPath ? exportPdf : false}
           label="同时导出 PDF（文件名自动带当天日期，每日产物不互相覆盖）"
-          disabled={saving}
+          disabled={saving || !dailyPath}
           onChange={(v) => { setExportPdf(v); setDirty(true) }}
         />
+        {!dailyPath ? (
+          <p className="mt-2 mb-0 t-caption">
+            「同时导出 PDF」依赖日报表工作簿——请先在「数据导入」页选好日报表后再开启；当前保持关闭。
+          </p>
+        ) : null}
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">

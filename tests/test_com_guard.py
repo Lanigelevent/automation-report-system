@@ -283,7 +283,8 @@ def test_guard_com_short_circuits_when_wedged():
 
 
 def test_raise_if_wedged_noop_when_clean():
-    raise_if_wedged("随便什么")     # 不抛即通过
+    assert raise_if_wedged("随便什么") is None, "未 wedged 时必须直接返回"
+    assert is_wedged() is None, "未 wedged 时不得留下状态"
 
 
 # ---------------------------------------------------------------------------

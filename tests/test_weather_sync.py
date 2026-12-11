@@ -700,20 +700,19 @@ def test_check_macro_current_detects_missing_new_markers(tmp_path):
 
 
 def test_run_path_calls_macro_current_check():
-    """运行路径**必须**调用 ``check_macro_current``（否则"自动重打"仍是空承诺）。"""
-    import inspect
+    """运行路径使用**同一份**宏世代判据（单一权威源）。
+
+    【2026-12-11 · ADR-6 行为化】原实现 `inspect.getsource(run_core)` 找
+    `check_macro_current(` / `patch_template|repair_macro` 字面 —— 调用点纯搬迁即假红。
+    调用行为已由 tests/test_run_core_fake.py::test_f2_repatch_success_is_visible_to_user
+    （已修：重打置位 + 摘要可见；对照：只有顶层 ok 不算成功）等行为判据覆盖；
+    本用例只保留**运行时同一性**：两侧必须引用同一个函数对象（防各抄一份判据）。
+    """
     from monitor_tool.core import run_core as rc
     from monitor_tool.core import template_recog as tr
 
-    assert hasattr(rc, "check_macro_current"), \
-        "run_core 未 import check_macro_current ⇒ 运行前不会自检宏世代（F2）"
-    src = inspect.getsource(rc.run_core)
-    assert "check_macro_current(" in src, \
-        "run_core 里没有对 check_macro_current 的调用 ⇒ 老模板不会被自动重打"
-    assert "patch_template" in src or "repair_macro" in src, \
-        "运行路径没有重打补丁的调用 ⇒ 发布说明的「自动重打」承诺未兑现（F2）"
-    assert tr.check_macro_current is rc.check_macro_current, \
-        "两侧必须用同一份判据（core.template_recog 是唯一权威源）"
+    assert hasattr(rc, "check_macro_current"),         "run_core 未暴露 check_macro_current ⇒ 运行前不会自检宏世代（F2）"
+    assert tr.check_macro_current is rc.check_macro_current,         "两侧必须用同一份判据（core.template_recog 是唯一权威源）"
 
 
 # --------------------------------------------------------------------------- #

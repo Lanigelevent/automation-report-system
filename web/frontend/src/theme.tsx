@@ -33,11 +33,22 @@ interface ThemeCtx {
 
 const Ctx = createContext<ThemeCtx | null>(null)
 
-function readInitialPref(): ThemePref {
-  // 支持 ?theme=dark 深链接：便于静态截图比对与视觉回归
+/** URL 深链接主题（`?theme=...`）；没有则 null。必 localStorage / 后端值都优先。 */
+function readUrlThemePref(): ThemePref | null {
   try {
     const q = new URLSearchParams(window.location.search).get('theme')
     if (q === 'light' || q === 'dark' || q === 'system') return q
+  } catch {
+    /* 隐私模式 */
+  }
+  return null
+}
+
+function readInitialPref(): ThemePref {
+  // 支持 ?theme=dark 深链接：便于静态截图比对与视觉回归
+  const urlPref = readUrlThemePref()
+  if (urlPref) return urlPref
+  try {
     const saved = localStorage.getItem(THEME_KEY)
     if (saved === 'light' || saved === 'dark' || saved === 'system') return saved
   } catch {
@@ -78,6 +89,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       : false,
   )
   const [settingsSyncError, setSettingsSyncError] = useState<string | null>(null)
+  // 【F2-1′ · 2026-12-11】后端偏好**回填完成**前，落 DOM/storage 的 effect 不得先写
+  // localStorage —— 否则挂载瞬间就写入 `'system'`，把「本地无值」这一事实抹掉，
+  // 后端 `settings.theme` 永无机会生效（挂载 effect 的 `!localStorage.getItem` 恒 false）。
+  const [hydrated, setHydrated] = useState(false)
+  // 用户在 hydration 完成**之前**就点过主题 ⇒ 后端值不得覆盖刚做的选择。
+  const prefTouched = useRef(false)
 
   // 跟随系统：媒体查询一旦变化立即生效（用户在 OS 里切深色，页面无需刷新即可同步）
   // 2026-10-17 L2：不再在挂载时重复 setState —— 初始值已由上面的 lazy init 同步读取，
@@ -93,15 +110,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const resolved: ResolvedTheme = pref === 'system' ? (systemDark ? 'dark' : 'light') : pref
 
-  // 落 DOM + 本地存储
+  // 落 DOM + 本地存储（hydration 前不写：见 hydrated 的注释）
   useEffect(() => {
+    if (!hydrated) return
     const root = document.documentElement
     root.classList.toggle('dark', resolved === 'dark')
     root.style.colorScheme = resolved
     try {
       localStorage.setItem(THEME_KEY, pref)
     } catch { /* ignore */ }
-  }, [pref, resolved])
+  }, [pref, resolved, hydrated])
 
   useEffect(() => {
     document.documentElement.classList.toggle('low-motion', lowMotion)
@@ -119,18 +137,27 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     } catch { /* ignore */ }
   }, [density])
 
-  // 首次挂载：把后端的偏好拉回来（本地存储优先，避免覆盖用户刚做的选择）
+  // 首次挂载：把后端的偏好拉回来（优先级：URL 深链接 > 用户本次点击 > 本地存储 > 后端）
   useEffect(() => {
     let alive = true
     api.settings()
       .then((s: Settings) => {
         if (!alive) return
-        if (!localStorage.getItem(THEME_KEY) && s.theme) setPrefState(s.theme)
+        if (!readUrlThemePref() && !prefTouched.current
+            && !localStorage.getItem(THEME_KEY) && s.theme) {
+          setPrefState(s.theme)
+        }
         if (!localStorage.getItem(MOTION_KEY) && typeof s.lowMotion === 'boolean') {
           setLowMotionState(s.lowMotion)
         }
+        setHydrated(true)
       })
-      .catch((err: Error) => alive && setSettingsSyncError(err.message))
+      .catch((err: Error) => {
+        if (!alive) return
+        setSettingsSyncError(err.message)
+        // 失败也必须放行 hydration：否则用户此后的选择永远不写 localStorage。
+        setHydrated(true)
+      })
     return () => { alive = false }
   }, [])
 
@@ -173,6 +200,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const setPref = useCallback((p: ThemePref) => {
+    prefTouched.current = true
     setPrefState(p)
     persist({ theme: p })
   }, [persist])

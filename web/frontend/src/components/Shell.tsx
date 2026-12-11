@@ -22,8 +22,11 @@ export type RouteKey = (typeof ROUTES)[number]['value']
 /*                                                                               */
 /* 栏内容必须与正文用**同参**容器（同 max-width、同 px）：                            */
 /* 否则宽屏下栏内容贴窗口边、正文居中，两者相差两百多像素（2026-09-17 实测 238–246px）。  */
+/* ⚠ 2026-12-07 复核：两处其实已经漂开 —— 栏是 max-w-1440/px-10，正文是              */
+/* max-w-1320/px-8，1440 宽下左边缘差 8px、更宽时差 60px（截图可见「项目」比卡片左缘    */
+/* 右移一截）。这里取正文那套，两处必须逐字相同。                                      */
 /* --------------------------------------------------------------------------- */
-const BAR_INNER = 'mx-auto flex w-full max-w-[1440px] items-center px-5 md:px-10'
+const BAR_INNER = 'mx-auto flex w-full max-w-[1320px] items-center px-5 md:px-8'
 
 /* --------------------------------------------------------------------------- */
 /* 执行引擎标记：把「真实 COM / 沙箱模拟」摆到明面上，绝不让人误判                        */
@@ -125,19 +128,22 @@ function RailChevron({ dir }: { dir: 'left' | 'right' }) {
 /* 「折叠栏控件被挤到栏外」的覆辙（实测 -20px，见侧栏折叠改造记录）。                  */
 /* 样式复用 .side-link（药丸内距、最小命中区、可访问名模式），不另造低对比度小字样式，   */
 /* 以免破坏 Web UI 门禁的对比度 AA 硬断言。                                         */
-function SideExtras({ onNavigate, collapsed, templates }: {
+function SideExtras({ onNavigate, collapsed, templates, route, onPickTemplate }: {
   onNavigate: (r: string) => void
   collapsed: boolean
   templates: TemplateItem[]
+  route: string
+  onPickTemplate?: (id: string) => void
 }) {
-  const tasks = useAsync(api.tasks, [])
+  // deps 带 route：侧栏此前只在挂载时拉一次，建完任务后「最近任务」仍是旧的三条。
+  const tasks = useAsync(api.tasks, [route])
   if (collapsed) return null
   const t3: Task[] = (tasks.data?.items ?? []).slice(0, 3)
   const p3: TemplateItem[] = templates.filter((t) => t.exists).slice(0, 3)
   return (
     <>
       <div className="relative mt-4 flex flex-col gap-1.5" role="group" aria-label="最近任务">
-        <span aria-hidden className="px-[15px] pt-1 text-[11px] font-medium tracking-wide text-muted2">最近任务</span>
+        <span aria-hidden className="px-[15px] pt-1 t-xs font-medium tracking-wide text-muted2">最近任务</span>
         {t3.map((t) => (
           <button key={t.id} type="button" className="side-link"
             aria-label={`最近任务：${t.title}`}
@@ -148,16 +154,27 @@ function SideExtras({ onNavigate, collapsed, templates }: {
           </button>
         ))}
         {!t3.length ? (
-          <span aria-hidden className="px-[15px] text-[11px] text-muted2">暂无任务</span>
+          tasks.error ? (
+            // 读取失败与「真的没有任务」必须可区分：此前两者都显示「暂无任务」，
+            // 后端抖动时用户会以为历史丢了。
+            <button type="button" className="side-link" onClick={() => tasks.reload()}>
+              <span className="side-ico"><Icons.refresh className="h-4 w-4" /></span>
+              <span className="side-label min-w-0 truncate">读取失败 · 重试</span>
+            </button>
+          ) : (
+            <span aria-hidden className="px-[15px] t-xs text-muted2">暂无任务</span>
+          )
         ) : null}
       </div>
       <div className="relative mt-3 flex flex-col gap-1.5" role="group" aria-label="常用模板">
-        <span aria-hidden className="px-[15px] pt-1 text-[11px] font-medium tracking-wide text-muted2">常用模板</span>
+        <span aria-hidden className="px-[15px] pt-1 t-xs font-medium tracking-wide text-muted2">常用模板</span>
         {p3.map((p) => (
           <button key={p.id} type="button" className="side-link"
             aria-label={`模板：${p.name}`}
             title={`模板：${p.name}`}
-            onClick={() => onNavigate('import')}>
+            // 点模板条目要把这份模板**选中**再跳导入页；此前一律跳过去而没选，
+            // 用户点「模板：X」却落在未选 X 的导入页。
+            onClick={() => (onPickTemplate ? onPickTemplate(p.id) : onNavigate('import'))}>
             {/* 模板用 table（带表格线的方框），任务用 doc —— 两个分组此前都是 doc，
                 截图里看起来像「同一条目出现了两次」（§334 审查）。 */}
             <span className="side-ico"><Icons.table className="h-4 w-4" /></span>
@@ -165,7 +182,7 @@ function SideExtras({ onNavigate, collapsed, templates }: {
           </button>
         ))}
         {!p3.length ? (
-          <span aria-hidden className="px-[15px] text-[11px] text-muted2">暂无模板</span>
+          <span aria-hidden className="px-[15px] t-xs text-muted2">暂无模板</span>
         ) : null}
       </div>
     </>
@@ -175,11 +192,12 @@ function SideExtras({ onNavigate, collapsed, templates }: {
 /* --------------------------------------------------------------------------- */
 /* 桌面端左侧固定导航                                                              */
 /* --------------------------------------------------------------------------- */
-function SideNav({ route, onNavigate, collapsed, onToggle, onOpenPalette, templates }: {
+function SideNav({ route, onNavigate, collapsed, onToggle, onOpenPalette, templates, onPickTemplate }: {
   route: string; onNavigate: (r: string) => void
   collapsed: boolean; onToggle: () => void
   onOpenPalette?: () => void
   templates: TemplateItem[]
+  onPickTemplate?: (id: string) => void
 }) {
   const aside = collapsed ? 'w-16 px-3' : 'w-60 px-4'
   return (
@@ -242,7 +260,7 @@ function SideNav({ route, onNavigate, collapsed, onToggle, onOpenPalette, templa
             {!collapsed ? (
               <>
                 <span className="side-label">命令面板</span>
-                <kbd aria-hidden="true" className="ml-auto shrink-0 rounded-md border border-line bg-surface2 px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted">
+                <kbd aria-hidden="true" className="ml-auto shrink-0 rounded-md border border-line bg-surface2 px-1.5 py-0.5 font-mono t-xs text-muted">
                   Ctrl K
                 </kbd>
               </>
@@ -252,7 +270,8 @@ function SideNav({ route, onNavigate, collapsed, onToggle, onOpenPalette, templa
       ) : null}
 
       {/* 「最近任务 / 常用模板」：展开态显示，折叠态整体隐藏（见 SideExtras 注释） */}
-      <SideExtras onNavigate={onNavigate} collapsed={collapsed} templates={templates} />
+      <SideExtras onNavigate={onNavigate} collapsed={collapsed} templates={templates} route={route}
+                  onPickTemplate={onPickTemplate} />
 
       <div className="flex-1" />
 
@@ -309,7 +328,8 @@ function SubNav({ project, engine, onGenerate }: {
         ) : null}
         <div className="ml-auto flex shrink-0 items-center gap-3">
           <EngineBadge engine={engine} />
-          <button className="btn btn-primary" onClick={onGenerate}>生成新报表</button>
+          {/* 它只是跳到导入页：写「生成新报表」会让人以为点下去就出报表（工作台那张卡才是真生成）。 */}
+          <button className="btn btn-primary" onClick={onGenerate}>去导入数据</button>
         </div>
       </div>
     </header>
@@ -427,7 +447,7 @@ function ActionBar({ config }: { config: ActionBarConfig }) {
 /* 侧栏不滚动、内容区独立滚动（原「外壳固定视口高、只有内容区滚动」的口径不变）。          */
 /* `min-w-0` 是必需的：内容列里会出现会撑宽的表格/长文本，缺了它 flex 子项不会收缩 → 横向溢出。 */
 /* --------------------------------------------------------------------------- */
-export function Shell({ route, onNavigate, project, engine, title, onBack, actionBar, onOpenPalette, templates = [], children }: {
+export function Shell({ route, onNavigate, project, engine, title, onBack, actionBar, onOpenPalette, templates = [], onPickTemplate, children }: {
   route: string
   onNavigate: (r: string) => void
   project?: Project | null
@@ -439,6 +459,8 @@ export function Shell({ route, onNavigate, project, engine, title, onBack, actio
   onOpenPalette?: () => void
   /** 「常用模板」的数据源（App 的引导模板清单）；不传 = 侧栏不展示模板条目 */
   templates?: TemplateItem[]
+  /** 点侧栏某个模板条目：跳到导入页并**选中它**（不传则只跳转，不选） */
+  onPickTemplate?: (id: string) => void
   children: ReactNode
 }) {
   const { settingsSyncError } = useTheme()
@@ -446,7 +468,7 @@ export function Shell({ route, onNavigate, project, engine, title, onBack, actio
   return (
     <div className="flex h-[100dvh] overflow-hidden bg-canvas text-ink">
       <SideNav route={route} onNavigate={onNavigate} collapsed={collapsed} onToggle={toggle}
-               onOpenPalette={onOpenPalette} templates={templates} />
+               onOpenPalette={onOpenPalette} templates={templates} onPickTemplate={onPickTemplate} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <SubNav project={project} engine={engine} onGenerate={() => onNavigate('import')} />
@@ -459,7 +481,7 @@ export function Shell({ route, onNavigate, project, engine, title, onBack, actio
           <div className="pointer-events-none absolute inset-x-0 top-0 h-[380px]" style={{ background: 'var(--ambient)' }} />
           <div key={route} className="page-enter relative mx-auto w-full max-w-[1320px] px-5 py-6 md:px-8 md:py-8">
             {settingsSyncError ? (
-              <div className="mb-5 rounded-2 border border-line bg-warn-soft px-4 py-3 t-xs text-warn">
+              <div className="notice notice-warn mb-5 t-xs text-warn">
                 外观偏好未能同步到后端（{settingsSyncError}）；本地设置仍然生效。
               </div>
             ) : null}

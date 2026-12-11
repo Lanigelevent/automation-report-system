@@ -216,6 +216,13 @@ class RunResult:
     # 幻影列只影响耗时、不影响数据正确性，若让它把 outcome 打成 warn，
     # 就会重演「噪音守卫被加豁免」的老路。留在这里是为了让 UI 能显式展示"这次为什么慢"。
     template_warnings: list[str] = field(default_factory=list)
+    # 【2026-12-11 · F1-5′】写前备份失败的**用户可见通道**。
+    # 为什么需要：备份失败原本只 print（任务期 print 虽被 _TeeRouter 接到 SSE 实时日志，
+    # 但**不进摘要** ⇒ 用户跑完看摘要写着「完成」，不会去翻实时日志）。
+    # 与预运行备份同口径（run_single.py 已这样做且有判据）。
+    # ⚠ **只告警不阻断**：备份失败不得阻断主写（macro_patch 既有契约），
+    #   fail-closed 的只有 Web 补全端点（api/templates.py）。
+    backup_warnings: list[str] = field(default_factory=list)
     # 【2026-10-23 · F2】老模板**自动重打宏补丁**的结论。
     #
     # 为什么要有这两个字段（2026-10-23 · 三方审查 F2）

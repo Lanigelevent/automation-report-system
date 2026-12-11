@@ -41,8 +41,12 @@ function escapeRe(s: string): string {
  * WCAG 4.1.3），按语义定位既准确，也不受样式改动影响。
  */
 export function toastTexts(): string[] {
+  // 2026-12-07：toast 拆成两个容器 —— 普通回执 role=status（polite）、
+  // 错误回执 role=alert（assertive）。两个都要读，否则「报错要如实说出来」这一族
+  // 用例会因为找不到容器而假红。
   return screen
     .queryAllByRole('status')
+    .concat(screen.queryAllByRole('alert'))
     .flatMap((region) => region.textContent ? [region.textContent] : [])
 }
 

@@ -160,8 +160,8 @@ export function ValidationCard({ settings, onChanged }: {
             id="threshold"
             type="number"
             min={0.1}
-            step={0.5}
-            className="w-[140px] rounded-1 border border-line bg-surface2 px-3 py-2.5 text-sm outline-none transition-colors duration-base focus:border-blue"
+            step={0.1}
+            className="field-sm w-[140px]"
             value={threshold}
             onChange={(e) => { setThreshold(e.target.value); setThresholdDirty(true) }}
           />
@@ -192,7 +192,7 @@ export function ValidationCard({ settings, onChanged }: {
         <textarea
           aria-label="测点台账（每行一个测点编号）"
           rows={5}
-          className={`${'rounded-1 border border-line bg-surface2 px-3 py-2.5 font-mono text-sm outline-none transition-colors duration-base focus:border-blue'}`}
+          className="field-sm font-mono"
           placeholder={'每行一个测点编号，例如：\nCX-01\nCX-02\nCX-03'}
           value={ledgerText}
           onChange={(e) => { setLedgerText(e.target.value); setLedgerDirty(true) }}
@@ -253,7 +253,7 @@ export function ValidationCard({ settings, onChanged }: {
         <textarea
           aria-label="允许的目录（每行一个目录路径）"
           rows={3}
-          className="rounded-1 border border-line bg-surface2 px-3 py-2.5 font-mono text-sm outline-none transition-colors duration-base focus:border-blue"
+          className="field-sm font-mono"
           placeholder={'每行一个目录路径，例如：\nD:\\交付\\\nE:\\报表输出\\'}
           value={rootsText}
           onChange={(e) => { setRootsText(e.target.value); setRootsDirty(true) }}

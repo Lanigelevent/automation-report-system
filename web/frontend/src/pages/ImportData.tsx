@@ -28,7 +28,7 @@ const STEPS = ['上传数据', '数据校验', '生成报表']
 interface Props {
   data: AppData
   /** templateId 由调用方带出去：不能默认用"第一个模板"，否则用户在下拉里选的会被忽略 */
-  onGenerate: (dataset: Dataset, templateId: string) => void
+  onGenerate: (dataset: Dataset, templateId: string) => void | Promise<void>
   /**
    * 【W2-2】批量生成：多选批次后逐个提交为任务（调用方负责并发闸门的如实反馈）。
    * 不传则不出现批量生成按钮（独立单测/旧调用方无需构造该方法）。
@@ -37,12 +37,15 @@ interface Props {
   onChanged: (scope?: SharedDataKey[]) => void
   onNavigate: (route: string) => void
   setActionBar: (cfg: ActionBarConfig | null) => void
+  /** 侧栏「常用模板」点进来的模板 id：消费一次即选中它（见 App 的 pickTemplate） */
+  templateIntent?: string | null
+  onIntentHandled?: () => void
 }
 
 /** 【W2-2】撤销窗口（与后端 `UndoQueue.DEFAULT_DELAY_MS` 同值，界面口径 5 秒）。 */
 const UNDO_DELAY_MS = 5000
 
-export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavigate, setActionBar }: Props) {
+export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavigate, setActionBar, templateIntent, onIntentHandled }: Props) {
   const { datasets, projects, templates, engine, loading } = data
   const toast = useToast()
   const fileRef = useRef<HTMLInputElement>(null)
@@ -59,6 +62,17 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
   const [uploading, setUploading] = useState(false)  // 2026-10-07 审查低#2 改名：原状态名与语义无关
   const [validation, setValidation] = useState<ValidationResult | null>(null)
   const [validatingId, setValidatingId] = useState<string | null>(null)
+  // 「生成报表」在途集合：真实 WPS 模式下连点两下会发两次建任务请求（第二次 409），
+  // 用户却以为排队成功。工作台侧早就有 busyId 防连点，导入页此前没有。
+  const [generatingIds, setGeneratingIds] = useState<string[]>([])
+
+  const handleGenerate = (d: Dataset) => {
+    if (generatingIds.includes(d.id)) return
+    setGeneratingIds((prev) => [...prev, d.id])
+    Promise.resolve(onGenerate(d, templateId)).finally(() => {
+      setGeneratingIds((prev) => prev.filter((id) => id !== d.id))
+    })
+  }
   const [uploadNotes, setUploadNotes] = useState<string[]>([])
   /** 最近一次上传成功的批次 id（供「校验全部」用） */
   const [lastUploadIds, setLastUploadIds] = useState<string[]>([])
@@ -90,6 +104,17 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
     // 选中的模板在重扫后消失了 → 回落第一个，避免下拉显示空白却仍按旧 id 建任务
     if (templateId && !templates.some((t) => t.id === templateId)) setTemplateId(templates[0].id)
   }, [templates, templateId])
+
+  // 侧栏点模板带进来的意图：选中它并立刻清空，避免下次进页面被旧意图改回去。
+  useEffect(() => {
+    if (!templateIntent) return
+    if (templates.some((t) => t.id === templateIntent)) {
+      autoPicked.current = true
+      setTemplateId(templateIntent)
+    }
+    onIntentHandled?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [templateIntent])
 
   // 后端 settings 加载完成后（App 的 data 变化）把镜像同步过来。
   // 若用户此刻正在本页改参数，后到的旧值会覆盖 —— 用 dirtyRef 挡住这种回灌。
@@ -751,7 +776,8 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
                 selected={selectedIds.includes(d.id)}
                 onToggleSelect={toggleSelect}
                 onValidate={runValidate}
-                onGenerate={onGenerate}
+                onGenerate={handleGenerate}
+                generating={generatingIds.includes(d.id)}
                 onMap={openMapping}
                 onDelete={setPendingDelete}
               />

@@ -45,10 +45,12 @@ interface Props {
   onRandomValuesChange: (next: Record<string, Record<string, number>>) => void
   /** 曲线阈值线联动设置页（客户评审决策点 #2 确认联动） */
   thresholdMm?: number
+  /** 未保存改动数量变化时上报（父级据此在切换模板前拦一道，避免静默丢弃） */
+  onDirtyCount?: (n: number) => void
 }
 
 export function TemplateConfigPanel({
-  templateId, onChanged, randomValues, onRandomValuesChange, thresholdMm,
+  templateId, onChanged, randomValues, onRandomValuesChange, thresholdMm, onDirtyCount,
 }: Props) {
   const [snap, setSnap] = useState<TplConfigSnapshot | null>(null)
   const [values, setValues] = useState<Record<string, string>>({})
@@ -180,6 +182,7 @@ export function TemplateConfigPanel({
   }, [snap, switches])
 
   const dirtyCount = Object.keys(changedValues).length + Object.keys(changedSwitches).length
+  useEffect(() => { onDirtyCount?.(dirtyCount) }, [dirtyCount, onDirtyCount])
   const enabledCount = Object.values(switches).filter(Boolean).length
   // 整张配置表都还没有开关区块时，逐行重复「配置表中暂无此项」是噪声 —— 改成一句总说明
   // 「新增列取值」区块的派生量
@@ -502,7 +505,9 @@ export function TemplateConfigPanel({
       />
 
       {/* —— 保存条 —— */}
-      <div className="flex flex-col gap-3">
+      {/* 吸底：这张表单有 期数 → 开关 → 每表参数 → 高级配置 → 运维岛 五大段，
+          保存/放弃排在最底下，改完要滚很久才看得见（且「有 N 项未保存」也跟着沉底）。 */}
+      <div className="sticky bottom-0 z-10 -mx-1 flex flex-col gap-3 bg-surface/95 px-1 pt-3 backdrop-blur">
         <div className="rule" />
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="primary" disabled={saving || !dirtyCount} onClick={() => void save()}>

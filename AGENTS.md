@@ -8,7 +8,7 @@ WPS/Excel 自动化桌面工具：**汇总表自动追加监测数据 + 日报�
 ```bash
 py -3 tools/dev.py list        # 全部子命令
 py -3 tools/dev.py gate        # 提交前门禁 = lint + test + contract + guards
-py -3 tools/dev.py test        # 主套件（138 套件）
+py -3 tools/dev.py test        # 主套件（143 套件）
 py -3 tools/dev.py test --affected   # 日常迭代：按 git 变更集只跑相关套件（SCOPED PASS，**不是**提交门禁）
 py -3 tools/dev.py contract    # 后端契约（959 例）
 py -3 tools/dev.py lint        # ruff F,I + mypy

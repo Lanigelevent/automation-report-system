@@ -20,12 +20,12 @@ import os
 import shutil
 from typing import Any
 
-# 【2026-10-06 K 项 · 破环残留清理】写盘前自动备份原先在 restore_from_backup()
-# 函数体内延迟导入，注释写着"循环导入规避"。**实测不破环**：
-# macro_patch 顶层只依赖 core.common / core.constants / utils.log 三者，
-# 全程**不引本模块**（已 grep 全文件确认，含函数体内也无）—— 单向依赖，
-# 前移安全，前移后属纯粹的重复调用。
-from monitor_tool.core.macro_patch import _backup_template_before_write
+# 写前备份的创建/轮转已下沉到 core/auto_backup.py（2026-12-11 行数债拆分）：
+# 依赖方向 backup → auto_backup（单向）；恢复侧只消费备份与完整性校验。
+from monitor_tool.core.auto_backup import (
+    _backup_template_before_write,
+    assert_backup_zip_intact,
+)
 
 # 受管备份的两类标记（与 macro_patch._backup_template_before_write 的命名同源）
 MARKER_AUTO = ".自动备份_"
@@ -249,7 +249,13 @@ def restore_from_backup(template_path: str, bk_path: str) -> dict[str, Any]:
             f"汇总表正被其它程序占用（可能已在 WPS/Excel 中打开）：{template_path}\n"
             "请先关闭该文件后重试——否则恢复备份会覆盖 WPS 中尚未保存的改动。")
 
-    pre = _backup_template_before_write(template_path)     # 先保全当前版本
+    # 【F1-3】校验必须在 pre-backup 之前：轮转（keep=30）不得为好版本让路给坏源。
+    assert_backup_zip_intact(bk_path)
+
+    # 【2026-12-11 · F1-4】把本次选中的恢复源交给轮转保护：池满 30 份时，
+    # pre-backup 触发的轮转不得删掉它（否则 copy2 在删掉之后才发生 ⇒ FileNotFoundError）。
+    pre = _backup_template_before_write(
+        template_path, protect=os.path.basename(bk_path))  # 先保全当前版本（并保护恢复源）
     # 【2026-10-23 · 开发者审查 F7】**原子替换**，不用 copy2 直接覆写。
     #
     # 为什么：`shutil.copy2(bk_path, template_path)` 是「打开目标 → 逐块写」，

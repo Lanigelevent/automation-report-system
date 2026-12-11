@@ -53,7 +53,7 @@ def test_keep_raised():
 
     PASS 文案（迁移前 `_ok` 记录）：保留份数已提升到 >= 30（当前 30）
     """
-    from monitor_tool.core import macro_patch as mp
+    from monitor_tool.core import auto_backup as mp
     assert mp.AUTO_BACKUP_KEEP >= 30, "保留份数已提升到 >= 30"   # 局部带当前值
 
 
@@ -62,7 +62,7 @@ def test_rotation_caps_count():
 
     PASS 文案（迁移前 `_ok` 记录）：轮转按份数封顶且保留最新的 30 份
     """
-    from monitor_tool.core import macro_patch as mp
+    from monitor_tool.core import auto_backup as mp
     tmp = tempfile.mkdtemp(prefix="_bk_")
     try:
         names = _make_backups(tmp, 40)
@@ -80,7 +80,7 @@ def test_rotation_caps_total_bytes():
 
     PASS 文案（迁移前 `_ok` 记录）：容量上限触发裁剪（剩 5 份）
     """
-    from monitor_tool.core import macro_patch as mp
+    from monitor_tool.core import auto_backup as mp
     tmp = tempfile.mkdtemp(prefix="_bk_")
     saved = mp.AUTO_BACKUP_MAX_TOTAL_BYTES
     try:
@@ -101,7 +101,7 @@ def test_rotation_floor():
 
     PASS 文案（迁移前 `_ok` 记录）：极端容量上限下仍保留 >= 5 份（实际 5 份）
     """
-    from monitor_tool.core import macro_patch as mp
+    from monitor_tool.core import auto_backup as mp
     tmp = tempfile.mkdtemp(prefix="_bk_")
     saved = mp.AUTO_BACKUP_MAX_TOTAL_BYTES
     try:
@@ -151,7 +151,7 @@ def test_rotate_deletes_oldest_by_name_and_honors_keep(tmp_path, monkeypatch):
     那批删掉（用户最需要的回退点没了）；`if total <= MAX` 写成 `<` ⇒ 恰好等于上限时
     仍继续删（越界删除，且 `AUTO_BACKUP_MIN_KEEP` 地板形同虚设）。
     """
-    import monitor_tool.core.macro_patch as mp
+    import monitor_tool.core.auto_backup as mp
 
     d = tmp_path / "backups"
     d.mkdir()
@@ -180,7 +180,7 @@ def test_rotate_size_cap_never_drops_below_floor(tmp_path, monkeypatch):
     写成 `<` ⇒ 一上来就不进循环（超容量一份都不删）；写成 `>=` ⇒ 一直删到 0 份
     （把最后一份能回滚的备份也删掉，正是"无备份改宏"事故的入口）。
     """
-    import monitor_tool.core.macro_patch as mp
+    import monitor_tool.core.auto_backup as mp
 
     d = tmp_path / "backups"
     d.mkdir()
@@ -194,3 +194,92 @@ def test_rotate_size_cap_never_drops_below_floor(tmp_path, monkeypatch):
         "轮转不得低于最小保留份数；实际剩 %d 份" % (len(left),))
     assert len(left) == mp.AUTO_BACKUP_MIN_KEEP, (
         "超容量要删，但触到地板必须停；实际=%r" % (left,))
+
+
+# --------------------------------------------------------------------------- #
+# 【2026-12-11 · F1-2/F1-4】protect 与容量边界的**行为**判据
+#
+# 首跑 auto_backup 变异 0.55（9 存活）暴露的缺口：恢复源保护只测了「保护后仍在」，
+# 没测「**其它旧份照常裁剪**」；容量等号侧与缺失路径的副作用也没取到。
+# --------------------------------------------------------------------------- #
+def _mk_backups(d, n=8):
+    """造 n 份 `S.自动备份_...xlsm`（每份 100 字节），返回文件名列表（新→旧）。"""
+    names = []
+    d.mkdir(parents=True, exist_ok=True)
+    for i in range(n):
+        name = "S.自动备份_2026010%d-000000-%06d.xlsm" % (i + 1, i + 1)
+        (d / name).write_bytes(b"x" * 100)
+        names.append(name)
+    names.sort(reverse=True)          # 与轮转实现同口径：文件名倒序 = 新 → 旧
+    return names
+
+
+def test_rotate_protect_keeps_selected_and_trims_others(tmp_path):
+    """protect 只保**选中的那一份**：同批其它越界旧份仍必须被裁剪。"""
+    import monitor_tool.core.auto_backup as ab
+
+    d = tmp_path / "backups"
+    names = _mk_backups(d, 8)
+    protect = names[-1]               # 最旧（必然落在 files[keep:] 里）
+    ab._rotate_auto_backups(str(d), "S", keep=5, protect=protect)
+
+    left = sorted(p.name for p in d.iterdir())
+    assert protect in left, "选中的恢复源不得被删"
+    assert len(left) == 6, "keep=5 + 被保护的 1 份 = 6；实际=%r" % (left,)
+    assert names[-2] not in left and names[-3] not in left, (
+        "除恢复源外，越界的最旧份仍必须被裁剪；实际=%r" % (left,))
+
+
+def test_rotate_capacity_with_protect_still_trims_others(tmp_path, monkeypatch):
+    """容量上限触发时：protect 只挡**它自己**，其它旧份照常删到地板。"""
+    import monitor_tool.core.auto_backup as ab
+
+    d = tmp_path / "backups"
+    names = _mk_backups(d, 8)
+    protect = names[0]                # 保护**最新**那份（不挡最老候选）
+    monkeypatch.setattr(ab, "AUTO_BACKUP_MAX_TOTAL_BYTES", 250)   # 800 → 需删到地板 5
+    ab._rotate_auto_backups(str(d), "S", keep=10, protect=protect)
+
+    left = sorted(p.name for p in d.iterdir())
+    assert protect in left, "被保护的份不得被删"
+    assert len(left) == ab.AUTO_BACKUP_MIN_KEEP, (
+        "容量上限必须照常裁到地板（保护一份只多留那一份）；实际=%r" % (left,))
+
+
+def test_rotate_capacity_equality_boundary_does_not_trim(tmp_path, monkeypatch):
+    """总容量**恰好等于**上限 ⇒ 不得裁剪（`<=` 的等号侧）。"""
+    import monitor_tool.core.auto_backup as ab
+
+    d = tmp_path / "backups"
+    _mk_backups(d, 8)
+    monkeypatch.setattr(ab, "AUTO_BACKUP_MAX_TOTAL_BYTES", 800)   # 8 × 100 = 恰好等于
+    ab._rotate_auto_backups(str(d), "S", keep=10)
+
+    left = list(d.iterdir())
+    assert len(left) == 8, "恰好等于上限时不得裁剪（<= 的等号侧）；实际=%d" % len(left)
+
+
+def test_backup_missing_path_has_no_side_effect(tmp_path):
+    """不存在的路径 ⇒ 直接返回 None，**不得**顺手创建 backups/ 目录。"""
+    import monitor_tool.core.auto_backup as ab
+
+    missing = str(tmp_path / "不存在.xlsm")
+    assert ab._backup_template_before_write(missing) is None
+    assert not (tmp_path / "backups").exists(), "路径不存在时不得创建备份目录"
+    assert ab._backup_template_prerun(missing) is None
+    assert not (tmp_path / "backups").exists(), "预运行备份同样不得留下目录副作用"
+
+
+def test_rotate_capacity_protect_oldest_stops_without_deleting(tmp_path, monkeypatch):
+    """容量上限 + 保护的是**最老**那份 ⇒ 放回并停止，一份都不删（宁可多留）。"""
+    import monitor_tool.core.auto_backup as ab
+
+    d = tmp_path / "backups"
+    names = _mk_backups(d, 8)
+    protect = names[-1]               # 最老 = 容量循环第一个 pop 出来的候选
+    monkeypatch.setattr(ab, "AUTO_BACKUP_MAX_TOTAL_BYTES", 250)
+    ab._rotate_auto_backups(str(d), "S", keep=10, protect=protect)
+
+    left = sorted(p.name for p in d.iterdir())
+    assert protect in left, "最老的恢复源不得被删"
+    assert len(left) == 8, "保护命中即停止（不再继续删后面的旧份）；实际=%r" % (left,)

@@ -138,15 +138,15 @@ export function DevReference() {
 
         <div className="mt-4 grid gap-4 md:grid-cols-3">
           <Card hover className="flex flex-col gap-2">
-            <span className="text-body font-semibold">卡片悬停</span>
+            <span className="t-title">卡片悬停</span>
             <p className="m-0 t-xs leading-relaxed text-muted">上浮 3px + 阴影由 hairline 层升到 elevation-1，320ms 缓出；移开回落。</p>
           </Card>
           <Card dark hover className="flex flex-col gap-2">
-            <span className="text-body font-semibold">深色面板</span>
+            <span className="t-title">深色面板</span>
             <p className="m-0 t-xs leading-relaxed text-ondarkmuted">暗色下改用更深的底 + 蓝色径向光晕，悬停时阴影扩散更大。</p>
           </Card>
           <Card className="card-flat flex flex-col gap-2">
-            <span className="text-body font-semibold">状态切换</span>
+            <span className="t-title">状态切换</span>
             <p className="m-0 t-xs leading-relaxed text-muted">标签在 220ms 内完成底色与文字色交叉过渡，不做位移，避免列表抖动。</p>
             <div className="mt-1 flex gap-2">
               <Chip tone={chipDone ? 'ok' : 'warn'} onClick={() => setChipDone((v) => !v)}>

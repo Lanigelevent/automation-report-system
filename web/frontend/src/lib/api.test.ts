@@ -101,6 +101,25 @@ function resNoBody(status: number): Response {
   return new Response(null, { status })
 }
 
+/**
+ * 「头到了、体不到」：响应对象立即返回（状态/头已定），但 body 流**永不关闭** ——
+ * 只有超时 abort 时才以 abort reason 报错。
+ *
+ * 为什么需要它：真实故障里后端可能已经把响应头发回来了，但主体（日志尾部/大 JSON）
+ * 卡住不结束。若超时定时器在「头到手」就被清掉，调用方会永久停在 loading。
+ */
+function resBodyHangs(init: RequestInit): Response {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const sig = init.signal
+      if (!sig) return
+      if (sig.aborted) controller.error(sig.reason)
+      else sig.addEventListener('abort', () => controller.error(sig.reason), { once: true })
+    },
+  })
+  return new Response(stream, { status: 200 })
+}
+
 /** 断言以 ApiError 失败并返回它（顺带把非 ApiError 的失败暴露成测试失败）。 */
 async function expectApiError(p: Promise<unknown>): Promise<ApiError> {
   try {
@@ -1008,6 +1027,40 @@ describe('streamTaskEvents：失败路径与取消', () => {
     expect(c.errors[0].message).toBe('Failed to fetch')
   })
 
+  it('空闲看门狗（F2-4）：20s 无任何帧 → onError 且只报一次；心跳会重置窗口', async () => {
+    vi.useFakeTimers()
+    const m = sseManual()
+    stubFetch(() => m.res)
+    const c = collector()
+    const cancel = streamTaskEvents('t1', 0, c.handlers)
+    await settle()
+
+    // 19s 时收到一次心跳注释 ⇒ 窗口重置，不能报错
+    await vi.advanceTimersByTimeAsync(19_000)
+    m.push(': keep-alive\n\n')
+    await settle()
+    await vi.advanceTimersByTimeAsync(19_000)
+    expect(c.errors).toEqual([])
+
+    // 心跳之后再无任何帧，跨过 20s 窗口 ⇒ 必须报错并停止等待
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(c.ends).toBe(0)
+    expect(c.errors).toHaveLength(1)
+    expect(c.errors[0].message).toContain('无任何帧')
+    cancel()
+  })
+
+  it('空闲看门狗不得在 event: end 之后触发（正常终态）', async () => {
+    vi.useFakeTimers()
+    stubFetch(() => sseResponse(['event: end\n\n']))
+    const c = collector()
+    streamTaskEvents('t1', 0, c.handlers)
+    await settle()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(c.ends).toBe(1)
+    expect(c.errors).toEqual([])
+  })
+
   it('反例：data 行是坏 JSON → 中断解析并走 onError，不静默丢事件', async () => {
     stubFetch(() => sseResponse(['data: {"seq":1,"kind":"log"}\n\ndata: {坏 JSON}\n\n']))
     const c = collector()
@@ -1090,6 +1143,19 @@ describe('请求超时与调用方取消', () => {
   it('超时：窗口内无响应 → ApiError(status 0) + 超时文案，且上报离线', async () => {
     vi.useFakeTimers()
     stubHangingFetch()
+    const assertion = expectApiError(api.systemInfo())
+    await vi.advanceTimersByTimeAsync(30_000)
+    const err = await assertion
+    expect(err.status).toBe(0)
+    expect(err.message).toContain('请求超时')
+    expect(apiOffline()).toContain('请求超时')
+  })
+
+  it('头到了、体不到 → 超时窗口必须覆盖响应体读取（不得永久 loading）', async () => {
+    // 【F2-2 · 2026-12-11】旧实现 finally 里立刻 settled() ⇒ 头一到定时器就没了，
+    // body 流挂住时调用方永远等不到结果（本用例在旧实现上会一直 pending 到超时判红）。
+    vi.useFakeTimers()
+    stubFetch(({ init }) => resBodyHangs(init))
     const assertion = expectApiError(api.systemInfo())
     await vi.advanceTimersByTimeAsync(30_000)
     const err = await assertion

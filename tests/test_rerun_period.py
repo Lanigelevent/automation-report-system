@@ -228,13 +228,32 @@ def test_prune_snapshots_keeps_only_marked_files(tmp_path):
 # --------------------------------------------------------------------------- #
 # R4/R5 运行前恢复
 # --------------------------------------------------------------------------- #
+def _write_zip(path, token: str) -> None:
+    """写一个**合法 zip**（payload.txt 装 token）。
+
+    【2026-12-11 · F1-3】恢复路径新增 zip 结构完整性校验 ⇒ 走恢复链的夹具
+    必须是合法 zip；文本「内容」用 payload 承载，断言仍按内容语义比对。
+    """
+    import zipfile
+
+    with zipfile.ZipFile(str(path), "w", zipfile.ZIP_STORED) as zf:
+        zf.writestr("payload.txt", token)
+
+
+def _zip_token(path) -> str:
+    """读回 ``_write_zip`` 写入的内容 token。"""
+    import zipfile
+
+    with zipfile.ZipFile(str(path)) as zf:
+        return zf.read("payload.txt").decode("utf-8")
+
+
 def _prepare_restore(tmp_path):
-    """造一份「汇总表 + 快照」；返回 (汇总表路径, 快照路径, 汇总表内容)。"""
+    """造一份「汇总表 + 快照」；返回 (汇总表路径, 快照路径)。"""
     tpl = tmp_path / "汇总表.xlsm"
-    tpl.write_bytes("当前版本".encode("utf-8"))
+    _write_zip(tpl, "当前版本")
     snap = rerun_period.copy_snapshot(str(tpl), 1, stamp="20260101-000000-000000")
-    with Path(snap).open("wb") as fh:
-        fh.write("第1期之前".encode("utf-8"))
+    _write_zip(Path(snap), "第1期之前")
     return str(tpl), snap
 
 
@@ -246,7 +265,7 @@ def test_restore_refuses_when_snapshot_outside_backup_dir(tmp_path):
     with pytest.raises(RuntimeError):
         rerun_period.restore_snapshot_before_open(
             None, tpl, str(outside), find_open=lambda a, p: None)
-    assert open(tpl, "rb").read() == "当前版本".encode("utf-8"), "拒绝时**不得**动汇总表"
+    assert _zip_token(tpl) == "当前版本", "拒绝时**不得**动汇总表"
 
 
 def test_restore_refuses_when_workbook_has_unsaved_changes(tmp_path):
@@ -257,7 +276,7 @@ def test_restore_refuses_when_workbook_has_unsaved_changes(tmp_path):
         rerun_period.restore_snapshot_before_open(
             None, tpl, snap, find_open=lambda a, p: wb)
     assert wb.closed is False, "未保存时**不得**替用户关掉窗口"
-    assert open(tpl, "rb").read() == "当前版本".encode("utf-8"), "拒绝时**不得**动汇总表"
+    assert _zip_token(tpl) == "当前版本", "拒绝时**不得**动汇总表"
 
 
 def test_restore_closes_workbook_then_restores_file(tmp_path):
@@ -269,7 +288,7 @@ def test_restore_closes_workbook_then_restores_file(tmp_path):
     assert wb.closed is True, "必须先关闭 WPS 里打开的汇总表"
     assert res["restored"] is True
     assert res["closed"] is True
-    assert open(tpl, "rb").read() == "第1期之前".encode("utf-8")
+    assert _zip_token(tpl) == "第1期之前"
 
 
 def test_restore_message_says_cannot_undo_when_prebackup_missing():

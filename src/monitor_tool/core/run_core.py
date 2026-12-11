@@ -17,6 +17,7 @@ import openpyxl
 from monitor_tool.core.com_support import CO_E_NOTINITIALIZED, win32com
 from monitor_tool.core.constants import PROG_IDS
 from monitor_tool.core.module_autofill import autofill as _autofill_modules  # noqa: E402
+from monitor_tool.core.readback_pre import capture_pre_last_dates
 
 # 【2026-10-03 工程化轮】归一化收进 core.run_params（单一权威源，桌面面板/Web API/
 # 本入口三处共用）。保留原名再导出：PYZ 门禁按 `normalize_pdf_mode` 字节锚定本模块、
@@ -498,7 +499,7 @@ class _RunContext:
     # 所需的三个面板入参都需跨函数边界随 ctx 走（config_values / sheet_values /
     # config_label_map 既不来自 cfg 也不来自任何已有字段，只能就近 slots 化；
     # 相比给 _prepare_execution 加参数，这是零行为变更且与既有风格一致的选择）。
-    __slots__ = ("_calc_orig", "_calc_touched", "_cancelled", "_macro", "_pdf_export", "_silent_created", "_silent_orig", "_silent_row", "_t1_shift_plan", "_t2_pre_dates", "_t2_seeds", "app", "cfg_sheet", "config_label_map", "config_values", "daily_path", "dwb", "enabled_n", "export_pdf", "hooks", "intermediate_save_off", "last_save_at", "macro", "main_hwnd", "pdf_append_date", "pdf_path", "pids", "progress_cb", "random_notes", "random_seed", "random_values", "recalc_mode", "restore_snapshot", "result", "rounds", "rounds_saved", "sheet_values", "sleep_scale", "switch_entries", "template_path", "tpl_mtime0", "tpl_size0", "wb", "weather_fetch")
+    __slots__ = ("_calc_orig", "_calc_touched", "_cancelled", "_macro", "_pdf_export", "_pre_last_dates", "_silent_created", "_silent_orig", "_silent_row", "_t1_shift_plan", "_t2_pre_dates", "_t2_seeds", "app", "cfg_sheet", "config_label_map", "config_values", "daily_path", "dwb", "enabled_n", "export_pdf", "hooks", "intermediate_save_off", "last_save_at", "macro", "main_hwnd", "pdf_append_date", "pdf_path", "pids", "progress_cb", "random_notes", "random_seed", "random_values", "recalc_mode", "restore_snapshot", "result", "rounds", "rounds_saved", "sheet_values", "sleep_scale", "switch_entries", "template_path", "tpl_mtime0", "tpl_size0", "wb", "weather_fetch")
 
     # PEP 526 注解（与 __slots__ 一一对应、只注解不赋值故不冲突）：让 mypy 看见
     # setattr 形态 __init__ 写入的字段类型；result 的类型即两个分支累加事实的载体。
@@ -518,6 +519,11 @@ class _RunContext:
     # ⚠ **必须列进 __slots__**：漏列 ⇒ setattr 抛 AttributeError 被吞
     #   ⇒ 快照永远缺失 ⇒ 接线层按"缺快照"跳过**每一张表**（A 层静默不工作）。
     _t2_pre_dates: Any
+    # 【F1-1′ · 2026-12-11】宏前**日期值**基线：{表名: YYYY-MM-DD}。
+    # ⚠ 与 _t2_pre_dates 不同：那个存**列号**（A 层抽样用），这个存**日期值**（对账推进量用）。
+    # ⚠ **必须列进 __slots__**：漏列 ⇒ setattr 抛 AttributeError 被吞 ⇒ 基线永远缺失
+    #   ⇒ 对账按「无基线」跳过每一张表（F1-1′ 静默不工作）。同 _t2_pre_dates 的教训。
+    _pre_last_dates: Any
     # 【2026-10-21】A 层抽样的「按轮次种子缓存」。⚠ **必须列进 __slots__**：
     # 漏列 ⇒ `setattr` 抛 AttributeError 被吞 ⇒ 缓存每次重建 ⇒ 「同一轮内固定」
     # 这条性质**静默失效**（2026-10-21 真机日志抓出：各表种子各不相同）。
@@ -1019,6 +1025,10 @@ def run_core(cfg: RunConfig, _hooks: Any | None = None) -> RunResult:
     ctx.result.macro_repatch_error = _macro_repatch_error
     try:
         _autofill_modules_run(ctx)
+        # 【F1-1′ · 2026-12-11】宏前日期值基线：必须在任何宏调用与 wb.Save 之前，
+        # 且必须在 WPS 打开工作簿**之前**（WPS 持句柄时 openpyxl 只读可能失败；
+        # 失败返回 {} ⇒ 对账自动跳过推进量判定，不误报）。
+        ctx._pre_last_dates = capture_pre_last_dates(ctx.template_path)
         _open_session(ctx)
         # 【ADR-1 决策①】随机参数在**同一 COM 会话**内写入（S1 之后、宏之前）。
         # 零参数时立即返回 —— 既有 S1–S12 行为用例不受影响。

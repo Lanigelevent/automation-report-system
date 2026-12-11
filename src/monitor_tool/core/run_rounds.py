@@ -374,7 +374,13 @@ def _run_rounds(ctx):
     if _prerun_bk:
         print(f"预运行备份（独立于自动备份轮转池）：{_prerun_bk}")
     else:
-        print("! 预运行备份创建失败（继续运行；写盘前仍有 .自动备份_ 兜底）。")
+        # 【2026-12-11 · F1-5′】与单趟同口径：必须进用户可见通道（结果对象 ⇒ 摘要），
+        # 不能只 print（console=False 的交付形态里 print 不进摘要）。
+        _msg = "预运行备份创建失败（继续运行；写盘前仍有 .自动备份_ 兜底）"
+        print("! %s。" % _msg)          # 保留 stdout（Web 实时日志要能看到）
+        _disk_log("! %s\n" % _msg)      # 落盘留痕
+        if ctx.result is not None:
+            ctx.result.backup_warnings.append(_msg)
     for _idx in range(1, rounds + 1):
         _tmr = _StageTimer()
         _go_on, _fatal, _date = _round_append(ctx, _idx, rounds, _tmr)
@@ -508,7 +514,13 @@ def _maybe_intermediate_save(ctx) -> bool:
         if bk:
             print("  [中间落盘] 写前自动备份：%s" % bk)
         else:
-            print("  [中间落盘] 写前自动备份失败（不影响本次落盘）")
+            # 【2026-12-11 · F1-5′】与收尾保存同口径进结果对象；循环里每轮都会走到
+            # ⇒ 必须去重（否则摘要里重复 N 条同一告警）。
+            _msg = "写前自动备份失败（不影响本次落盘）"
+            print("  [中间落盘] %s" % _msg)    # 保留 stdout（Web 实时日志要能看到）
+            _disk_log("! [中间落盘] %s\n" % _msg)
+            if ctx.result is not None and _msg not in ctx.result.backup_warnings:
+                ctx.result.backup_warnings.append(_msg)
         _safe_com_op(ctx.wb.Save, main_hwnd=ctx.main_hwnd, pid_set=ctx.pids)
         ctx.rounds_saved = done
         ctx.last_save_at = time.time()

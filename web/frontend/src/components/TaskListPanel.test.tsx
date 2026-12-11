@@ -86,14 +86,19 @@ describe('TaskListPanel · 无事可清时按钮必须置灰', () => {
     expect(purgeBtn().getAttribute('title')).toBe('当前没有可清空的记录')
   })
 
-  it('⚠ 盘点拿不到 → 置灰 + 点不动（宁可点不动，也不做无依据的破坏）', async () => {
+  it('⚠ 盘点拿不到 → 不做破坏，但按钮可点重试并出声（不能永久置灰装作还在加载）', async () => {
+    // 2026-12-07 行为变更（UI 审查）：原先失败也置 null ⇒ 按钮永久置灰且提示
+    // 「正在读取可清空内容…」，用户以为还在加载、再也点不动。现在区分「读取失败」：
+    // 按钮放开、title 说明失败、点击重新盘点；仍然**不做破坏**（不弹框、不调 purge）。
     mocked.maintenanceRecords.mockRejectedValue(new Error('后端 500'))
     render()
-    await waitFor(() => expect(purgeBtn().disabled).toBe(true))
-    expect(purgeBtn().getAttribute('title')).toBe('正在读取可清空内容…')
+    await waitFor(() => expect(purgeBtn().disabled).toBe(false))
+    expect(purgeBtn().getAttribute('title')).toBe('读取盘点失败，点此重试')
     fireEvent.click(purgeBtn())
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(mocked.purgeRecords).not.toHaveBeenCalled()
+    // 失败必须出声：点了「重试」毫无反应会让人以为界面卡死
+    await waitFor(() => expect(toastTexts().some((t) => t.includes('读取盘点失败'))).toBe(true))
   })
 
   it('⚠ 打开时二次盘点失败 → 不弹框（不能拿旧数字当依据去做破坏）', async () => {

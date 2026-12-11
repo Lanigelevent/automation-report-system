@@ -114,14 +114,14 @@ export function WeatherSettingsCard({ templates }: { templates: TemplateItem[] }
         }
       />
 
-      <p className="muted">
+      <p className="m-0 t-body">
         天气数据由汇总表内嵌的宏在运行期取数并写入「天气查询」表；这里只负责
         <strong>要不要取</strong>与<strong>问哪几家</strong>。取不到的那一期会留空，
         工具不会拿上一期的旧值冒充本期。
       </p>
 
       {templates.length > 1 && (
-        <div className="row" role="group" aria-label="选择汇总表">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="选择汇总表">
           {templates.map((t) => (
             <Button
               key={t.id}
@@ -137,14 +137,14 @@ export function WeatherSettingsCard({ templates }: { templates: TemplateItem[] }
       )}
 
       {!snap && !busy && (
-        <p className="warn" role="alert">
+        <p className="m-0 t-body text-danger" role="alert">
           {error || '读不到这份表的配置（可能是没有配置表）'}
         </p>
       )}
 
       {snap && (
         <>
-          <div className="row" role="group" aria-label="天气来源开关">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="天气来源开关">
             {SWITCH_KEYS.map((key) => (
               <Button
                 key={key}
@@ -160,7 +160,7 @@ export function WeatherSettingsCard({ templates }: { templates: TemplateItem[] }
               </Button>
             ))}
           </div>
-          <div className="row">
+          <div className="flex flex-wrap items-center gap-2">
             <Button disabled={busy} onClick={() => setAll(true)}>
               全部开启天气 API
             </Button>
@@ -169,14 +169,14 @@ export function WeatherSettingsCard({ templates }: { templates: TemplateItem[] }
             </Button>
           </div>
           {error && (
-            <p className="warn" role="alert">
+            <p className="m-0 t-body text-danger" role="alert">
               {error}
             </p>
           )}
         </>
       )}
 
-      <p className="muted small">
+      <p className="m-0 t-caption">
         联网说明：本工具自身不发送天气请求——天气由汇总表内的宏发出。把天气取数搬进软件本身
         （软件取数后写回天气表）正在进行中，接线后这里会出现「由谁取数」的选择；
         那是运行期参数，不会写进您的模板。

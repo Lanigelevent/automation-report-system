@@ -363,7 +363,7 @@ export function Dashboard({
                   <span className="row-file-icon !h-9 !w-9" aria-hidden="true"><Icons.doc className="h-[18px] w-[18px]" /></span>
                   <Icons.chevronRight className="card-arrow mt-1 h-4 w-4 text-muted2" />
                 </div>
-                <span className="text-body font-semibold">{r.title}</span>
+                <span className="t-title">{r.title}</span>
                 <span className="row-meta">
                   {projectName(projects, r.projectId)} · {fmtRelative(r.deliveredAt)}
                 </span>

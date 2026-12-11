@@ -68,14 +68,17 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onGen
   const running = task ? isTaskRunning(task.status) : false
 
 
-  // 订阅事件流：只在任务进行中挂载，终态自动断开。
+  // 订阅事件流：进行中挂载长连接；**终态任务也连一次** —— 后端对终态任务不占线程，
+  // 写完历史就 `event: end` 返回（见 api/tasks.py 的 `rt is None` 分支）。
+  // 此前终态直接 return，导致「任务已结束」后执行日志恒为空：用户看不到失败前
+  // 最后几行日志，只能看到一句「任务已结束」。
   // 2026-10-04 R1 修复 F3：此前 onError 只追加一行「事件流中断」，从不重连——
   // 而页头宣称「支持断线按 seq 续传」。现在实现真重连：cursor 由 onEvent 维护，
   // 中断后按 seq 续传（最多 5 次、退避 1s/2s/3s/4s/5s），兑现宣称的语义。
   // 2026-10-04 R1 修复 F12：日志数组截断至最近 400 条（此前无上限，长任务 O(n) 增长）。
   useEffect(() => {
     if (!taskId || !task) return
-    if (!isTaskRunning(task.status)) return
+    const terminal = !isTaskRunning(task.status)
 
     setLive({
       status: task.status,
@@ -109,7 +112,8 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onGen
      *   · `attempt < 5` —— 退避上限，失败要如实说"请刷新页面"，不能无限刷。
      */
     function onDisconnect(reason: string, attempt: number) {
-      if (stopped || doneSeen) return
+      // 终态任务的连接是「一次回放」：正常 EOF 就是拿完了，不算中断、不重连。
+      if (stopped || doneSeen || terminal) return
       const es = --errSeqRef.n
       const canRetry = attempt < 5
       setLive((prev) => ({
@@ -189,8 +193,15 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onGen
 
   /* ---------- 移动端吸附栏：按任务状态给出唯一主操作 ---------- */
   useEffect(() => {
+    // 列表模式（无 taskId）不挂吸附栏：列表自己有空态主按钮，底部再常驻一条
+    // 「去导入数据」是重复且误导的（此前实测任务列表页底部一直显示它）。
+    if (!taskId) {
+      setActionBar(null)
+      return
+    }
     if (!task) {
-      setActionBar({ label: '去导入数据', onClick: () => onNavigate('import') })
+      // 详情加载中：等任务到了再决定主操作，别先闪一条「去导入数据」。
+      setActionBar(null)
       return
     }
     if (running) {

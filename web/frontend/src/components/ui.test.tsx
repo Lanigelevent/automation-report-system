@@ -50,7 +50,27 @@ describe('ConfirmDialog · ESC 与忙碌保护', () => {
     expect(onCancel).not.toHaveBeenCalled()
   })
 
-  it('打开时锁 body 滚动，关闭后还原', async () => {
+  it('Shell 内：锁的是真实滚动容器 .scroll-area（不是 body）', async () => {
+    // 【F2-3 · 2026-12-11】页面实际滚动的是 Shell 的 main.scroll-area；旧实现锁 body
+    // ⇒ 弹层打开时背后照样能滚。判据钉在真实滚动容器上，且 body 不得被误锁。
+    const { rerender } = renderWithProviders(
+      <div className="scroll-area" data-testid="scroller">
+        <ConfirmDialog open title="t" onConfirm={vi.fn()} onCancel={vi.fn()}>x</ConfirmDialog>
+      </div>,
+    )
+    const scroller = screen.getByTestId('scroller')
+    expect(scroller.style.overflow).toBe('hidden')
+    expect(document.body.style.overflow).not.toBe('hidden')
+
+    rerender(
+      <div className="scroll-area" data-testid="scroller">
+        <ConfirmDialog open={false} title="t" onConfirm={vi.fn()} onCancel={vi.fn()}>x</ConfirmDialog>
+      </div>,
+    )
+    await waitFor(() => expect(scroller.style.overflow).not.toBe('hidden'))
+  })
+
+  it('没有 .scroll-area 祖先时回落锁 body（Shell 外的调用点）', async () => {
     const { rerender } = renderWithProviders(
       <ConfirmDialog open title="t" onConfirm={vi.fn()} onCancel={vi.fn()}>x</ConfirmDialog>,
     )
@@ -176,6 +196,24 @@ describe('Segmented · 方向键（F9 WAI-ARIA tabs 键盘模式）', () => {
     )
     fireEvent.keyDown(screen.getByRole('tab', { name: '全簿重算' }), { key: 'a' })
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('给了 panelId ⇒ 每个页签带 aria-controls 与稳定 id（tabpanel 语义齐备）', () => {
+    // 【F2-5 · 2026-12-11】tablist/tab 之前没有任何关联内容面板的语义；
+    // 调用方提供 panelId 后必须能通过 aria-controls 追到那个 role=tabpanel。
+    renderWithProviders(
+      <div>
+        <Segmented options={OPTIONS} value="full" onChange={() => {}} ariaLabel="刷新强度"
+                   panelId="p1" />
+        <div role="tabpanel" id="p1" aria-labelledby="p1-tab-full">内容</div>
+      </div>,
+    )
+    for (const o of OPTIONS) {
+      const tab = screen.getByRole('tab', { name: o.label })
+      expect(tab.getAttribute('aria-controls')).toBe('p1')
+      expect(tab.id).toBe(`p1-tab-${o.value}`)
+    }
+    expect(screen.getByRole('tabpanel')).toBeTruthy()
   })
 })
 

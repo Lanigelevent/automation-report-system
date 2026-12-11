@@ -76,17 +76,25 @@ def _check(case: str, tmp_path: Path) -> None:
 
 
 def test_rounds3_behaviour_unchanged(tmp_path):
-    """逐轮 3 期 + PDF：宏调用 3 次、保存 1 次、rounds_done=3、导出 1 份。"""
+    """逐轮 3 期 + PDF：宏调用 3 次、保存 1 次、rounds_done=3、导出 1 份。
+
+    本函数**不是零断言**：断言由 ``_check`` 的快照 diff 承载（与改前逐字一致）。
+    """
     _check("rounds3", tmp_path)
 
 
 def test_single_behaviour_unchanged(tmp_path):
-    """单趟 1 期：宏调用 1 次、无 PDF。"""
+    """单趟 1 期：宏调用 1 次、无 PDF。
+
+    本函数**不是零断言**：断言由 ``_check`` 的快照 diff 承载（与改前逐字一致）。
+    """
     _check("single", tmp_path)
 
 
 def test_rounds1_grid_writes_unchanged(tmp_path):
     """带真实网格的场景：**单元格写入流水**必须与快照逐条一致（含行列与最终值）。
+
+    本函数**不是零断言**：断言由 ``_check`` 的快照 diff 承载（含写入流水逐条比对）。
 
     这是本轮（TODO R7）的核心价值：其余场景只能抓"宏调了几次、result 对不对"，
     抓不到「次数都对、值却写到了别的行/列」—— 而那正是拆分 `run_core` 时最容易出的事故。
@@ -96,7 +104,10 @@ def test_rounds1_grid_writes_unchanged(tmp_path):
 
 
 def test_save_fail_behaviour_unchanged(tmp_path):
-    """保存失败：异常类型不变（PermissionError），且 `saved_ok` 为假（不得报纯成功）。"""
+    """保存失败：异常类型不变（PermissionError），且 `saved_ok` 为假（不得报纯成功）。
+
+    本函数**不是零断言**：断言由 ``_check`` 的快照 diff 承载（与改前逐字一致）。
+    """
     _check("save_fail", tmp_path)
 
 

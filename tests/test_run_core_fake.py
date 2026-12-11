@@ -185,6 +185,9 @@ class FakeHooks:
         self.macro_calls = []
         self.saved = {"wb": 0, "dwb": 0}
         self.pdf_exports = []
+        # 【2026-12-11 · ADR-6】分派观察点：记录每次导出入参里的 pdf_mode
+        # （供「默认 com / dialog 分派 / 非法值回落 com」这类**行为**判据断言）。
+        self.pdf_modes = []
         # start_app 调用计数（C21 守卫的判别力所在：模板不存在时必须为 0，
         # 证明「先启动 WPS 再报错」已除；正向对照里又须 >=1，排除恒 0 假绿）
         self.start_app_calls = 0
@@ -248,6 +251,7 @@ class FakeHooks:
 
         pdf_error 非空时改为抛错，用于验证「导出失败不影响数据落盘」这一 fail-soft 声明。
         """
+        self.pdf_modes.append(pdf_mode)
         def _fake_export(app, main_hwnd, pid_set, pdf_path, wb_target):
             if self.pdf_error is not None:
                 raise self.pdf_error
@@ -2088,6 +2092,7 @@ def test_dispatch_runs_before_first_save(tmp_path):
         config_values={}, sheet_values={}, config_label_map={},
         daily_path=daily, export_pdf=False, rounds=1, hooks=hooks)
     _no_exception(err)
+    assert hooks.seq, "前置：fake 链路必须留下事件序列（否则顺序判据失去观察点）"
     _assert_runs_before_save(hooks.seq, "单趟")
 
     # ---- 逐轮（K=3，走 _run_rounds 分支）----

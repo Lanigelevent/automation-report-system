@@ -285,7 +285,8 @@ def test_b6_message_is_honest_when_prebackup_failed(env, monkeypatch):
     from monitor_tool.core import backup as core_backup
 
     # 让"恢复前的自动备份"失败（磁盘满 / 备份目录不可写时的真实情形）
-    monkeypatch.setattr(core_backup, "_backup_template_before_write", lambda p: None)
+    monkeypatch.setattr(core_backup, "_backup_template_before_write",
+                        lambda p, **k: None)   # protect= 关键字由恢复路径传入
 
     _logs, shown = _run_gui_restore_capture(env["tpl"], env["old_auto"], "恢复")
     body = "\n".join(m for _t, m in shown)

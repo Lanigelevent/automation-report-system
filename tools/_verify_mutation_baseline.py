@@ -88,6 +88,9 @@ except Exception as _exc:  # noqa: BLE001 — 读不到 runner ⇒ 判据①判�
 #: 试点范围（= runner ``_MODULES`` 的两个判官模块）。增删模块必须同改这里与 runner。
 EXPECTED_MODULES = (
     "src/monitor_tool/core/readback.py",
+    # 【2026-12-11 · F1-2 行数债拆】备份创建/轮转从 macro_patch 搬到 auto_backup；
+    #   算子覆盖面随代码走（不登记 = 30 个算子从变异目录静默消失）。
+    "src/monitor_tool/core/auto_backup.py",
     "src/monitor_tool/core/limit_judge.py",
     # 【§431】再扩到**双轨等价判据本体**（`dual_track`）：它不跑生产路径，但所有跨轨结论
     #   都经它；判反一格的方向是"把不等价判成等价"（假绿）或把正常抽样差异判成红（假红）。
@@ -630,6 +633,8 @@ EXPECTED_TESTS = {
     # 【§439】摘要文案的分支判据在回读摘要套件（RunResult 段）。
     "src/monitor_tool/core/run_result_summary.py": (
         "tests/test_readback_summary.py",
+        # 【2026-12-11 · F1-5′】backup_warnings 的摘要消费判据。
+        "tests/test_backup_failure_visibility.py",
     ),
     # 【§441】纯 JS 文本助手的行为判据已并入模板宏套件（含原有 brace_extract 用例）。
     "src/monitor_tool/core/template_js_text.py": (
@@ -645,6 +650,12 @@ EXPECTED_TESTS = {
     ),
     # 【§444】OOXML 部件保全/宏回注/引用闸门的专用判据在保全套件。
     "src/monitor_tool/core/macro_patch.py": (
+        "tests/test_write_parts_preserved.py",
+    ),
+    # 【2026-12-11】F1-2 拆分后的备份判别面（轮转保留 / 截断与完整性 / 部件保全）。
+    "src/monitor_tool/core/auto_backup.py": (
+        "tests/test_backup_retention.py",
+        "tests/test_backup_truncated_source.py",
         "tests/test_write_parts_preserved.py",
     ),
     # 【§445】幻影列/规模护栏的阈值与便宜筛判据在规模预算套件。
@@ -778,6 +789,8 @@ EXPECTED_TESTS = {
         "tests/test_run_core_resilience.py",
         "tests/test_run_core_pdf_name.py",
         "tests/test_run_snapshot.py",
+        # 【2026-12-11 · F1-5′】备份失败告警与去重的行为判据。
+        "tests/test_backup_failure_visibility.py",
     ),
     # 【§396】参数值域校验的判别力口径：域校验专套（§389 补的 32 条）+ 跨端一致性 +
     #   配置随机参数 + 主链纯函数。§396 新增的 4 条分落在前两个文件里。
@@ -860,6 +873,8 @@ EXPECTED_TESTS = {
     "src/monitor_tool/core/run_session.py": (
         "tests/test_run_core_resilience.py",
         "tests/test_run_core_fake.py",
+        # 【2026-12-11 · F1-5′】收尾保存的备份失败告警判据。
+        "tests/test_backup_failure_visibility.py",
     ),
     # 【§408】落盘层的判别面 = 宏完整性/修复主套件 + donor 信任 + donor 选择 +
     #   宏关系双形态 + 宏入口解析 + 受影响选择 + 依赖方向七套。
@@ -1079,6 +1094,8 @@ SCORE_FLOORS = {
     #   72/82 = 0.8780 ⇒ 82 × (1 − 0.87) = 10.66 ⇒ 反推可容忍存活数恰为 10（= 当前存活数）；
     #   再冒第十一条 ⇒ 71/82 = 0.8659 < 0.87 ⇒ 判红。**不是放宽判据能力，是分母变大。**
     "src/monitor_tool/core/macro_patch.py": 0.87,
+    # 【2026-12-11 · F1-2】auto_backup 实测 **20/20 = 1.0000**（零存活）⇒ 下限锁 1.0。
+    "src/monitor_tool/core/auto_backup.py": 1.0,
     # 【§445】template_health 实测 **18/18 = 1.0000**（零存活）⇒ 下限锁 1.0：
     #   双阈值/等号侧/便宜筛/昂贵 reader 调用与否全部可离线判定，无等价体余地。
     "src/monitor_tool/core/template_health.py": 1.0,
@@ -1318,7 +1335,13 @@ MIN_MUTANTS = {
     # 【§443】并入时实测 18 个（比较 8 / 布尔 7 / 去 not 3）。
     "src/monitor_tool/core/settings.py": 18,
     # 【§444】并入时实测 79 个（比较 40 / 布尔 24 / 去 not 15）。
-    "src/monitor_tool/core/macro_patch.py": 79,
+    # 【2026-12-11 · F1-2】79 → **69**：备份创建/轮转/预运行快照搬到 auto_backup，
+    #   约 10 个算子随代码走（不是目录变窄）；auto_backup 单独登记，总数不减。
+    "src/monitor_tool/core/macro_patch.py": 69,
+    # 【2026-12-11 · F1-2】并入时实测 **20** 个（比较 9 / 布尔 6 / 去 not 5）；
+    #   首跑 0.55 后补 5 条行为判据（protect 只保选中份 / 容量等号侧 / 最老即恢复源
+    #   放回并停 / 缺失路径无目录副作用）⇒ 20/20 零存活。
+    "src/monitor_tool/core/auto_backup.py": 20,
     # 【§445】并入时实测 18 个（比较 8 / 布尔 7 / 去 not 3）。
     "src/monitor_tool/core/template_health.py": 18,
     # 【§446】并入时实测 6 个（比较 6）。

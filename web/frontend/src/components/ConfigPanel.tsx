@@ -10,8 +10,8 @@
  * 故仍保留原语义 —— 用户没手动点过时，一旦有批次了会自动收起；
  * 手动点过之后就不再被自动改回去。
  */
-import { useState } from 'react'
-import { Card } from './ui'
+import { useCallback, useState } from 'react'
+import { Card, ConfirmDialog } from './ui'
 import { TemplateConfigPanel } from './TemplateConfigPanel'
 import { RunParamsFields } from './RunParamsFields'
 import { fmtSize } from '../lib/format'
@@ -51,6 +51,11 @@ export function ConfigPanel({
   onChanged: (scope?: SharedDataKey[]) => void
 }) {
   const [open, setOpen] = useState<boolean | null>(null)
+  // 切换汇总表会整份重载配置：面板里有未保存改动时必须先问一句（此前直接切，改动静默丢失）。
+  const [dirtyCount, setDirtyCount] = useState(0)
+  const [pendingTpl, setPendingTpl] = useState<string | null>(null)
+  // 稳定引用：子组件把它放进 effect 依赖，内联箭头会让那个 effect 每次渲染都重跑。
+  const handleDirtyCount = useCallback((n: number) => setDirtyCount(n), [])
   const reallyOpen = open ?? defaultOpen
   const tplName = templates.find((t) => t.id === templateId)?.name ?? '未选模板'
 
@@ -118,7 +123,11 @@ export function ConfigPanel({
             id="tpl"
             className="field"
             value={templateId}
-            onChange={(e) => onTemplateId(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value
+              if (dirtyCount > 0 && next !== templateId) { setPendingTpl(next); return }
+              onTemplateId(next)
+            }}
           >
             <option value="">（未选择）</option>
             {templates.map((t) => (
@@ -180,7 +189,25 @@ export function ConfigPanel({
         randomValues={runParams.randomParams ?? {}}
         onRandomValuesChange={(next) => onSave({ randomParams: next })}
         thresholdMm={thresholdMm}
+        onDirtyCount={handleDirtyCount}
       />
+
+      <ConfirmDialog
+        open={pendingTpl !== null}
+        title="放弃未保存的改动？"
+        confirmLabel="放弃改动并切换"
+        onCancel={() => setPendingTpl(null)}
+        onConfirm={() => {
+          const id = pendingTpl
+          setPendingTpl(null)
+          if (id !== null) onTemplateId(id)
+        }}
+      >
+        <p className="m-0">
+          当前汇总表有 <b>{dirtyCount}</b> 项改动尚未保存。切换到另一份汇总表会
+          <b>丢弃这些改动</b>（不会写回任何文件）。
+        </p>
+      </ConfirmDialog>
 
       <div className="rule my-5" />
 

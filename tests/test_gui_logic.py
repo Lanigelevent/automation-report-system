@@ -642,55 +642,67 @@ def test_run_core_daily_linkage_structure():
     #     → tests/test_run_core_fake.py::test_save_is_wrapped_by_safe_com_op
 
 
-def test_run_core_pdf_export_structure():
-    """结构守卫：run_core 必须在日报表联动刷新后、汇总表保存前导出 PDF，且导出失败 fail-soft
-    （不影响数据落盘），保存/关闭用 _safe_com_op 包裹以抗 PDF 后残留模态框导致的 COM 拒绝。
+def test_run_core_pdf_export_behavior(tmp_path):
+    """行为守卫：PDF 导出经注入的 exporter seam（按归一化后的 pdf_mode 分派），失败不阻断落盘。
 
-    【性能诊断轮更新】导出改为**按 pdf_mode 分派**：dialog→export_pdf_via_wps_ui（与手动
-    导出一致但抢焦点）；com→export_pdf_via_com（默认，无弹窗、不抢焦点、快约 15×）。
-    二者均为同一 WPS 渲染引擎。故断言从「直接调用某函数」改为「经 _pdf_export 分派」。
-
-    【阶段 2 / PDF 默认切换更新】
-      * 单趟主链路已搬到模块级 _run_single，调用点写成 ctx._pdf_export(ctx.app, ...)。
-      * 非法 pdf_mode 的回落值由 dialog 改为 com（PDF 默认切换），该回落语义由
-        tests/test_run_core_pure.py::normalize_pdf_mode 的单测覆盖，
-        本处只守卫「run_core 确实调用 normalize_pdf_mode 做归一化」。
-
-    【阶段 3 更新】逐轮分支也已搬到模块级 _run_rounds，调用点同样写成
-    ctx._pdf_export(...)。至此两个分支写法统一，断言不再需要区分裸名与 ctx 名。
-
-    PASS 文案（迁移前 `_ok` 记录）：run_core PDF 导出结构守卫通过(pdf_mode 分派)
+    【2026-12-11 · ADR-6 行为化】原实现读 run_core 源码字面（`_pdf_export(...)` /
+    `normalize_pdf_mode(cfg.pdf_mode)` / 源里不得出现 `ExportAsFixedFormat(` …）。
+    这些字面随纯搬迁就会消失，与用户可见行为无关。现改为真跑 fake 主链路：
+      · 单趟（com 默认）⇒ exporter 收到 "com"，导出 1 份；
+      · 逐轮 rounds=2 ⇒ 两处调用点都走 exporter，各导出 1 份；
+      · 非法模式 ⇒ 归一化后仍以 "com" 进入 exporter（回落是**行为**，不是字面）；
+      · 导出抛错 ⇒ 数据照常保存（fail-soft）且 result.pdf_failed 置位。
+    命名口径（_get_query_date）由 tests/test_run_core_pdf_name.py 覆盖。
     """
-    exec_src, all_src = _run_core_sources()
-    checks = [
-        ("导出经 _pdf_export 分派(单趟与逐轮两处调用点，均 ctx.* 形式)",
-         "_pdf_export(ctx.app, ctx.main_hwnd, ctx.pids, _pdf_out, ctx.dwb)" in all_src
-         and "_pdf_export(ctx.app, ctx.main_hwnd, ctx.pids, _round_pdf, ctx.dwb)" in all_src),
-        ("入口前先经 normalize_pdf_mode 归一化（非法值回落语义见纯函数单测）",
-         # 方案 C 后参数取自 RunConfig 对象，故写成 cfg.pdf_mode
-         "normalize_pdf_mode(cfg.pdf_mode)" in exec_src),
-        ("两种入口均注册(dialog / com 直出，分派在 RunHooks.pdf_exporter)",
-         "hooks.pdf_exporter(pdf_mode)" in exec_src
-         and "export_pdf_via_wps_ui if pdf_mode == \"dialog\" else export_pdf_via_com" in all_src),
-        ("run_core 自身不直接调 COM 接口(封装在 wps_automation 内)",
-         "ExportAsFixedFormat(" not in all_src),
-        ("PDF 导出含失败保护(try/except 包裹)",
-         "导出 PDF 失败" in all_src),
-        ("按天气查询日期命名(_get_query_date)",
-         "_get_query_date(" in all_src),
-    ]
-    failed = _failed(checks)
-    assert not failed, "run_core PDF 导出结构守卫未通过(pdf_mode 分派)：%s" % ("、".join(failed),)
+    import test_run_core_fake as tcf
 
-    # 【2026-10-09 · ADR-6 R2 第二阶段前置】另删去两个会被 S13–S15 下沉误伤的断言：
-    #   · "PDF 导出在汇总表保存之前"：exec_src.index(...) 秩序锚——保存字面一旦搬出
-    #     run_core 本体，index() 抛 ValueError（假崩）。该不变量（跑数/导出早于首次保存）
-    #     已由 test_run_core_fake.py::test_dispatch_runs_before_first_save 以**运行时
-    #     事件序列**守护，强于字面次序。
-    #   · "保存/关闭用 _safe_com_op 包裹"：四个 exec_src 字面锚。改由
-    #     test_run_core_fake.py::test_save_is_wrapped_by_safe_com_op
-    #     （monkeypatch 掉包装即判红）+ ::test_s13_s14_s15_backup_save_close_causality
-    #     （closes == [False] 证明关闭不再二次写盘）守护。
+    def _run(tp, **kw):
+        hooks = kw.pop("hooks")
+        return tcf._run_quiet_res(
+            template_path=tp, macro="MF_AppendNextDateColumn",
+            config_values={}, sheet_values={}, config_label_map={},
+            export_pdf=True, hooks=hooks, **kw)
+
+    # 单趟：默认模式 = com，导出 1 份
+    tpl, daily = tcf._make_files(tmp_path)
+    h = tcf.FakeHooks()
+    err, h, _out, res = _run(tpl, daily_path=daily, rounds=1, hooks=h)
+    tcf._no_exception(err)
+    assert h.pdf_modes == ["com"], "单趟默认模式必须是 com；实际=%r" % (h.pdf_modes,)
+    assert len(h.pdf_exports) == 1 and res.pdf_exported == 1, "单趟应导出 1 份"
+
+    # 逐轮：两处调用点都走 exporter（每轮一份）
+    d2 = tmp_path / "case_rounds"
+    d2.mkdir()
+    # 逐轮两轮必须拿到**不同日期**，否则重名 PDF 守卫会只导出 1 份（见 test_case11）
+    tpl2, daily2, _cfg2, h2 = tcf._rich_setup(
+        d2, macro_ret_seq=["2021-12-19", "2021-12-20"])
+    err2, h2, _o2, res2 = _run(tpl2, daily_path=daily2, rounds=2,
+                               pdf_mode="com", recalc_mode="full", hooks=h2)
+    tcf._no_exception(err2)
+    assert h2.pdf_modes == ["com"], "逐轮同样经 exporter seam；实际=%r" % (h2.pdf_modes,)
+    assert len(h2.pdf_exports) == 2, "rounds=2 应导出 2 份（逐轮调用点确实在导出）"
+
+    # 非法模式：归一化回落 com（行为判据，替代 normalize_pdf_mode(cfg.pdf_mode) 字面锚）
+    d3 = tmp_path / "case_bad_mode"
+    d3.mkdir()
+    tpl3, daily3 = tcf._make_files(d3)
+    h3 = tcf.FakeHooks()
+    err3, h3, _o3, _r3 = _run(tpl3, daily_path=daily3, rounds=1,
+                              pdf_mode="bogus", hooks=h3)
+    tcf._no_exception(err3)
+    assert h3.pdf_modes == ["com"], "非法 pdf_mode 必须回落 com；实际=%r" % (h3.pdf_modes,)
+
+    # fail-soft：导出抛错 ⇒ 数据照常保存，结果如实标记失败
+    d4 = tmp_path / "case_pdf_err"
+    d4.mkdir()
+    tpl4, daily4 = tcf._make_files(d4)
+    h4 = tcf.FakeHooks(pdf_error=RuntimeError("模拟导出失败"))
+    err4, h4, _o4, res4 = _run(tpl4, daily_path=daily4, rounds=1, hooks=h4)
+    tcf._no_exception(err4)
+    assert h4.saved["wb"] >= 1, "PDF 失败不得阻断数据落盘"
+    assert res4.pdf_failed is True, "导出失败必须在结果对象里如实置位"
+    assert res4.pdf_exported == 0
 
 
 def test_stage_timer():

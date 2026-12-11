@@ -80,6 +80,7 @@ from monitor_tool.core.template_recog import (
 )
 from monitor_tool.utils import perf_probe as _perf
 from monitor_tool.utils import perf_switches
+from monitor_tool.utils.log import _disk_log
 from monitor_tool.wps import com_guard
 from monitor_tool.wps.wps_com import _safe_com_op
 from monitor_tool.wps.wps_window import (
@@ -841,7 +842,12 @@ def _finalize_session(ctx, fatal_err) -> RunResult:
         if bk:
             print(f"写前自动备份：{bk}")
         else:
-            print("! 写前自动备份失败（不影响保存）")
+            # 【2026-12-11 · F1-5′】备份失败必须进摘要（只 print 时用户看不到）。
+            _msg = "写前自动备份失败（不影响保存）"
+            print("! %s" % _msg)            # 保留 stdout（Web 实时日志要能看到）
+            _disk_log("! %s\n" % _msg)
+            if ctx.result is not None:
+                ctx.result.backup_warnings.append(_msg)
         _safe_com_op(wb.Save, main_hwnd=main_hwnd, pid_set=pids)
         wb_saved = True
         print("汇总表已保存。")
@@ -892,7 +898,8 @@ def _finalize_session(ctx, fatal_err) -> RunResult:
         _rb_expected = result.appended_dates[-1] if result.appended_dates else None
         try:
             result.readback = verify_append_readback(
-                template_path, sheet_names=_rb_names, expected_last_date=_rb_expected)
+                template_path, sheet_names=_rb_names, expected_last_date=_rb_expected,
+                pre_last_dates=getattr(ctx, "_pre_last_dates", None))
         except Exception as e:  # 双保险（verify 内部已软着陆，防未来重构引入抛点）
             result.readback = ReadbackReport(error="对账过程异常（%s: %s）" % (type(e).__name__, e))
         # 【R2-1 · 2026-10-19】值级回读（**2026-10-20 升半开档**：V1/V2 进 outcome=warn）。

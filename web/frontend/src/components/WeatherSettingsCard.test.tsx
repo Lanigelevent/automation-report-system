@@ -98,7 +98,10 @@ describe('WeatherSettingsCard · 开关状态与写入', () => {
     vi.mocked(api.saveTemplateConfig).mockRejectedValue(new Error('文件已被 WPS 改动（409）'))
     renderWithProviders(<WeatherSettingsCard templates={templates} />)
     fireEvent.click(await screen.findByRole('button', { name: /全部开启天气 API/ }))
-    const box = await screen.findByRole('alert')
+    // 2026-12-07 起错误 toast 也在 role=alert 容器里（assertive），页面上可能同时有
+    // 两个 alert ⇒ 取面板上那条（带「重新读取」指引的）。
+    const boxes = await screen.findAllByRole('alert')
+    const box = boxes.find((b) => b.textContent?.includes('重新读取')) ?? boxes[0]
     expect(box.textContent).toContain('文件已被 WPS 改动')
     expect(box.textContent).toContain('重新读取')
     // 覆盖只在"读回之后"发生 ⇒ 失败后不得偷改快照

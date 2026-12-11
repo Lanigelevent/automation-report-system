@@ -157,6 +157,26 @@ DECLARED_PAIRS = (
      "fg_src": ("util", "text-ondarkmuted"), "bg_src": ("bg", ".glass-dark", "--c-tile"),
      "bg_alpha": 0.86, "bg_alpha_dark": 0.78, "bg_over": "--c-canvas",
      "why": "tokenized 的次要白（面板上未选中/辅助信息）"},
+    # —— toast 深底上的语义色（2026-12-07 新增）——
+    # 为什么单列：toast 底恒为 --c-tile（深色），若直接用主题语义色，浅色主题下
+    # ok/warn/danger 实测只有 3.32 / 3.52 / 3.41:1（14px 需 4.5），撤销按钮的
+    # blue-accent 也只有 4.46:1 —— 恰恰是用户最需要读的"成功/失败/警告"回执。
+    {"name": "toast 成功色 · toast 深底", "fg": "--c-ok-on-dark", "bg": "--c-tile",
+     "fg_src": ("color", ".toast-item .text-ok", "--c-ok-on-dark"),
+     "bg_src": ("bg", ".toast-item", "--c-tile"),
+     "why": "浅色主题的 --c-ok 压深底只有 3.32:1"},
+    {"name": "toast 告警色 · toast 深底", "fg": "--c-warn-on-dark", "bg": "--c-tile",
+     "fg_src": ("color", ".toast-item .text-warn", "--c-warn-on-dark"),
+     "bg_src": ("bg", ".toast-item", "--c-tile"),
+     "why": "浅色主题的 --c-warn 压深底只有 3.52:1"},
+    {"name": "toast 危险色 · toast 深底", "fg": "--c-danger-on-dark", "bg": "--c-tile",
+     "fg_src": ("color", ".toast-item .text-danger", "--c-danger-on-dark"),
+     "bg_src": ("bg", ".toast-item", "--c-tile"),
+     "why": "浅色主题的 --c-danger 压深底只有 3.41:1"},
+    {"name": "toast 撤销按钮 · toast 深底", "fg": "--c-blue-on-dark", "bg": "--c-tile",
+     "fg_src": ("color", ".toast-action", "--c-blue-on-dark"),
+     "bg_src": ("bg", ".toast-item", "--c-tile"),
+     "why": "blue-accent 压深底 4.46:1，差 0.04 不达 AA"},
 )
 
 #: 参与判定但**不是文字**的令牌（阈值 3.0 档；本身不配对比对，只归类）

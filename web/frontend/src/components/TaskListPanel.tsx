@@ -57,6 +57,9 @@ export function TaskListPanel({
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(50)
   const [inv, setInv] = useState<PurgeInventory | null>(null)
+  // 盘点读取失败与「正在读取」必须可区分：此前失败也置 null，按钮永久置灰且提示
+  // 「正在读取可清空内容…」，用户以为还在加载。
+  const [invErr, setInvErr] = useState(false)
   const [purgeOpen, setPurgeOpen] = useState(false)
   const [purging, setPurging] = useState(false)
   // 「正在执行任务」警告必须用**打开确认框当下**的任务状态：
@@ -67,8 +70,10 @@ export function TaskListPanel({
   const refreshInv = useMemo(() => async () => {
     try {
       setInv(await api.maintenanceRecords())
+      setInvErr(false)
     } catch {
-      setInv(null)          // 取不到就置灰，宁可点不动也不做无依据的破坏
+      setInv(null)          // 取不到就不做无依据的破坏
+      setInvErr(true)
     }
   }, [])
   useEffect(() => { void refreshInv() }, [refreshInv])
@@ -93,7 +98,13 @@ export function TaskListPanel({
         setPurgeRunningCount(list.filter((t) => isTaskRunning(t.status)).length)
       })
       .catch(() => { setPurgeRunningCount(0) })
-    if (inventory === null) return   // 盘点拿不到 → 按钮本就置灰，这里兜底不弹框
+    if (inventory === null) {
+      // 盘点拿不到就不弹框（不做无依据的破坏），但必须出声 —— 静默 return 会让
+      // 「点重试」看起来毫无反应。
+      setInvErr(true)
+      toast.show('读取盘点失败，未执行清空；请稍后重试', 'error')
+      return
+    }
     setPurgeOpen(true)
   }
 
@@ -148,8 +159,10 @@ export function TaskListPanel({
                 variant="danger"
                 className="px-3.5 py-2 text-xs"
                 icon={<Icons.trash />}
-                disabled={purging || !inv || inv.empty}
-                title={!inv ? '正在读取可清空内容…' : inv.empty ? '当前没有可清空的记录' : undefined}
+                disabled={purging || (!inv && !invErr) || Boolean(inv?.empty)}
+                title={invErr ? '读取盘点失败，点此重试'
+                  : !inv ? '正在读取可清空内容…'
+                    : inv.empty ? '当前没有可清空的记录' : undefined}
                 onClick={() => void openPurge()}
               >
                 清空全部记录
@@ -248,6 +261,14 @@ export function TaskListPanel({
             )
             })}
         </div>
+        {items.length > 0 && filteredItems.length === 0 ? (
+          <StateBlock
+            tone="empty"
+            title="没有匹配的任务"
+            detail={`没有标题包含「${taskQuery.trim()}」的任务。`}
+            action={<Button onClick={() => setTaskQuery('')}>清除搜索</Button>}
+          />
+        ) : null}
         <Pagination
           page={safePage}
           pages={pageCount}

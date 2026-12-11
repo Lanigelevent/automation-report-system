@@ -193,7 +193,9 @@ def test_guard_would_catch_a_real_fork(tmp_path):
 def test_orchestrator_files_parse():
     """前置健全性：两个文件都能被 AST 解析（否则上面的文本判据可能失效）。"""
     for p in _ORCHESTRATORS:
-        ast.parse(p.read_text(encoding="utf-8"), str(p))
+        tree = ast.parse(p.read_text(encoding="utf-8"), str(p))
+        assert isinstance(tree, ast.Module) and tree.body, (
+            "%s 解析结果为空 —— 上面的文本判据会失效" % p)
 
 
 if __name__ == "__main__":

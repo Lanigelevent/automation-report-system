@@ -230,7 +230,10 @@ def _marker(tmp_path, marker_name: str = "marker.txt") -> bool:
 # ① 信号 A：真持锁 / 真释放
 # --------------------------------------------------------------------------- #
 def test_lock_signal_reports_held_while_a_real_child_holds_it(tmp_path):
-    """真子进程持锁期间必须是 `HELD`；桩退出后必须翻成 `FREE`（同一段代码，两个方向）。"""
+    """真子进程持锁期间必须是 `HELD`；桩退出后必须翻成 `FREE`（同一段代码，两个方向）。
+
+    本函数**不是零断言**：两处 ``_assert_state`` 内各含判红断言。
+    """
     inst = _instance(tmp_path)
     lockfile = os.path.join(inst, rg.LOCK_NAME)
     open(lockfile, "wb").close()
