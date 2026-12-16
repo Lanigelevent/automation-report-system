@@ -33,6 +33,15 @@ interface ThemeCtx {
 
 const Ctx = createContext<ThemeCtx | null>(null)
 
+/** 读本地存储；隐私模式/禁用存储时抛错按「没有值」处理，不能让回填链路中断。 */
+function readStored(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
 /** URL 深链接主题（`?theme=...`）；没有则 null。必 localStorage / 后端值都优先。 */
 function readUrlThemePref(): ThemePref | null {
   try {
@@ -48,12 +57,8 @@ function readInitialPref(): ThemePref {
   // 支持 ?theme=dark 深链接：便于静态截图比对与视觉回归
   const urlPref = readUrlThemePref()
   if (urlPref) return urlPref
-  try {
-    const saved = localStorage.getItem(THEME_KEY)
-    if (saved === 'light' || saved === 'dark' || saved === 'system') return saved
-  } catch {
-    /* 隐私模式 */
-  }
+  const saved = readStored(THEME_KEY)
+  if (saved === 'light' || saved === 'dark' || saved === 'system') return saved
   return 'system'
 }
 
@@ -62,7 +67,7 @@ function readInitialMotion(): boolean {
     const q = new URLSearchParams(window.location.search).get('motion')
     if (q === 'low') return true
     if (q === 'full') return false
-    return localStorage.getItem(MOTION_KEY) === '1'
+    return readStored(MOTION_KEY) === '1'
   } catch {
     return false
   }
@@ -73,7 +78,7 @@ function readInitialDensity(): Density {
   try {
     const q = new URLSearchParams(window.location.search).get('density')
     if (q === 'compact' || q === 'comfortable') return q
-    return localStorage.getItem(DENSITY_KEY) === 'compact' ? 'compact' : 'comfortable'
+    return readStored(DENSITY_KEY) === 'compact' ? 'compact' : 'comfortable'
   } catch {
     return 'comfortable'
   }
@@ -144,10 +149,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       .then((s: Settings) => {
         if (!alive) return
         if (!readUrlThemePref() && !prefTouched.current
-            && !localStorage.getItem(THEME_KEY) && s.theme) {
+            && !readStored(THEME_KEY) && s.theme) {
           setPrefState(s.theme)
         }
-        if (!localStorage.getItem(MOTION_KEY) && typeof s.lowMotion === 'boolean') {
+        if (!readStored(MOTION_KEY) && typeof s.lowMotion === 'boolean') {
           setLowMotionState(s.lowMotion)
         }
         setHydrated(true)

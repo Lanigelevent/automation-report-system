@@ -331,7 +331,7 @@ def _cmd_test_affected(args) -> int:
         if getattr(args, "dry_run", False):
             print("[dev] DRY-RUN：未执行任何套件（不等于通过）")
             return 0
-        return _run([sys.executable, os.path.join(ROOT, "tests", "run_all_tests.py")],
+        return _run([_venv_python(), os.path.join(ROOT, "tests", "run_all_tests.py")],
                     label="主套件（选跑退回全量）")
 
     print("[affected] 来源：%s" % note)
@@ -343,7 +343,7 @@ def _cmd_test_affected(args) -> int:
         if getattr(args, "dry_run", False):
             print("[dev] DRY-RUN：未执行任何套件（不等于通过）")
             return 0
-        return _run([sys.executable, os.path.join(ROOT, "tests", "run_all_tests.py")],
+        return _run([_venv_python(), os.path.join(ROOT, "tests", "run_all_tests.py")],
                     label="主套件（选跑退回全量）")
 
     if not plan.scripts:
@@ -359,7 +359,7 @@ def _cmd_test_affected(args) -> int:
               % (0 if not (plan.uncovered or plan.structural_only) else 2))
         return 0 if not (plan.uncovered or plan.structural_only) else 2
 
-    rc = _run([sys.executable, os.path.join(ROOT, "tests", "run_all_tests.py"),
+    rc = _run([_venv_python(), os.path.join(ROOT, "tests", "run_all_tests.py"),
                "--only-scripts=" + ",".join(plan.scripts)],
               label="主套件（选跑 %d / %d 个）" % (len(plan.scripts), len(suites)))
     if rc != 0:

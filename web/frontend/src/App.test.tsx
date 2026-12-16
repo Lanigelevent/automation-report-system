@@ -576,6 +576,18 @@ afterEach(async () => {
   resetApiHealth()
   window.localStorage.clear()
   window.location.hash = '#/'
+  document.title = '工程监测报表自动化平台'
+})
+
+describe('浏览器标题', () => {
+  it('随路由更新（首页 / 任务详情 / 设置），便于多标签与读屏辨认', async () => {
+    await renderApp()
+    expect(document.title).toBe('工作台 · 工程监测报表自动化平台')
+    await gotoHash('#/task/k-9')
+    await waitFor(() => expect(document.title).toBe('任务详情 · 工程监测报表自动化平台'))
+    await gotoHash('#/system')
+    await waitFor(() => expect(document.title).toBe('设置 · 工程监测报表自动化平台'))
+  })
 })
 
 // --------------------------------------------------------------------------- //

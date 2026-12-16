@@ -96,6 +96,12 @@ cd web/frontend; npm run dev            # Vite 5173，代理 /api → 8770
 
 ⚠ **不要删/改名/移动安装目录的 `_internal` 文件夹**（程序运行组件都在里面；删了报「找不到 python314.dll」）。卸载走「设置 ⇒ 应用 ⇒ 卸载」或安装目录 `unins000.exe`，**不要只删 exe**。
 
+### 4.1 Web 交付层（静态资源与响应策略）
+
+- 文本响应按 `Accept-Encoding` 协商 gzip（≥1 KiB、level 6、`Vary: Accept-Encoding`、弱 ETag）；SSE、文件下载、已编码或压缩无收益的响应原样返回。静态文件的压缩结果按 ETag 做进程内 LRU 缓存（32 项、单项 ≤2 MiB）。
+- `/assets/*`（文件名带内容哈希）命中时 `Cache-Control: public, max-age=31536000, immutable`；`/api/*` 与 `/healthz` 默认 `no-store`；HTML 文档 `no-cache`。缺失的 `/assets/*` 返回 404 JSON，不回落 HTML。
+- 静态文件定位经 `werkzeug.safe_join` + `resolve/relative_to` 双重越界校验；静态资源与 API 响应统一补 `Cross-Origin-Resource-Policy: same-origin`、`X-Permitted-Cross-Domain-Policies: none`（实现：`web/backend/app/http_tuning.py`）。
+
 ## 5. 环境变量全集（交付件权威清单）
 
 覆盖口径：交付件（`src/**` ‖ `web/backend/app/**` ‖ `web/backend/run.py` ‖ `web/desktop_shell.py`）里有真实读取点的每个 `MONITOR_` 变量都在表内；两侧漂移由 `tools/_verify_env_inventory.py` 双向判红（代码有表里无 ⇒ 漏项；表里有代码找不到 ⇒ 过期）。默认值一律以代码为准。**正常使用者一个都不该设。**
@@ -139,6 +145,8 @@ cd web/frontend; npm run dev            # Vite 5173，代理 /api → 8770
 | `MONITOR_PERF_ALL` | 空 | `src/monitor_tool/utils/perf_switches.py` | 设 `1` 一次打开全部优化开关（仅真机批次「全开臂」） |
 
 非交付件范围：`tools/`、`tests/`、`web/backend/tests/`、`packaging/` 里的开发机/测试专用旋钮不在本表（如 `WB_RUN_LOG` 改运行日志路径、`WPS_JOB_KILL_ENABLED` 进程树强杀开关——后者**会杀用户文档**，默认关闭）。
+
+⚠ `MONITOR_MAX_UPLOAD_MB` 与 `MONITOR_WPS_MODE` 由 `web/backend/app/env_guard.py` 解析：缺省/空白静默用默认值；非法、非正、非有限、超上限或枚举外的值会告警并回落默认（`50.0` / `auto`），配置错误不会导致后端导入期崩溃。
 
 ## 6. 汇总表配置键（`_WeatherConfig`，仅单趟模式按面板值写回）
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icons, Segmented, ThemeSwitch } from './ui'
 import { useTheme } from '../theme'
 import { api } from '../lib/api'
@@ -128,16 +128,33 @@ function RailChevron({ dir }: { dir: 'left' | 'right' }) {
 /* 「折叠栏控件被挤到栏外」的覆辙（实测 -20px，见侧栏折叠改造记录）。                  */
 /* 样式复用 .side-link（药丸内距、最小命中区、可访问名模式），不另造低对比度小字样式，   */
 /* 以免破坏 Web UI 门禁的对比度 AA 硬断言。                                         */
-function SideExtras({ onNavigate, collapsed, templates, route, onPickTemplate }: {
+function SideExtras(props: {
   onNavigate: (r: string) => void
   collapsed: boolean
   templates: TemplateItem[]
   route: string
   onPickTemplate?: (id: string) => void
 }) {
+  // 折叠态（窄屏默认）不挂载数据拉取子组件：否则每次切页仍会请求 /tasks。
+  if (props.collapsed) return null
+  return (
+    <SideExtrasBody
+      onNavigate={props.onNavigate}
+      templates={props.templates}
+      route={props.route}
+      onPickTemplate={props.onPickTemplate}
+    />
+  )
+}
+
+function SideExtrasBody({ onNavigate, templates, route, onPickTemplate }: {
+  onNavigate: (r: string) => void
+  templates: TemplateItem[]
+  route: string
+  onPickTemplate?: (id: string) => void
+}) {
   // deps 带 route：侧栏此前只在挂载时拉一次，建完任务后「最近任务」仍是旧的三条。
   const tasks = useAsync(api.tasks, [route])
-  if (collapsed) return null
   const t3: Task[] = (tasks.data?.items ?? []).slice(0, 3)
   const p3: TemplateItem[] = templates.filter((t) => t.exists).slice(0, 3)
   return (
@@ -465,8 +482,24 @@ export function Shell({ route, onNavigate, project, engine, title, onBack, actio
 }) {
   const { settingsSyncError } = useTheme()
   const { collapsed, toggle } = useNavCollapsed()
+  const mainRef = useRef<HTMLElement | null>(null)
+  /* 路由/页面切换后回到顶部：避免从长列表底部切页时落在新页中间。 */
+  useEffect(() => {
+    mainRef.current?.scrollTo?.(0, 0)
+  }, [route, title])
   return (
     <div className="flex h-[100dvh] overflow-hidden bg-canvas text-ink">
+      {/* 键盘用户 Tab 第一站：跳过导航直达内容区（hash 路由下不可用普通锚点跳转） */}
+      <a
+        href="#main-content"
+        className="skip-link"
+        onClick={(e) => {
+          e.preventDefault()
+          mainRef.current?.focus()
+        }}
+      >
+        跳到主要内容
+      </a>
       <SideNav route={route} onNavigate={onNavigate} collapsed={collapsed} onToggle={toggle}
                onOpenPalette={onOpenPalette} templates={templates} onPickTemplate={onPickTemplate} />
 
@@ -476,7 +509,8 @@ export function Shell({ route, onNavigate, project, engine, title, onBack, actio
             不是合理形态 —— 侧栏只服务 md 及以上。 */}
         <AppBar title={title} onBack={onBack} engine={engine} onOpenPalette={onOpenPalette} />
 
-        <main className="scroll-area relative flex-1 overflow-y-auto overflow-x-hidden">
+        <main id="main-content" ref={mainRef} tabIndex={-1}
+              className="scroll-area relative flex-1 overflow-y-auto overflow-x-hidden outline-none">
           {/* 氛围层：顶部极淡蓝色洗染，随内容滚动，给平铺内容一点纵深 */}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-[380px]" style={{ background: 'var(--ambient)' }} />
           <div key={route} className="page-enter relative mx-auto w-full max-w-[1320px] px-5 py-6 md:px-8 md:py-8">

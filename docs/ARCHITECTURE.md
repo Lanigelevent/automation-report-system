@@ -49,7 +49,7 @@
 | `src/monitor_tool/wps/` | WPS 集成：COM 包装与超时护栏、弹窗看门狗、PDF、窗口特征注册表（`wps_registry.py`） | 业务判定 |
 | `src/monitor_tool/ui/` | 传统界面（第 4 层兜底）与主题 token 唯一源（`theme.py`，ADR-2） | 业务逻辑 |
 | `src/monitor_tool/utils/` | 底座：路径、日志（脱敏+轮转）、计时、COM HRESULT、`version.py`（版本唯一源）、`xmlguard.py` | 依赖上层任何包 |
-| `web/backend/` | Flask 后端：任务编排（直接调用既有 `run_core`）、数据集解析/校验、SSE 进度、报表产物、安全治理（`netguard`/`pathguard`/token） | 重写业务规则（一律复用 core） |
+| `web/backend/` | Flask 后端：任务编排（直接调用既有 `run_core`）、数据集解析/校验、SSE 进度、报表产物、安全治理（`netguard`/`pathguard`/token）、HTTP 交付调优（gzip/缓存/安全头） | 重写业务规则（一律复用 core） |
 | `web/frontend/` | React 19 + TS + Tailwind；构建产物落 `web/backend/app/static`（不入库） | 被单独交付（随 exe 打包） |
 | `web/desktop_shell.py` | exe 真正入口：起本地服务 → 建窗（WebView2）→ 四层降级；单实例、几何记忆、关窗保护、token 注入 | 业务实现 |
 | `src/monitor_tool/app_window.py` | Tkinter 兜底界面（ADR-7：只保可开，不保功能对齐） | 默认交付形态 |
@@ -143,6 +143,9 @@ Web 界面经 `POST /api/tasks` → 任务线程（COM 串行化 + CoInitialize�
 | 备份轮转 | `.自动备份_`（写盘前，30 份/2GB/至少 5 份）、`.预运行_`（运行前 5 份） | `core/macro_patch.py` |
 | 日志 | 落盘必脱敏、8MB 轮转；不可写永久降级到默认路径 | `utils/log.py` |
 | 崩溃兜底 | 顶层异常写 `监测数据自动添加工具_崩溃日志.txt`（唯一要求用户回传的文件） | `src/app.py` |
+| HTTP 交付与缓存 | 文本响应 gzip 协商 + 静态资源 ETag 压缩 LRU + 哈希资源强缓存 + API no-store；缺失 `/assets/*` 404；静态路径越界校验 | `web/backend/app/http_tuning.py` |
+| 持久化原子写 | 主库/快照/事件分片统一严格 JSON（拒绝 NaN/Infinity）+ 临时件替换/失败清理/恢复回滚 | `web/backend/app/store.py`、`web/backend/app/file_io.py` |
+| 环境变量护栏 | 非法/非有限/超限/枚举外配置告警并回落默认，配置问题不让后端导入期崩溃 | `web/backend/app/env_guard.py`、`web/backend/app/config.py` |
 | 路径策略 | `dailyPath`/`pdfPath` 必须落在允许根，否则 400；`resolve()+is_relative_to` 归一 | `web/backend/app/pathguard.py` |
 | 本地 API 鉴权 | 默认生成 `MONITOR_API_TOKEN` 注入；长期 token 不进查询串，URL 只收一次性 `?bt=` | `web/desktop_shell.py`、`api/__init__.py` |
 

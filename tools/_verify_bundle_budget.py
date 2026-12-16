@@ -242,7 +242,9 @@ ARTIFACT_GLOB = "*.min.js"
 #: 只升了版本、没加新库；React 19 运行时与 Tailwind 4 的 CSS-first 引擎本身更重
 #: （CSS 也由 61362 → 约 75KB）。换取的是：Rolldown 构建快 3 倍、TS 6 类型检查、
 #: Vite 8 的原生能力。按"实测 + 余量上限 10 KiB 内最大整 KiB"规则，预算 387 → **469 KiB**。
-BUDGET_BYTES = 469 * SIZE_DIVISOR
+#: 2026-12-16：回填上一轮遗留的实测漂移（改前实跑已贴近预算上限），并计入浏览器标题、
+#: 跳过导航与折叠侧栏懒拉取；按同一规则显式上调，实测与 gzip 旁证见下方常量。
+BUDGET_BYTES = 479 * SIZE_DIVISOR
 #: 登记当轮实测（2026-11-13 路由分割构建；**口径 = 全部 JS chunk 之和**，预算随之上调）。
 #: 读数来自真跑 `vite build` 后逐文件累加（不是从日志抄），gzip 亦按守卫自己的口径
 #: （各 chunk 分别 level 9 后求和）复算。同源码连跑两次构建产物逐字节相同。
@@ -255,16 +257,16 @@ BUDGET_BYTES = 469 * SIZE_DIVISOR
 #: 【2026-11-19 工具链升级回填】React 19 + Tailwind 4 + Vite 8(Rolldown) 重建后实测
 #: **470363** 字节（459.34 KiB）· gzip9 = **149082**（145.59 KiB）。读数来自真跑
 #: `vite build` 后逐文件累加（守卫自己的口径），预算同步上调到 469 KiB（见上）。
-MEASURED_BYTES = 470363
+MEASURED_BYTES = 480597
 #: gzip 旁证的复算口径（不是预算口径，只是把"当时量到什么"锁住）。
 GZIP_LEVEL = 9
-MEASURED_GZIP_BYTES = 149082
+MEASURED_GZIP_BYTES = 152633
 #: 余量上限：预算高于基线、以及实测偏离基线，都不得超过它（防"隐式上调"与口径漂）。
 MAX_SLACK_BYTES = 10 * SIZE_DIVISOR
 #: 唯一被执行的判据落点（C 通道盯它读常量）。
 JUDGE_REL = "tests/test_perf_budget.py"
 JUDGE_FN = "test_frontend_bundle_within_budget"
-BASELINE_AS_OF = "2026-11-19"
+BASELINE_AS_OF = "2026-12-16"
 #: **产物口径的上游**：`ASSETS_REL` / `ARTIFACT_GLOB` 不是自创的，是抄这份配置的
 #: `build.outDir` + `rollupOptions.output.entryFileNames`（glob 自 2026-11-13 起显式
 #: 放宽到覆盖**全部** chunk —— 只按入口名匹配会让路由块里的膨胀逃过判据，理由见

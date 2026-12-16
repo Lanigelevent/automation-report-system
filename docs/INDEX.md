@@ -122,7 +122,7 @@
 |---|---|---|
 | `records/TODO.md` + `records/TODO_归档_已关闭.md` | 待办唯一源 + 已关闭历史台账 | 只追加；完成时回填判据 |
 | `records/开发日志.md` + `records/开发日志_卷1~卷29.md` | 逐轮工作历史（主文件 + 29 卷） | 逐字冻结，不回改标题 |
-| `records/releases/` | 160 份发布说明 + 123 份 SBOM + 124 份 SHA256SUMS（共 407 份） | 只增不改 |
+| `records/releases/` | 161 份发布说明 + 124 份 SBOM + 125 份 SHA256SUMS（共 410 份） | 只增不改 |
 | `records/reports/` | 60 份审查/验收/评审报告 + `icons/` 资产 49 份 | 只增不改 |
 | `records/archive/` | 旧 `docs/archive/`（51 份，含 engineering-assurance 目录） | 冻结 |
 | `records/memory/会话日志/` | 16 份按日会话日志快照 | 冻结（活动副本在 memory/） |

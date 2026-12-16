@@ -1067,3 +1067,45 @@ describe('命令面板入口', () => {
     expect(screen.getAllByRole('button', { name: /打开命令面板/ })).toHaveLength(2)
   })
 })
+
+// --------------------------------------------------------------------------- //
+// 跳转到主要内容 / 折叠态不拉取最近任务（2026-12-16）
+// --------------------------------------------------------------------------- //
+describe('跳过导航与请求节流', () => {
+  it('「跳到主要内容」可键盘聚焦，激活后把焦点交给 main 且不改 hash 路由', async () => {
+    const user = userEvent.setup()
+    renderShell({ route: 'home' })
+
+    const skip = screen.getByRole('link', { name: '跳到主要内容' })
+    expect(skip.getAttribute('href')).toBe('#main-content')
+    await user.click(skip)
+
+    const main = document.getElementById('main-content')
+    expect(main?.tagName).toBe('MAIN')
+    expect(main?.getAttribute('tabindex')).toBe('-1')
+    expect(document.activeElement).toBe(main)
+    expect(window.location.hash, '普通锚点不得改写 hash 路由').toBe('#/')
+  })
+
+  it('侧栏窄屏折叠时不请求 /tasks（每次切页省掉一次无用往返）', async () => {
+    installMatchMedia(true)
+    renderShell({ route: 'home' })
+    await settle()
+    expect(within(sideNav()).getByRole('button', { name: '展开侧栏' })).toBeTruthy()
+    expect(mocked.tasks).not.toHaveBeenCalled()
+  })
+
+  it('路由或页面标题变化时把内容区滚回顶部', () => {
+    const r = renderShell({ route: 'home', title: '工作台' })
+    const main = document.getElementById('main-content') as HTMLElement
+    const scrollTo = vi.fn()
+    Object.defineProperty(main, 'scrollTo', { value: scrollTo, writable: true, configurable: true })
+
+    rerenderWithProviders(r.rerender,
+      <Shell route="system" onNavigate={vi.fn()} title="设置">
+        <p>页面正文</p>
+      </Shell>)
+
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+  })
+})

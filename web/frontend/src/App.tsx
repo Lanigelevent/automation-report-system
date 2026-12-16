@@ -125,9 +125,14 @@ function readCrashAck(): string | null {
 export function App() {
   const [route, parts] = useHashRoute()
   const taskId = route === 'task' ? parts[1] : undefined
+  const pageTitle = route === 'task' && taskId ? '任务详情' : PAGE_TITLE[route] ?? '工作台'
   const toast = useToast()
   const { cycle: cycleTheme, density, toggleDensity } = useTheme()
   const [actionBar, setActionBar] = useState<ActionBarConfig | null>(null)
+  /* 浏览器标签页/历史记录也跟随当前路由，便于多标签与读屏用户辨认页面。 */
+  useEffect(() => {
+    document.title = `${pageTitle} · 工程监测报表自动化平台`
+  }, [pageTitle])
   /* 【W1-6】全局浮层与跨页意图。
      · paletteOpen / shortcutsOpen：命令面板与快捷键地图（互斥，打开一个就关另一个）；
      · dashboardIntent：命令面板把用户送到工作台后要它做什么（聚焦下拉 / 开重跑对话框）。 */
@@ -723,7 +728,7 @@ export function App() {
         onNavigate={go}
         project={activeProject}
         engine={data.engine}
-        title={route === 'task' && taskId ? '任务详情' : PAGE_TITLE[route] ?? '工作台'}
+        title={pageTitle}
         onBack={route === 'task' && taskId ? () => go('task') : undefined}
         actionBar={shellAction}
         onOpenPalette={() => setPaletteOpen(true)}

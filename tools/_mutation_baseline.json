@@ -25859,7 +25859,7 @@
       ]
     },
     "web/backend/app/config.py": {
-      "module_sha256": "f6f0ba96341f2b18233c64c6e7c63ade991f37f97b9d46a4f0886d22a25e43f7",
+      "module_sha256": "0ca3c418199d5e3f52049c9bd914b454c9afcb4daa060e8b1972724a9cd1ef98",
       "target": "app.config",
       "tests": [
         {
@@ -25873,222 +25873,222 @@
       "error": 0,
       "timeout": 0,
       "score": 1.0,
-      "elapsed_seconds": 110.4,
+      "elapsed_seconds": 113.4,
       "mutants": [
         {
           "id": "cmp-001",
           "kind": "cmp",
-          "line": 41,
+          "line": 44,
           "detail": "NotIn->In",
           "status": "killed"
         },
         {
           "id": "cmp-002",
           "kind": "cmp",
-          "line": 143,
+          "line": 146,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-003",
           "kind": "cmp",
-          "line": 143,
+          "line": 146,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
           "id": "cmp-004",
           "kind": "cmp",
-          "line": 150,
+          "line": 153,
           "detail": "LtE->Lt",
           "status": "killed"
         },
         {
           "id": "cmp-005",
           "kind": "cmp",
-          "line": 150,
+          "line": 153,
           "detail": "LtE->GtE",
           "status": "killed"
         },
         {
           "id": "cmp-006",
           "kind": "cmp",
-          "line": 150,
+          "line": 153,
           "detail": "LtE->Lt",
           "status": "killed"
         },
         {
           "id": "cmp-007",
           "kind": "cmp",
-          "line": 150,
+          "line": 153,
           "detail": "LtE->GtE",
           "status": "killed"
         },
         {
           "id": "cmp-008",
           "kind": "cmp",
-          "line": 177,
+          "line": 180,
           "detail": "In->NotIn",
           "status": "killed"
         },
         {
           "id": "cmp-009",
           "kind": "cmp",
-          "line": 177,
+          "line": 180,
           "detail": "In->NotIn",
           "status": "killed"
         },
         {
           "id": "cmp-010",
           "kind": "cmp",
-          "line": 214,
+          "line": 217,
           "detail": "In->NotIn",
           "status": "killed"
         },
         {
           "id": "cmp-011",
           "kind": "cmp",
-          "line": 214,
+          "line": 217,
           "detail": "In->NotIn",
           "status": "killed"
         },
         {
           "id": "cmp-012",
           "kind": "cmp",
-          "line": 243,
+          "line": 246,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
           "id": "cmp-013",
           "kind": "cmp",
-          "line": 253,
+          "line": 256,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
           "id": "cmp-014",
           "kind": "cmp",
-          "line": 255,
+          "line": 258,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
           "id": "cmp-015",
           "kind": "cmp",
-          "line": 259,
+          "line": 262,
           "detail": "In->NotIn",
           "status": "killed"
         },
         {
           "id": "cmp-016",
           "kind": "cmp",
-          "line": 259,
+          "line": 262,
           "detail": "In->NotIn",
           "status": "killed"
         },
         {
           "id": "cmp-017",
           "kind": "cmp",
-          "line": 285,
+          "line": 288,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
           "id": "bool-001",
           "kind": "bool",
-          "line": 41,
+          "line": 44,
           "detail": "And->Or",
           "status": "killed"
         },
         {
           "id": "bool-002",
           "kind": "bool",
-          "line": 143,
+          "line": 146,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-003",
           "kind": "bool",
-          "line": 177,
+          "line": 180,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-004",
           "kind": "bool",
-          "line": 206,
+          "line": 209,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-005",
           "kind": "bool",
-          "line": 214,
+          "line": 217,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-006",
           "kind": "bool",
-          "line": 253,
+          "line": 256,
           "detail": "And->Or",
           "status": "killed"
         },
         {
           "id": "bool-007",
           "kind": "bool",
-          "line": 259,
+          "line": 262,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "not-001",
           "kind": "not",
-          "line": 150,
+          "line": 153,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-002",
           "kind": "not",
-          "line": 184,
+          "line": 187,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-003",
           "kind": "not",
-          "line": 203,
+          "line": 206,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-004",
           "kind": "not",
-          "line": 245,
+          "line": 248,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-005",
           "kind": "not",
-          "line": 253,
+          "line": 256,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-006",
           "kind": "not",
-          "line": 259,
+          "line": 262,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-007",
           "kind": "not",
-          "line": 264,
+          "line": 267,
           "detail": "Not->删除",
           "status": "killed"
         }
@@ -26736,7 +26736,7 @@
       ]
     },
     "web/backend/app/store.py": {
-      "module_sha256": "1b652635ba600e3e17aadf7f4a23c2324030d4771e428d4aeca81bf48f495621",
+      "module_sha256": "e530815953f29192515a0a316f330d6930bf2c35c016f0e72d89bd21b9a4050e",
       "target": "app.store",
       "tests": [
         {
@@ -26749,7 +26749,7 @@
         },
         {
           "path": "web/backend/tests/test_store_recovery.py",
-          "sha256": "0288486f255af174e4c67d7ee4d68040f7a2e20d491cdf0fcfc169a8a80dc052"
+          "sha256": "b37c74a4d134f3424dc14efb893baa7deac6ff7e0ebb524f3fa8a14319400d91"
         },
         {
           "path": "web/backend/tests/test_perf_store.py",
@@ -26766,7 +26766,7 @@
       "error": 0,
       "timeout": 0,
       "score": 0.9873,
-      "elapsed_seconds": 509.6,
+      "elapsed_seconds": 514.6,
       "mutants": [
         {
           "id": "cmp-001",
@@ -26827,112 +26827,112 @@
         {
           "id": "cmp-009",
           "kind": "cmp",
-          "line": 594,
+          "line": 577,
           "detail": "In->NotIn",
           "status": "killed"
         },
         {
           "id": "cmp-010",
           "kind": "cmp",
-          "line": 636,
+          "line": 619,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-011",
           "kind": "cmp",
-          "line": 639,
+          "line": 622,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-012",
           "kind": "cmp",
-          "line": 692,
+          "line": 675,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-013",
           "kind": "cmp",
-          "line": 693,
+          "line": 676,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
           "id": "cmp-014",
           "kind": "cmp",
-          "line": 695,
+          "line": 678,
           "detail": "LtE->Lt",
           "status": "killed"
         },
         {
           "id": "cmp-015",
           "kind": "cmp",
-          "line": 695,
+          "line": 678,
           "detail": "LtE->GtE",
           "status": "killed"
         },
         {
           "id": "cmp-016",
           "kind": "cmp",
-          "line": 713,
+          "line": 696,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
           "id": "cmp-017",
           "kind": "cmp",
-          "line": 731,
+          "line": 714,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
           "id": "cmp-018",
           "kind": "cmp",
-          "line": 747,
+          "line": 730,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
           "id": "cmp-019",
           "kind": "cmp",
-          "line": 749,
+          "line": 732,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
           "id": "cmp-020",
           "kind": "cmp",
-          "line": 798,
+          "line": 781,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
           "id": "cmp-021",
           "kind": "cmp",
-          "line": 818,
+          "line": 801,
           "detail": "In->NotIn",
           "status": "killed"
         },
         {
           "id": "cmp-022",
           "kind": "cmp",
-          "line": 919,
+          "line": 901,
           "detail": "NotEq->Eq",
           "status": "killed"
         },
         {
           "id": "cmp-023",
           "kind": "cmp",
-          "line": 940,
+          "line": 922,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-024",
           "kind": "cmp",
-          "line": 944,
+          "line": 926,
           "detail": "Gt->GtE",
           "status": "survived",
           "review": "`len(bucket) > MAX` 写成 `>=` 后在恰好 600 条时进入裁剪，但裁剪表达式 `del bucket[:len(bucket)-MAX]` 变成 `del bucket[:0]`，实际一条不删；后续 601→600 与正确实现逐条同形，属可证明等价改写，不是缺判据。"
@@ -26940,98 +26940,98 @@
         {
           "id": "cmp-025",
           "kind": "cmp",
-          "line": 944,
+          "line": 926,
           "detail": "Gt->Lt",
           "status": "killed"
         },
         {
           "id": "cmp-026",
           "kind": "cmp",
-          "line": 948,
+          "line": 930,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-027",
           "kind": "cmp",
-          "line": 1006,
+          "line": 988,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-028",
           "kind": "cmp",
-          "line": 1020,
+          "line": 1002,
           "detail": "GtE->Gt",
           "status": "killed"
         },
         {
           "id": "cmp-029",
           "kind": "cmp",
-          "line": 1020,
+          "line": 1002,
           "detail": "GtE->LtE",
           "status": "killed"
         },
         {
           "id": "cmp-030",
           "kind": "cmp",
-          "line": 1037,
+          "line": 1019,
           "detail": "Is->IsNot",
           "status": "killed"
         },
         {
           "id": "cmp-031",
           "kind": "cmp",
-          "line": 1052,
+          "line": 1034,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-032",
           "kind": "cmp",
-          "line": 1058,
+          "line": 1040,
           "detail": "In->NotIn",
           "status": "killed"
         },
         {
           "id": "cmp-033",
           "kind": "cmp",
-          "line": 1061,
+          "line": 1043,
           "detail": "IsNot->Is",
           "status": "killed"
         },
         {
           "id": "cmp-034",
           "kind": "cmp",
-          "line": 1061,
+          "line": 1043,
           "detail": "Lt->LtE",
           "status": "killed"
         },
         {
           "id": "cmp-035",
           "kind": "cmp",
-          "line": 1061,
+          "line": 1043,
           "detail": "Lt->Gt",
           "status": "killed"
         },
         {
           "id": "cmp-036",
           "kind": "cmp",
-          "line": 1076,
+          "line": 1058,
           "detail": "In->NotIn",
           "status": "killed"
         },
         {
           "id": "cmp-037",
           "kind": "cmp",
-          "line": 1078,
+          "line": 1060,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
         {
           "id": "cmp-038",
           "kind": "cmp",
-          "line": 1088,
+          "line": 1071,
           "detail": "Eq->NotEq",
           "status": "killed"
         },
@@ -27122,63 +27122,63 @@
         {
           "id": "bool-013",
           "kind": "bool",
-          "line": 581,
+          "line": 564,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-014",
           "kind": "bool",
-          "line": 594,
+          "line": 577,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-015",
           "kind": "bool",
-          "line": 622,
+          "line": 605,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-016",
           "kind": "bool",
-          "line": 666,
+          "line": 649,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-017",
           "kind": "bool",
-          "line": 878,
+          "line": 861,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-018",
           "kind": "bool",
-          "line": 1030,
+          "line": 1012,
           "detail": "And->Or",
           "status": "killed"
         },
         {
           "id": "bool-019",
           "kind": "bool",
-          "line": 1061,
+          "line": 1043,
           "detail": "And->Or",
           "status": "killed"
         },
         {
           "id": "bool-020",
           "kind": "bool",
-          "line": 1075,
+          "line": 1057,
           "detail": "Or->And",
           "status": "killed"
         },
         {
           "id": "bool-021",
           "kind": "bool",
-          "line": 1081,
+          "line": 1064,
           "detail": "Or->And",
           "status": "killed"
         },
@@ -27269,56 +27269,56 @@
         {
           "id": "not-013",
           "kind": "not",
-          "line": 594,
+          "line": 577,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-014",
           "kind": "not",
-          "line": 780,
+          "line": 763,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-015",
           "kind": "not",
-          "line": 789,
+          "line": 772,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-016",
           "kind": "not",
-          "line": 812,
+          "line": 795,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-017",
           "kind": "not",
-          "line": 819,
+          "line": 802,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-018",
           "kind": "not",
-          "line": 878,
+          "line": 861,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-019",
           "kind": "not",
-          "line": 878,
+          "line": 861,
           "detail": "Not->删除",
           "status": "killed"
         },
         {
           "id": "not-020",
           "kind": "not",
-          "line": 1030,
+          "line": 1012,
           "detail": "Not->删除",
           "status": "killed"
         }

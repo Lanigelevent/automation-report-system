@@ -299,6 +299,35 @@ def test_前提_tsc有类型错误时的退出码确实是二(tmp_path) -> None:
     assert "error TS" in (proc.stdout + proc.stderr)
 
 
+def test_affected选跑与退回全量都走venv解释器(monkeypatch) -> None:
+    """`py -3 tools/dev.py test --affected` 在系统 python 缺 pytest 时也必须可用。
+
+    判别力：把 `_cmd_test_affected` 里的 `_venv_python()` 改回 `sys.executable`
+    ⇒ 下列断言看到的不再是 VENV_PY ⇒ 判红。
+    """
+    calls: list[list[str]] = []
+
+    def fake_run(argv, cwd=dev.ROOT, env_extra=None, label=None):  # noqa: ANN001
+        calls.append([str(a) for a in argv])
+        return 0
+
+    monkeypatch.setattr(dev, "_run", fake_run)
+    monkeypatch.setattr(dev, "_venv_python", lambda: "VENV_PY")
+
+    rc = dev._cmd_test_affected(argparse.Namespace(
+        changed="src/monitor_tool/core/limit_judge.py", base="master", dry_run=False))
+    assert rc == 0
+    assert calls and calls[-1][0] == "VENV_PY", calls
+    assert calls[-1][1].endswith("run_all_tests.py")
+
+    calls.clear()
+    rc2 = dev._cmd_test_affected(argparse.Namespace(
+        changed="pyproject.toml", base="master", dry_run=False))
+    assert rc2 == 0
+    assert calls and calls[-1][0] == "VENV_PY", "退回全量同样必须走 venv"
+    assert "--only-scripts" not in " ".join(calls[-1])
+
+
 # --------------------------------------------------------------------------- #
 # 子进程入口（`run_all_tests.run_one()` 以子进程跑本脚本并取退出码）
 # ⚠ 缺这段 = 主套件里本套件**零输出** ⇒ 被判 EMPTY（红）。

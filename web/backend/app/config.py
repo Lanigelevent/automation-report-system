@@ -16,6 +16,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from .env_guard import env_choice as _env_choice
+from .env_guard import env_positive_float as _env_positive_float
+
 HERE = Path(__file__).resolve().parent          # web/backend/app（冻结后 = _MEI/app）
 BACKEND_DIR = HERE.parent                       # web/backend
 WEB_DIR = BACKEND_DIR.parent                    # web
@@ -58,7 +61,7 @@ for _d in (DATA_DIR, REPORTS_DIR, UPLOAD_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
 # 上传约束（与前端 Dropzone 的文案保持一致，改一处必须同步另一处）
-MAX_UPLOAD_MB = float(os.environ.get("MONITOR_MAX_UPLOAD_MB", "50"))
+MAX_UPLOAD_MB = _env_positive_float("MONITOR_MAX_UPLOAD_MB", 50.0)
 # 【R4-3 修复 2026-10-19】**移除 `.xls`**。
 # 理由：openpyxl **只支持 OOXML**（.xlsx/.xlsm），`.xls`（BIFF 旧格式）必然解析失败。
 # 而旧口径把 `.xls` 放进 ALLOWED_EXT ⇒ 用户上传**必过入口**、随后在解析阶段炸成
@@ -127,7 +130,7 @@ else:
     TEMPLATE_DIRS = [PROJECT_ROOT / "data", PROJECT_ROOT / "archive"]
 
 # auto = 有 WPS 走真实 COM，没有则退化为 simulated；可显式锁死其一便于排查
-WPS_MODE = os.environ.get("MONITOR_WPS_MODE", "auto").strip().lower()
+WPS_MODE = _env_choice("MONITOR_WPS_MODE", "auto", ("auto", "com", "simulated"))
 HOST = os.environ.get("MONITOR_WEB_HOST", "127.0.0.1")
 
 

@@ -250,7 +250,25 @@ html.low-motion { --stagger: 0ms; }
   /* 注意：不改变任何视觉结果（仍是同样的 Tailwind 原子类），只收敛写法。      */
   /* ---------------------------------------------------------------------- */
   .t-body { @apply text-sm text-muted; line-height: var(--lh-body); }         /* 14 / 1.6 */
-  .t-caption { @apply text-xs text-muted; line-height: var(--lh-caption); line-height: var(--lh-caption); }  /* 12 / 1.5（覆盖 text-xs 自带的 1.33） */
+  .t-caption { @apply text-xs text-muted; line-height: var(--lh-caption); }  /* 12 / 1.5（覆盖 text-xs 自带的 1.33） */
+
+  /* 跳过导航直达主内容：平时移出视口，键盘聚焦时滑入。 */
+  .skip-link {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 100;
+    padding: 10px 14px;
+    border: 1px solid rgb(var(--c-line));
+    border-radius: 10px;
+    background: rgb(var(--c-surface));
+    color: rgb(var(--c-ink));
+    box-shadow: var(--sh-1);
+    transform: translateY(-200%);
+    transition: transform 160ms ease;
+  }
+  .skip-link:focus,
+  .skip-link:focus-visible { transform: translateY(0); }
   .t-title { @apply text-[15px] font-semibold; line-height: var(--lh-title); }
   /* 只管字号与行高、**不管颜色** —— 用于把裸 text-xs（自带 1.33）收敛到令牌行高，
      同时不改变原来各自的颜色类（muted / muted2 / ink 等）。 */

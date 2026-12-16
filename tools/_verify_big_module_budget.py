@@ -485,7 +485,7 @@ BUDGETS = {
     os.path.join("src", "monitor_tool", "wps", "wps_pdf.py"): 957,  # §300 C3 948→957（+9）：稳定判据超时即 False + 有效性与步长开关
     os.path.join("src", "monitor_tool", "wps", "wps_registry.py"): 405,
     os.path.join("src", "monitor_tool", "wps", "wps_window.py"): 986,
-    os.path.join("web", "backend", "app", "__init__.py"): 328,   # §369 289⇒328（+39）：S3 的两道闸（loopback_only 来源判定 + 到期时标判定，各含 docstring 与注释）；判定函数本身 ~6 行，其余是「为什么是开关而不是一律回环」的口径说明
+    os.path.join("web", "backend", "app", "__init__.py"): 327,   # §369 289⇒328（+39）：S3 的两道闸（loopback_only 来源判定 + 到期时标判定，各含 docstring 与注释）；判定函数本身 ~6 行，其余是「为什么是开关而不是一律回环」的口径说明；2026-12-16 328⇒327：SPA 静态路由下沉 http_tuning（净瘦身 1 行），预算同步下调
     os.path.join("web", "backend", "app", "api", "common.py"): 186,
     os.path.join("web", "backend", "app", "api", "datasets.py"): 449,
     os.path.join("web", "backend", "app", "api", "maintenance.py"): 380,   # §313 373⇒380：prune 攒 patch 一次批量落盘（+4 行理由注释、+2 行 patches、+1 行 if）；数字取守卫打印的实测
@@ -493,13 +493,13 @@ BUDGETS = {
     os.path.join("web", "backend", "app", "api", "tasks.py"): 225,
     os.path.join("web", "backend", "app", "services", "tasks.py"): 251,
     os.path.join("web", "backend", "app", "api", "templates.py"): 642,
-    os.path.join("web", "backend", "app", "config.py"): 287,
+    os.path.join("web", "backend", "app", "config.py"): 290,   # 2026-12-16 287⇒290：环境变量解析护栏下沉 env_guard（+2 import、+1 空行），预算同步上调
     os.path.join("web", "backend", "app", "engine.py"): 1479,   # §257 1471⇒1475（天气接管回调）；§369 1475⇒1479（+4）：S4「COM 降级必须在任务事件流可见」的三处接线 —— attach/detach 各 1 行 + 任务起点 probe 1 行 + 1 行理由注释（判定逻辑全在 com_visibility，引擎只挂线）
     os.path.join("web", "backend", "app", "instancelock.py"): 257,
     os.path.join("web", "backend", "app", "parser.py"): 356,
     os.path.join("web", "backend", "app", "pathguard.py"): 252,
     os.path.join("web", "backend", "app", "scheduler.py"): 340,
-    os.path.join("web", "backend", "app", "store.py"): 1090,   # §313 1064⇒1090：新增 update_datasets_bulk（与 delete_datasets 同口径，锁内一次改写 + 一次 _flush）；数字取守卫打印的实测
+    os.path.join("web", "backend", "app", "store.py"): 1073,   # §313 1064⇒1090：新增 update_datasets_bulk（与 delete_datasets 同口径，锁内一次改写 + 一次 _flush）；数字取守卫打印的实测；2026-12-16 1090⇒1073：原子 JSON/拷贝 I/O 抽到 file_io（净瘦身 17 行），预算同步下调
     os.path.join("web", "backend", "app", "tplconfig.py"): 657,   # §264 ÒA-30Ó 642⇒645：目录里摘掉「已在别处有专用入口」的字段（登记表与构造函数已抽到新模块 tpl_moved.py ⇒ 结构拆分已做），本文件只多一个 import、一个空行与一个响应键；数字取守卫打印的实测；§318 645⇒654（+9）：_read_recognition 改用 score_sheets 一次打分供三个探测复用 + 传已算好的两个表名 ⇒ 全表遍历 7⇒2 遍、_read_recognition 端到端 672⇒352ms（受控 A/B，输出逐字相同）；§337 654⇒**657**（+3）：`score_sheets(failed_out=...)` 收集打分抛错的表名并交给 `detect_data_sheets(scores=, failed=)`，省掉那一次重复全表实算（与 template_recog 同批，A/B 读数见该行）
     os.path.join("web", "backend", "app", "tplops.py"): 298,
     os.path.join("web", "backend", "app", "updates.py"): 350,

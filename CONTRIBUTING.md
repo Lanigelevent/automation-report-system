@@ -43,7 +43,7 @@ cd web/frontend && npx tsc --noEmit && npm run lint && npm run build
 
 py -3 tools/_verify_doc_meta.py --selftest  # 文档里的套件数/门禁数/后端契约数须与实际一致
 
-# 后端契约测试（2026-10-03 起入 CI 阻断；改 web/backend 必跑，现行 959 项）
+# 后端契约测试（2026-10-03 起入 CI 阻断；改 web/backend 必跑，现行 975 项）
 web/backend/.venv/Scripts/python.exe -m pytest web/backend/tests -q
 ```
 

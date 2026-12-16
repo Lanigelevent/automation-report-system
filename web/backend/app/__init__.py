@@ -16,7 +16,7 @@ from pathlib import Path
 
 from flask import Flask, jsonify, redirect, request, send_from_directory
 
-from . import api, config
+from . import api, config, http_tuning
 from .engine import RuntimeRegistry, detect_engine
 from .scheduler import Scheduler
 from .status_labels import is_running
@@ -167,6 +167,7 @@ def create_app(store_path: Path | None = None,
     scheduler.reload(store.settings())
 
     app.register_blueprint(api.bp)
+    http_tuning.register(app)
 
     index_file = static_root / "index.html"
 
@@ -213,12 +214,10 @@ def create_app(store_path: Path | None = None,
         if asset == "api" or asset.startswith("api/"):
             return jsonify({"ok": False,
                             "error": {"message": "API 路径不存在", "code": 404}}), 404
-        # 静态资源命中则直出，否则回落 index.html（前端为 hash 路由）
-        candidate = static_root / asset
-        if candidate.is_file():
-            return send_from_directory(str(static_root), asset)
-        if index_file.exists():
-            return send_from_directory(str(static_root), "index.html")
+        # 静态资源命中则直出，否则回落 index.html；缺失的 /assets/* 走 404（见 helper）。
+        resp = http_tuning.serve_spa_asset(static_root, asset, index_file)
+        if resp is not None:
+            return resp
         return _dev_hint(), 200
 
     @app.get("/healthz")

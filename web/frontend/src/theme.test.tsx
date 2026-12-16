@@ -69,6 +69,17 @@ describe('ThemeProvider · 后端主题回填（F2-1′）', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(true)
   })
 
+  it('localStorage 读取抛错（隐私模式）⇒ 后端主题仍生效且不回退报错', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('storage disabled')
+    })
+    renderWithProviders(<PrefProbe />)
+    await act(async () => { /* 放行 api.settings 的微任务 */ })
+
+    expect(screen.getByTestId('pref').textContent).toBe('dark')
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+  })
+
   it('?theme=light 深链接优先于后端值', async () => {
     window.history.replaceState({}, '', '/?theme=light')
     renderWithProviders(<PrefProbe />)

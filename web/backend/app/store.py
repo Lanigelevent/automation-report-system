@@ -20,7 +20,6 @@ import contextlib
 import json
 import os
 import re
-import shutil
 import threading
 import time
 import uuid
@@ -29,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from . import config
+from .file_io import atomic_copy, atomic_write_json, loads_strict
 from .scheduler import DEFAULT_SCHEDULE
 from .status_labels import is_running
 
@@ -262,7 +262,7 @@ class Store:
             base = self._base()
             if self.path.exists():
                 try:
-                    raw = json.loads(self.path.read_text(encoding="utf-8"))
+                    raw = loads_strict(self.path.read_text(encoding="utf-8"))
                     # 【R0-2 修复 2026-10-19】顶层必须是**对象**。
                     #
                     # 为什么必须在这里判：只判"JSON 能不能解析"是不够的 ——
@@ -488,7 +488,7 @@ class Store:
                     f"{self.path.stem}.{self.SNAPSHOT_PREFIX}{stamp}-{n}{self.path.suffix}")
                 n += 1
             try:
-                shutil.copy2(str(self.path), str(snap))
+                atomic_copy(self.path, snap)
             except OSError as e:
                 self._disk_log(f"⚠ 滚动快照写入失败（{e}）——本次不留存快照（主库不受影响）")
                 return None
@@ -523,48 +523,31 @@ class Store:
                 return {"ok": False, "error": "备份文件不存在"}
             # 恢复出来的库必须能解析，否则会把坏数据写回主库
             try:
-                probe = json.loads(src.read_text(encoding="utf-8"))
+                probe = loads_strict(src.read_text(encoding="utf-8"))
                 if not isinstance(probe, dict):
                     raise ValueError("顶层不是对象")
             except (OSError, ValueError) as e:
                 return {"ok": False, "error": f"备份本身无法解析（{e}），已拒绝恢复"}
             self.take_snapshot(reason="恢复前自动留存")
+            old_data = self._data
+            self._data = probe
             try:
-                shutil.copy2(str(src), str(self.path))
-            except OSError as e:
+                self._flush(force=True)
+            except (OSError, ValueError, TypeError) as e:
+                self._data = old_data
                 self._disk_log(f"⚠ 恢复失败（{e}）——主库未被改动")
                 return {"ok": False, "error": f"写入主库失败：{e}"}
-            self._data = probe
-            self._flush(force=True)
             self._disk_log(f"已从 {name} 恢复主库（{len(probe)} 个顶层键），"
                            "进程内缓存已同步；重启后生效的界面状态请刷新一次。")
             return {"ok": True, "restoredFrom": name}
 
     def _flush(self, force: bool = False) -> None:
-        """主库原子替换。``force=True`` 时先 fsync（E6）——只给终态/清空等
-        「丢了不可接受」的低频转换用；常规更新不 fsync（桌面工具每次写都 fsync
-        会把 SSD 寿命与延迟都搭进去，收益仅覆盖概率极低的掉电场景）。
-        注：目录句柄的 fsync 在 Windows 上不可移植，此处只 fsync 文件内容——
-        极端掉电下最坏情况是「目录项丢失」，有 .corrupt 备份兜底，不扩复杂度。
+        """主库原子替换（临时件 + os.replace，失败清理临时件并保留旧库）。
+
+        ``force=True`` 走 fsync（终态/清空/恢复等不可丢转换）；常规更新不 fsync。
         """
-        tmp = self.path.with_suffix(".tmp")
-        with tmp.open("w", encoding="utf-8") as f:  # mimosa-ignore path-traversal tmp 由 self.path（任务实例自身的数据文件）派生，非用户输入
-            # 【R0-2 修复 2026-10-19】`allow_nan=False`：**非有限值（inf/NaN）不许落盘**。
-            # 为什么（实测缺陷）：默认的 json.dumps 会把 inf 写成 `Infinity`、NaN 写成 `NaN` ——
-            # 那**不是合法 JSON**（RFC 8259 无此字面量）⇒
-            #   ① 浏览器 `JSON.parse` 直接抛 ⇒ **整个数据批次列表页挂掉**（不是单条记录）；
-            #   ② 磁盘上的 store 对任何非 Python 读取器都不是合法 JSON；
-            #   ③ 下次启动 `json.loads` 虽能吃下它（Python 扩展），但已污染了持久化格式。
-            # 宁可**响亮地失败**（ValueError 从 _flush 抛出 ⇒ 临时文件不 replace ⇒
-            # 旧库保持完好、调用方拿到 500），也不要静默写坏。
-            # 入口侧的双重拦截在 api/datasets.py::_num_field（400 而非 500）。
-            f.write(json.dumps(self._data, ensure_ascii=False, indent=2, allow_nan=False))
-            if force:
-                f.flush()
-                os.fsync(f.fileno())
-        os.replace(tmp, self.path)
+        atomic_write_json(self.path, self._data, force=force)
         # 读缓存失效（性能 P1）：_flush 是全库唯一写入口，落盘即代表 _data 已变。
-        # 放在 replace 之后：若中途抛异常，缓存仍与内存态一致（宁可多拷一次）。
         self._read_cache.clear()
 
     def snapshot(self) -> dict[str, Any]:
@@ -882,8 +865,7 @@ class Store:
     def _read_events_bucket(self, task_id: str) -> list[dict[str, Any]]:
         """读分片（锁内调用）。损坏/缺失一律空桶并留痕，绝不让历史坏文件挡住新事件。"""
         try:
-            raw = self._events_file(task_id).read_text(encoding="utf-8")
-            bucket = json.loads(raw)
+            bucket = loads_strict(self._events_file(task_id).read_text(encoding="utf-8"))
             return bucket if isinstance(bucket, list) else []
         except FileNotFoundError:
             return []
@@ -1076,9 +1058,10 @@ class Store:
             pending = [d for d in datasets if d["status"] in ("pending", "failed")]
             running = [t for t in tasks if is_running(t["status"])]
             delivered = [r for r in reports if r["status"] == "delivered"]
+            today = now_iso()[:10]
             return {
                 "pendingDatasets": len(pending),
-                "pendingToday": sum(1 for d in pending if (d.get("createdAt") or "").startswith(now_iso()[:10])),
+                "pendingToday": sum(1 for d in pending if (d.get("createdAt") or "").startswith(today)),
                 "runningTasks": len(running),
                 "deliveredThisWeek": len(delivered),
                 "overLimit": over_limit,
