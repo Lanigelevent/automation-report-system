@@ -555,6 +555,7 @@ EXPECTED_TESTS = {
     "web/backend/app/undo.py": (
         "web/backend/tests/test_api_contract.py",
         "web/backend/tests/test_hardening_p2.py",
+        "web/backend/tests/test_undo_persistence.py",
     ),
     "web/backend/app/weather_offline.py": ("web/backend/tests/test_weather_fetch.py",),
     "web/backend/app/weather_fetch.py": (
@@ -886,6 +887,7 @@ EXPECTED_TESTS = {
         "tests/test_resolve_macro_entry.py",
         "tests/test_affected_selection.py",
         "tests/test_dep_direction.py",
+        "tests/test_wp07_template_donor.py",
     ),    # 【§409】识别层判别面 = 6 套（宏丢失/只读等价/回读/静默异常 + 两套已存在的
     #   宏套件）。⚠ 后两套只在此**引用**、文件未改 ⇒ 不牵连 template_patch 基线。
     "src/monitor_tool/core/template_recog.py": (
@@ -904,6 +906,9 @@ EXPECTED_TESTS = {
         "tests/test_find_open_workbook.py",
         "tests/test_zombie_diagnose.py",
         "tests/test_start_failure_hint.py",
+        # 【A-37 · WP-07（2026-12-28）】新套件：_run_single/_prepare_execution 行覆盖前置 +
+        # run_core 存活变异体击杀（独立文件，不改 test_run_core_fake.py ⇒ 不连锁作废别的基线）。
+        "tests/test_wp07_coverage.py",
     ),
     # 【§412】抽样落地的判别面 = 三套 A 层套件（写值/失效安全/接线）。
     #   ⚠ 三套同时是 sampling_plan 的判别面，但本轮只改 test_sampling_apply.py ⇒ 已连带重跑 sampling_plan。
@@ -1213,7 +1218,11 @@ SCORE_FLOORS = {
     "src/monitor_tool/core/template_recog.py": 1.0,
     # 【§410】实测 52/65 = 0.80；【§429】修好"种子静默归 0"后装配处少了 2 个 `or` 算子
     #   ⇒ **52/63 = 0.8254**（11 条复核：10 条沿用 + 1 条新等价体 bool-026）⇒ 下限仍 0.80。
-    "src/monitor_tool/core/run_core.py": 0.80,
+    # 【A-37 · WP-07（2026-12-28）】超长函数拆分 + 新增前置判据（test_wp07_coverage.py）后
+    #   重跑实测 **70/73 = 0.9589**（3 条存活：2 条待决测试缺口 + 1 条路径风险，均带复核正文）
+    #   ⇒ 按拍板目标（≥0.90）与「只升不降」把下限从 0.80 抬到 **0.95**：
+    #   73 × (1 − 0.95) = 3.65 ⇒ 恰容忍 3 个存活；再冒第 4 个 ⇒ 69/73 = 0.9452 < 0.95 判红。
+    "src/monitor_tool/core/run_core.py": 0.95,
     # 【§412】实测 **40/40 = 1.0**（第七个零容忍模块）⇒ 下限锁 1.0。
     "src/monitor_tool/core/sampling_apply.py": 1.0,
     # 【§413】实测 **26/26 = 1.0**（第八个零容忍模块）⇒ 下限锁 1.0。
@@ -1272,10 +1281,14 @@ SCORE_FLOORS = {
 #: 变异体个数下限（防目录被悄悄变窄：少一类算子 ⇒ 分母变小、分数变好看）。
 MIN_MUTANTS = {
     # 【§472】并入时实测：scheduler **33**（34 个枚举体里 1 条按 known-hang 排除）、tplconfig 51。
-    "web/backend/app/scheduler.py": 33,
+    # 【2026-12-25 目标轮】33→**32**：_persist_status 下沉到 Store.update_schedule（锁内原子合并），
+    #   原 `cur = store.settings().get("schedule") or {}` 的 1 个决策点消失 ⇒ 重跑实测 32 个。
+    "web/backend/app/scheduler.py": 32,
     # 【§489 收尾】engine 并入时实测 **144** 计分体（145 个枚举体里 1 条按 known-hang 排除：
     #   `L519 LtE->GtE` 会把 `events_since` 变成真实活锁）。个 below 只准升不准降：
     #   少收一类算子 ⇒ 分母变小、分数变好看。
+    # 【2026-12-25 目标轮】源补允许根复检/非正环境值后实测 150（155 枚举 − 5 known-hang）；
+    #   下限仍取 144（只升不降；新基线 147/150）。
     "web/backend/app/engine.py": 144,
     "web/backend/app/tplconfig.py": 51,
     # 【§473】并入时实测：store 79 / parser 71 / updates 69 / updates_download 58（合计 277）。

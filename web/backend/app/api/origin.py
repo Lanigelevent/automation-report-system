@@ -5,7 +5,18 @@
 """
 from __future__ import annotations
 
+import os
 from urllib.parse import urlsplit
+
+
+def _dev_cors_enabled() -> bool:
+    """是否显式放开本机 Vite 开发/预览端口（``MONITOR_DEV_CORS=1``；默认关）。
+
+    交付形态不需要它；默认关可防「无 token / 匿名 LAN 模式下，被本机 5173/4173
+    端口上的页面跨源读取 API」。本地开发联调时显式设置即可。
+    """
+    return (os.environ.get("MONITOR_DEV_CORS", "") or "").strip().lower() in (
+        "1", "true", "on", "yes")
 
 
 def _hostname_of(netloc: str) -> str:
@@ -42,6 +53,8 @@ def _origin_allowed(origin: str, request_url: str) -> bool:
         return False
     if candidate == same:
         return True
+    if not _dev_cors_enabled():
+        return False
     return (
         same[1] in {"localhost", "127.0.0.1", "::1"}
         and candidate[0] == "http"

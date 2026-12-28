@@ -22,6 +22,7 @@ from monitor_tool.core.constants import (
 # 不反向 import random_inject（环已解耦）→ 按决策③前移至顶部。
 from monitor_tool.core.macro_patch import _save_xlsm_preserve_macro
 from monitor_tool.core.template_recog import detect_data_sheets, detect_weather_sheet
+from monitor_tool.utils.applog import app_logger
 
 _PARAM_DATE_TYPES = (datetime.datetime, datetime.date)
 
@@ -423,7 +424,7 @@ def _scan_sheet_random(ws: Any) -> tuple[str | None, bool]:
     if cap < mr:
         # 【2026-09-06 遗留⑥】封顶截断必须留痕：超过 4000 行的 RAND 公式不会被
         # 扫描到（长周期表的随机参数将静默漏识别），宁可吵闹不可静默。
-        print("! 表「%s」共 %d 行，随机参数扫描在 4000 行封顶——超出部分含 RAND"
+        app_logger.info("! 表「%s」共 %d 行，随机参数扫描在 4000 行封顶——超出部分含 RAND"
               "公式时不会被识别，请人工确认。" % (getattr(ws, "title", "?"), mr))
     for row in ws.iter_rows(min_row=1, max_row=cap):
         for c in row:
@@ -576,7 +577,7 @@ def _iter_random_targets(wb: Any) -> Iterator[tuple[str, dict[str, Any]]]:
             continue
         # P0-1 纵深防御：值不健全的 block 表一律跳过（绝不写入疑似数据列）
         if not _spec_values_sane(spec, wb[s]):
-            print(f"! 跳过 {s}：I 列取值不像随机参数区（疑似观测数据列），本次不写回随机值。")
+            app_logger.info(f"! 跳过 {s}：I 列取值不像随机参数区（疑似观测数据列），本次不写回随机值。")
             continue
         yield s, spec
 
@@ -874,7 +875,7 @@ def _scan_rand_cells(ws: Any) -> list:
     mr = ws.max_row or 0
     cap = min(mr, 4000)
     if cap < mr:
-        print("! 表「%s」共 %d 行，RAND 单元格扫描在 4000 行封顶——超出部分不会"
+        app_logger.info("! 表「%s」共 %d 行，RAND 单元格扫描在 4000 行封顶——超出部分不会"
               "被写入随机值，请人工确认。" % (getattr(ws, "title", "?"), mr))
     for row in ws.iter_rows(min_row=1, max_row=cap):
         for c in row:

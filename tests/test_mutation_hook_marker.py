@@ -90,6 +90,32 @@ def test_imported_target_keeps_real_verdict(tmp_path):
     assert os.path.isfile(os.path.join(workdir, "imported.ok")), "拦截凭据必须落盘"
 
 
+def test_known_hang_anchor_rejects_same_operator_line_collision(monkeypatch):
+    """KNOWN_HANGS 漂移校验不只认「行号+算子」：同算子别行不得冒充登记行。"""
+    src = (
+        "def f(a, b):\n"
+        "    while a <= b:\n"
+        "        pass\n"
+        "    if a <= 0:\n"
+        "        break\n"
+    )
+    mutants = mp.enumerate_mutants(src)
+    key = ("synthetic", 4, "LtE->GtE")
+    monkeypatch.setattr(mp, "KNOWN_HANGS", {key: "原因"})
+    monkeypatch.setattr(mp, "KNOWN_HANG_ANCHORS", {key: "if a <= 0:"})
+    assert mp._known_hang_drift("synthetic", mutants, src) == []
+    shifted = (
+        "def f(a, b):\n"
+        "    x = 0\n"
+        "    while a <= b:\n"
+        "        if a <= 1:\n"
+        "            pass\n"
+        "    return a\n"
+    )
+    drift = mp._known_hang_drift("synthetic", mp.enumerate_mutants(shifted), shifted)
+    assert drift and drift[0][0] == key and drift[0][1].startswith("anchor-mismatch"), drift
+
+
 # --------------------------------------------------------------------------- #
 # 子进程入口（`run_all_tests.run_one()` 以子进程跑本脚本并取退出码）
 # ⚠ 缺这段 = 主套件里本套件**零输出** ⇒ 被判 EMPTY（红）。

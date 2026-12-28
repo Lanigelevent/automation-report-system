@@ -33,9 +33,9 @@ except Exception:  # noqa: BLE001 — 启动期兜底，失败不影响脚本本
     pass
 
 
+import argparse
 import os
 import sys
-import argparse
 
 import openpyxl
 

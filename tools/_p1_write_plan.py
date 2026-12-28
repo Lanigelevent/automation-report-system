@@ -30,14 +30,21 @@ for _p in (os.path.join(_ROOT, "src"), os.path.dirname(os.path.abspath(__file__)
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+from monitor_tool.core import config_io as _config_io  # noqa: E402
 from monitor_tool.core.formula_write_plan import (  # noqa: E402
-    CellWrite,
     NJ_TITLE,
+    CellWrite,
     SheetWritePlan,
-    build_sheet_plan as _prod_build_sheet_plan,
-    macro_rows as _prod_macro_rows,
+    sheet_is_planned,
     text_of,
 )
+from monitor_tool.core.formula_write_plan import (
+    build_sheet_plan as _prod_build_sheet_plan,
+)
+from monitor_tool.core.formula_write_plan import (
+    macro_rows as _prod_macro_rows,
+)
+from monitor_tool.core.template_recog import detect_data_sheets  # noqa: E402
 
 __all__ = ["CellWrite", "NJ_TITLE", "SheetWritePlan", "XlSnapshot",
            "build_book_plan", "build_sheet_plan", "macro_rows", "text_of"]
@@ -104,8 +111,16 @@ def build_book_plan(path: str, *, strict: bool = True) -> dict[str, SheetWritePl
     wf = openpyxl.load_workbook(path, data_only=False, keep_vba=True)
     wv = openpyxl.load_workbook(path, data_only=True, keep_vba=True)
     out: dict[str, SheetWritePlan] = {}
+    allowed = set(detect_data_sheets(wv))
+    try:
+        _all_kv, _switches, _err = _config_io.read_full_config(wb=wv)
+        switches = _switches or {}
+    except Exception:  # noqa: BLE001 - 配置读取异常按宏 fail-open（全部默认启用）
+        switches = {}
     for name in wf.sheetnames:
         if name.startswith("_") or name not in wv.sheetnames:
+            continue
+        if name not in allowed or not sheet_is_planned(name, switches):
             continue
         plan = build_sheet_plan(wf[name], wv[name], name, strict=strict)
         if plan is not None and not plan.is_empty():

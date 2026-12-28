@@ -38,12 +38,11 @@ for _p in (_ROOT, os.path.join(_ROOT, "src"), _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+import _e2e_fixture as fx  # noqa: E402
 import openpyxl  # noqa: E402
 
 import monitor_tool.core.run_core as _rc  # noqa: E402
 from monitor_tool.core.run_core import RunConfig, run_core  # noqa: E402
-
-import _e2e_fixture as fx  # noqa: E402
 
 TPL = os.path.join(_ROOT, "data", "templates", "模板.xlsm")
 DAILY = os.path.join(_ROOT, "data", "日报表.xlsm")
@@ -70,6 +69,7 @@ def _build_edge_fixture(path):
     """用 WPS COM 改造副本：挖空洞 + 合并单元格 + 隔行稀疏。必须保留宏部件。"""
     import pythoncom
     import win32com.client
+
     from monitor_tool.core.com_support import ensure_late_binding
 
     ensure_late_binding()

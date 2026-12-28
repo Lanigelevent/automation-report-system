@@ -65,6 +65,7 @@ for _p in (_ROOT, os.path.join(_ROOT, "src"), _HERE):
         sys.path.insert(0, _p)
 
 import _e2e_fixture as fx  # noqa: E402
+from _wps_quiesce import _TIMEOUT, _guarded, quiesce_wps  # noqa: E402
 
 import monitor_tool.core.run_core as _rc  # noqa: E402
 from monitor_tool.core.sampling import (  # noqa: E402
@@ -78,7 +79,6 @@ from monitor_tool.core.sampling import (  # noqa: E402
     shape_id,
     shape_signature,
 )
-from _wps_quiesce import _TIMEOUT, _guarded, quiesce_wps  # noqa: E402
 
 # 真实模板（用户业务数据 ⇒ **只读**、只操作副本）
 TARGETS = [

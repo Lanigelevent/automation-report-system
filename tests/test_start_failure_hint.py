@@ -113,7 +113,7 @@ def test_detect_rivals_real_probe():
     """场景 6：真实探测不得抛异常，且返回值必须是已知子集。
 
     PASS 文案（迁移前 `_ok` 记录）：
-        detect_rival_spreadsheets 未抛异常（实测=无竞品）
+        detect_rival_spreadsheets 未抛异常（结果随本机环境）
         探测返回值均为已知竞品标识
     """
     from monitor_tool.core.run_core import detect_rival_spreadsheets
@@ -171,7 +171,6 @@ def test_probe_wps_candidates_dedups_and_only_real_files(monkeypatch):
     import monitor_tool.core.run_core as rc
 
     monkeypatch.setattr(rc, "_WPS_EXE_GLOBS", ["a*", "b*"])
-    files = {"a1.exe", "a2.exe", "b1.exe"}
 
     def _glob(pat):
         # a 模式故意返回重复（真机不同 glob 模式常命中同一路径）
@@ -234,3 +233,138 @@ def test_pdf_exporter_dialog_vs_com_is_not_swapped():
     assert hooks.pdf_exporter("dialog") is export_pdf_via_wps_ui
     assert hooks.pdf_exporter("com") is export_pdf_via_com
     assert hooks.pdf_exporter("") is export_pdf_via_com, "空值按默认 COM"
+
+
+# ---------------------------------------------------------------------------
+# 竞品探测收紧（2026-12-27）：WPS 会抢注 Excel.Application 指向 et.exe ⇒
+# 只认「LocalServer32 指向真实存在的 EXCEL.EXE」才算 Microsoft Excel。
+# ---------------------------------------------------------------------------
+class _FakeWinreg:
+    """最小 winreg 替身：按键路径（或 (root, path)）返回值 + 记录 CloseKey。"""
+
+    HKEY_CLASSES_ROOT = "HKCR"
+    HKEY_LOCAL_MACHINE = "HKLM"
+    HKEY_CURRENT_USER = "HKCU"
+
+    def __init__(self, values, keys=None):
+        self.values = dict(values)
+        self.keys = set(keys) if keys is not None else set(self.values)
+        self.closed = []
+
+    def OpenKey(self, root, path):
+        for cand in ((root, path), path):
+            if cand in self.keys or cand in self.values:
+                return cand
+        raise OSError(2, "not found", path)
+
+    def QueryValue(self, key, _default=""):
+        return self.values.get(key, "")
+
+    def CloseKey(self, key):
+        self.closed.append(key)
+
+
+def _fake_excel_registry(progid, cmd, clsid="{EXCEL-CLSID}", extra=None):
+    values = {progid + r"\CLSID": clsid,
+              "CLSID\\" + clsid + r"\LocalServer32": cmd}
+    if extra:
+        values.update(extra)
+    return _FakeWinreg(values, values.keys())
+
+
+def test_detect_rivals_rejects_wps_excel_alias(monkeypatch):
+    """WPS 抢注 Excel.Application -> et.exe 不得被误报为 Microsoft Excel。"""
+    import monitor_tool.core.run_core as rc
+
+    fake = _fake_excel_registry(
+        "Excel.Application",
+        r"<user>\AppData\Local\Kingsoft\WPS Office\12.1.0\office6\et.exe /Automation")
+    monkeypatch.setitem(sys.modules, "winreg", fake)
+    monkeypatch.setattr(rc.os.path, "isfile", lambda _p: True)
+    assert rc.detect_rival_spreadsheets() == [], (
+        "WPS 的 Excel 兼容 ProgID 不得被当成真 Excel")
+
+
+def test_detect_rivals_accepts_real_excel_and_versioned_fallback(monkeypatch):
+    """真实 EXCEL.EXE 才算 Excel；Generic 被 WPS 占用时版本化 ProgID 仍可识别。"""
+    import monitor_tool.core.run_core as rc
+
+    real_cmd = r'"C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE" /Automation'
+    fake = _fake_excel_registry("Excel.Application", real_cmd)
+    monkeypatch.setitem(sys.modules, "winreg", fake)
+    monkeypatch.setattr(rc.os.path, "isfile", lambda _p: True)
+    assert rc.detect_rival_spreadsheets() == ["excel"]
+
+    values = {
+        r"Excel.Application\CLSID": "{WPS}",
+        "CLSID\\{WPS}\\LocalServer32": r"C:\Kingsoft\office6\et.exe /Automation",
+        r"Excel.Application.16\CLSID": "{REAL-16}",
+        "CLSID\\{REAL-16}\\LocalServer32": real_cmd.replace('"', ""),
+    }
+    fake2 = _FakeWinreg(values, values.keys())
+    monkeypatch.setitem(sys.modules, "winreg", fake2)
+    assert rc.detect_rival_spreadsheets() == ["excel"], (
+        "Generic 被 WPS 占用时，版本化 Excel.Application.16 仍应命中真实 Excel")
+
+
+def test_detect_rivals_rejects_missing_excel_exe_and_keeps_libreoffice(monkeypatch):
+    """EXCEL.EXE 不存在不算安装；LibreOffice ProgID 仍独立探测且顺序固定。"""
+    import monitor_tool.core.run_core as rc
+
+    real_cmd = r"C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE /Embedding"
+    fake = _fake_excel_registry("Excel.Application", real_cmd)
+    monkeypatch.setitem(sys.modules, "winreg", fake)
+    monkeypatch.setattr(rc.os.path, "isfile", lambda _p: False)
+    assert rc.detect_rival_spreadsheets() == []
+
+    fake_lo = _fake_excel_registry("Excel.Application", real_cmd,
+                                   extra={"com.sun.star.ServiceManager": ""})
+    fake_lo.keys.add("com.sun.star.ServiceManager")
+    monkeypatch.setitem(sys.modules, "winreg", fake_lo)
+    monkeypatch.setattr(rc.os.path, "isfile", lambda _p: True)
+    assert rc.detect_rival_spreadsheets() == ["excel", "libreoffice"]
+
+
+def test_exe_from_local_server_command_parses_quotes_and_arguments():
+    """LocalServer32 命令行解析：引号/空格/参数；未闭合引号 fail-closed。"""
+    import monitor_tool.core.run_core as rc
+
+    assert rc._exe_from_local_server_command(
+        r'"C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE" /Automation'
+    ) == r"C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE"
+    assert rc._exe_from_local_server_command(
+        r"C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE /Embedding"
+    ) == r"C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE"
+    assert rc._exe_from_local_server_command(r"C:\x\EXCEL.EXE") == r"C:\x\EXCEL.EXE"
+    assert rc._exe_from_local_server_command('"C:\\unterminated') == ""
+    assert rc._exe_from_local_server_command("") == ""
+
+
+def test_detect_rivals_finds_machine_excel_when_hkcu_shadows_it(monkeypatch):
+    """HKCU 被 WPS 抢占导致 HKCR 解析到 et.exe 时，仍应通过 HKLM Classes 找到真实 Excel。"""
+    import monitor_tool.core.run_core as rc
+
+    clsid = "{00024500-TEST-SHADOW}"
+    real_cmd = r"C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE /Automation"
+    wps_cmd = r"C:\Kingsoft\office6\et.exe /Automation"
+    values = {
+        ("HKCR", r"Excel.Application.16\CLSID"): clsid,
+        ("HKLM", r"SOFTWARE\Classes\Excel.Application\CLSID"): clsid,
+        ("HKLM", "SOFTWARE\\Classes\\CLSID\\" + clsid + "\\LocalServer32"): real_cmd,
+        ("HKCR", "CLSID\\" + clsid + "\\LocalServer32"): wps_cmd,
+        ("HKCU", "Software\\Classes\\CLSID\\" + clsid + "\\LocalServer32"): wps_cmd,
+    }
+    fake = _FakeWinreg(values, values.keys())
+    monkeypatch.setitem(sys.modules, "winreg", fake)
+    monkeypatch.setattr(rc.os.path, "isfile", lambda p: p.lower().endswith(("excel.exe", "et.exe")))
+    assert rc.detect_rival_spreadsheets() == ["excel"], (
+        "HKCR 被 HKCU 的 WPS 覆盖时，必须继续检查 HKLM Classes 的真实 EXCEL.EXE")
+
+def test_registry_default_values_skips_empty_and_duplicates():
+    """注册表多视图读取：空值跳过、重复值去重，避免覆盖视图产生重复/空候选。"""
+    import monitor_tool.core.run_core as rc
+
+    empty = _FakeWinreg({"k": ""}, {"k"})
+    assert rc._registry_default_values(empty, "k") == []
+    dup = _FakeWinreg({"k": "v1"}, {"k"})
+    assert rc._registry_default_values(dup, "k") == ["v1"]

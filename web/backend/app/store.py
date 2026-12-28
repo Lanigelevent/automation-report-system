@@ -25,7 +25,7 @@ import time
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from . import config
 from .file_io import atomic_copy, atomic_write_json, loads_strict
@@ -530,14 +530,28 @@ class Store:
                 return {"ok": False, "error": f"备份本身无法解析（{e}），已拒绝恢复"}
             self.take_snapshot(reason="恢复前自动留存")
             old_data = self._data
-            self._data = probe
+            # 归一化：旧快照可能缺顶层键或 settings 子键，补齐默认值后再落盘，
+            # 否则恢复后 settings()/stats() 会 KeyError 500（与 _load 的补齐口径一致）。
+            merged = dict(_empty())
+            merged.update(probe)
+            if isinstance(merged.get("settings"), dict):
+                defaults = dict(_empty()["settings"])
+                defaults.update(merged["settings"])
+                merged["settings"] = defaults
+            self._data = merged
             try:
                 self._flush(force=True)
             except (OSError, ValueError, TypeError) as e:
                 self._data = old_data
+                self._read_cache.clear()
                 self._disk_log(f"⚠ 恢复失败（{e}）——主库未被改动")
                 return {"ok": False, "error": f"写入主库失败：{e}"}
-            self._disk_log(f"已从 {name} 恢复主库（{len(probe)} 个顶层键），"
+            # 事件缓存与恢复后的库对齐；代际号自增让在飞的事件 flush 放弃写回旧桶
+            self._events_cache.clear()
+            self._dirty_event_ids.clear()
+            self._events_last_access.clear()
+            self._events_purge_generation += 1
+            self._disk_log(f"已从 {name} 恢复主库（{len(merged)} 个顶层键），"
                            "进程内缓存已同步；重启后生效的界面状态请刷新一次。")
             return {"ok": True, "restoredFrom": name}
 
@@ -546,9 +560,12 @@ class Store:
 
         ``force=True`` 走 fsync（终态/清空/恢复等不可丢转换）；常规更新不 fsync。
         """
-        atomic_write_json(self.path, self._data, force=force)
-        # 读缓存失效（性能 P1）：_flush 是全库唯一写入口，落盘即代表 _data 已变。
-        self._read_cache.clear()
+        try:
+            atomic_write_json(self.path, self._data, force=force)
+        finally:
+            # 读缓存失效：落盘成功 = _data 已变；落盘失败 = _data 也可能已改
+            # ⇒ 两种都要清，否则 _list() 走缓存看到旧值、task() 直读 _data 看到新值（分叉）。
+            self._read_cache.clear()
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -641,14 +658,30 @@ class Store:
 
     # ---------- 设置 ----------
     def settings(self) -> dict[str, Any]:
+        # 深拷贝隔离：浅拷贝会让 validationRules/schedule/pointLedger 等嵌套值成为活引用，
+        # 调用方原地修改会绕过 _flush（读缓存不失效、不落盘），与 _list/_get 的隔离契约不一致。
         with self._lock:
-            return dict(self._data["settings"])
+            return json.loads(self._read_json("settings"))
 
     def patch_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             self._data["settings"].update(patch or {})
             self._flush()
             return dict(self._data["settings"])
+
+    def update_schedule(self, fn: Callable[[dict[str, Any]], dict[str, Any]]) -> dict[str, Any]:
+        """**锁内原子**地读-改-写 ``settings.schedule``（防调度器状态写回与设置 PATCH 互相覆盖）。
+
+        调用方给出 ``fn(当前 schedule 的副本) -> 新 schedule``；整个过程在 ``_lock`` 内完成并落盘。
+        ``fn`` 抛异常 ⇒ 不改动任何状态、原样上抛（供调用方做校验失败分支）。
+        """
+        with self._lock:
+            cur = self._data["settings"].get("schedule")
+            base = dict(cur) if isinstance(cur, dict) else {}
+            new = fn(base)
+            self._data["settings"]["schedule"] = new
+            self._flush()
+            return json.loads(json.dumps(new, ensure_ascii=False))
 
     # ---------- 通用集合 ----------
     # 【2026-10-15 性能 P1】读路径的深拷贝是**隔离契约**（调用方绝不能拿到活引用，
@@ -712,8 +745,17 @@ class Store:
         with self._lock:
             for it in self._data[key]:
                 if it["id"] == item_id:
+                    old = dict(it)
                     it.update(patch)
-                    self._flush(force=force)
+                    try:
+                        self._flush(force=force)
+                    except Exception:
+                        # 落盘失败 ⇒ 回滚内存并清读缓存：否则内存已改、磁盘未改、读缓存仍是旧值
+                        # （task() 直读 _data、tasks() 走缓存 ⇒ 两个接口互相矛盾）
+                        it.clear()
+                        it.update(old)
+                        self._read_cache.clear()
+                        raise
                     return json.loads(json.dumps(it, ensure_ascii=False))
         return None
 
@@ -902,7 +944,9 @@ class Store:
                     # 【P3-2 修复】取快照之后发生过 purge_records ⇒ 本桶已被判"清空"，
                     # 此时落盘等于把已清掉的业务数据写回磁盘。放弃本次替换。
                     raise _BucketPurged(task_id)
-            os.replace(tmp, path)
+                # 校验与 replace 必须同锁完成：否则 purge 可在「校验通过 → replace」之间
+                # 删光分片并代际自增，随后这里的 replace 把已清空的桶复活回磁盘。
+                os.replace(tmp, path)
         except BaseException:
             # 写/替换失败时不留垃圾临时文件（下次写会再生成新的唯一名）
             try:

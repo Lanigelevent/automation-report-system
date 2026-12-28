@@ -34,9 +34,10 @@ for _p in (_ROOT, _ROOT / "src"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
+from test_run_core_fake import FakeSheet  # noqa: E402
+
 from monitor_tool.core import chart_rows as cr  # noqa: E402
 from monitor_tool.core import sampling_wiring as sw  # noqa: E402
-from test_run_core_fake import FakeSheet  # noqa: E402
 
 SHEET = "墙顶水平位移"
 

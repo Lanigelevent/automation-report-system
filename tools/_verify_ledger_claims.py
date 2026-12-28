@@ -73,8 +73,12 @@ def _probe_release_gate(ctx: dict) -> bool:
         return False
     job = m.group(0)
     has_fe = ("vite" in job) or ("前端构建" in job)
+    # WP-08：WPS 探针步下沉到 tools/ci_wps_probe.sh（args 输出字面量随脚本搬走）⇒
+    # 判据同时读脚本正文；要求 job 里确实调用了它，避免只读一份未接线的脚本。
+    probe = ctx.get("ci_wps_probe", "")
+    pool = job + "\n" + (probe if "ci_wps_probe.sh" in job else "")
     return (has_fe and "PyInstaller" in job
-            and "--with-e2e" in job and "--with-pack" in job)
+            and "--with-e2e" in pool and "--with-pack" in pool)
 
 
 def _probe_macro_markers(ctx: dict) -> bool:
@@ -1284,7 +1288,9 @@ _DOC_LINKS_GUARD_REL = "tools/_verify_doc_links.py"
 #:   `records/INDEX.md` 一份）⇒ 扫描面从 269 份掉到 **79 份**、相对链接 441 → **162 条**、
 #:   锚点命中 14 → **11 条**。这是**口径变化**不是"断链被消灭"，故下限随实测重定，
 #:   仍留余量（↓≈10%）：跌破就说明扫描面被改窄或抽取正则被改坏，而不是文档变干净了。
-_N15_MIN_DOCS = 70       # ⇒ 堵「把 git 清单口径改窄 / 把扫描集裁光 ⇒ 自然零发现」
+# 【A-37 · WP-13（2026-12-28）】旧 .workbuddy/memory 57 份归档进 records/ 历史层后
+# 链接扫描面由 88 降至 31 ⇒ 下限同步降到 25（仍高于"--把扫描集裁光"的零面，不取消防塌）。
+_N15_MIN_DOCS = 25       # ⇒ 堵「把 git 清单口径改窄 / 把扫描集裁光 ⇒ 自然零发现」
 _N15_MIN_LINKS = 140     # ⇒ 堵「抽取正则被改坏 ⇒ 什么都没抽到 ⇒ 于是没有断链」
 _N15_MAX_EXEMPT = 0      # 台账写的是「全仓 0 断链」⇒ 一旦动用豁免就是账实不符
 
@@ -2504,6 +2510,7 @@ def _read_ctx(root: str) -> dict:
         "todo": (rd(os.path.join("records", "TODO.md")) + "\n"
                  + rd(os.path.join("records", "TODO_归档_已关闭.md"))),
         "ci": rd(os.path.join(".gitea", "workflows", "ci.yml")),
+        "ci_wps_probe": rd(os.path.join("tools", "ci_wps_probe.sh")),
         "common": rd(os.path.join("src", "monitor_tool", "core", "common.py")),
         "run_core": rd(os.path.join("src", "monitor_tool", "core", "run_core.py")),
         "lock": rd(os.path.join("web", "backend", "app", "instancelock.py")),

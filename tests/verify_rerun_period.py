@@ -56,9 +56,8 @@ for _p in (_ROOT, os.path.join(_ROOT, "src"), _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from _wps_quiesce import quiesce_wps  # noqa: E402
-
 import _e2e_fixture as fx  # noqa: E402
+from _wps_quiesce import quiesce_wps  # noqa: E402
 
 #: 用户项目对（**链接兼容**：日报表封面公式引用的表在汇总表里都在）
 SRC_TPL = os.path.join(_ROOT, "data", "_uat_user", "汇总表.xlsm")

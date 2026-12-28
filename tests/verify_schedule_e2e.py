@@ -72,8 +72,9 @@ for _p in (_PARENT, _SRC, _HERE, _BACKEND):
 import _e2e_budget as e2e_budget  # noqa: E402
 import _e2e_fixture as fx  # noqa: E402
 
-from monitor_tool.core.com_support import ensure_late_binding  # noqa: E402
 from monitor_tool.core import sampling_wiring as sw  # noqa: E402  日期序列号单源(N12)
+from monitor_tool.core.com_support import ensure_late_binding  # noqa: E402
+
 ensure_late_binding()
 
 BASE = os.path.join(_PARENT, "data", "fixtures", "_测试基准")
@@ -153,8 +154,9 @@ def main():
     try:
         import openpyxl  # noqa: F401
         import win32com.client  # noqa: F401
-        from monitor_tool.core.template_recog import detect_data_sheets
+
         from monitor_tool.core.macro_patch import _verify_template_macro
+        from monitor_tool.core.template_recog import detect_data_sheets
     except Exception as e:  # noqa: BLE001 - 环境缺失显式 SKIP
         log("SKIP: 环境不具备（%s）" % e)
         return 2
@@ -168,8 +170,10 @@ def main():
     data_dir = tempfile.mkdtemp(prefix="%sscheddata_" % fx.WORKDIR_PREFIX)
     os.environ["MONITOR_WEB_DATA"] = data_dir
 
-    from app import create_app, config as app_config  # noqa: E402
     from app.scheduler import Scheduler, clean_schedule  # noqa: E402
+
+    from app import config as app_config
+    from app import create_app  # noqa: E402
 
     pair = fx.make_pair(SRC_TPL, SRC_DAILY, "schedule_e2e", repoint=True)
     log("工作副本：%s" % pair.work)

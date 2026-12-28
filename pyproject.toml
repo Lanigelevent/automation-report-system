@@ -6,11 +6,13 @@
 [tool.ruff]
 target-version = "py311"
 line-length = 100
-# 扫描范围 = **随交付物一起发布**的 Python：
+# 扫描范围 = **随交付物一起发布**的 Python，**加上**测试与工具脚本（A-37 · WP-06，2026-12-28 起）：
 #   · src/          桌面端发布代码
 #   · web/backend/  Web 后端 —— 打包进 exe 的外壳就是它，属发布代码
 #   · web/desktop_shell.py  exe 入口
-# tests/ tools/ 为开发脚本，由测试门禁覆盖，不纳入（与历史 `ruff check src` 口径一致）。
+#   · tests/ tools/  开发脚本。2026-12-28 之前写的是「由测试门禁覆盖、不纳入」，实际只有 pre-commit
+#     拦 F401/F821/F601 ⇒ 死变量、重复定义、坏格式串一直没人看（2026-12-27 审查 R2-5 / R2-8）。
+#     纳入当轮清掉存量 208 条（I001 165 / F841 21 / F811 16 / F507 3 / F404 2 / F541 1）。
 #   ⚠ 此处 `tests/ tools/` 指**仓库根**的这两个目录。`web/**/*.py` 是整棵 web/ 前缀匹配，
 #     因此 `web/backend/tests/`（后端契约，pytest 跑）**在扫描范围内** —— 它是随 exe
 #     发布的源码的一部分，此处符合意图；下方 lint 段的存量统计已把它计入。
@@ -19,7 +21,10 @@ line-length = 100
 #   于是 `run.py` 里 `_install_stdio_guard` 用了 `os.devnull` 却没 `import os`
 #   （NameError 被 `except Exception: pass` 静默吞掉，防护形同虚设）一路逃过 CI。
 #   实测把 web/ 纳入后 ruff F821 立刻命中该行 —— 盲区是真的，不是理论上可能。
-include = ["src/**/*.py", "web/**/*.py"]
+include = ["src/**/*.py", "web/**/*.py", "tests/**/*.py", "tools/**/*.py"]
+# tools/bin/ 是外部工具落点（不入库；WP-04b 起有带 Python 源码的参照解析器）⇒ 显式排除，
+# 与 bandit 的 `-x tools/bin` 同口径：lint 的是本仓代码，不是第三方包。
+extend-exclude = ["tools/bin"]
 
 [tool.ruff.lint]
 # 不显式 select：沿用 ruff 内置默认规则集，作为**非阻断报告**。

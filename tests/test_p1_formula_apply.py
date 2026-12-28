@@ -23,8 +23,8 @@ if os.path.join(_ROOT, "src") not in sys.path:
 
 import pytest  # noqa: E402
 
-from monitor_tool.core import p1_formula_apply as p1  # noqa: E402
 from monitor_tool.core import formula_write_plan as fwp  # noqa: E402
+from monitor_tool.core import p1_formula_apply as p1  # noqa: E402
 from monitor_tool.core.formula_write_plan import CellWrite, SheetWritePlan  # noqa: E402
 
 
@@ -219,8 +219,8 @@ class _FakeSheet:
 
 def _row(point, *, nj="=K$1"):
     """一条正常数据行：点号 / 初始 / 上次时间(值) / 上次高程 / 本次时间(公式) / 本次X / 编号 / 日期。"""
-    return [point, 10.0, 46001, 1.0, nj, "=OFFSET(I{r},0,2)", "=OFFSET(J{r},0,1)", 1,
-            0.9, 0.91, 0.92, None, None]
+    return [point, 10.0, 46001, "=H{r}", nj, "=OFFSET(I{r},0,2)", "=OFFSET(J{r},0,1)", 1,
+            0.9, 0.91, 0.92, None, "=L{r}/(E{r}-C{r})"]
 
 
 def _row_at(r, point, *, nj="=K$1"):
@@ -238,11 +238,11 @@ def _direction_grid():
            "编号", 46000, 46001, 46002, "本次变量", "变化速率"]
 
     def head(label):
-        return [label, None, None, 46001, 1.0, "=K$1", "=OFFSET(I2,0,2)", None,
+        return [label, None, None, 46001, "=H2", "=K$1", "=OFFSET(I2,0,2)", None,
                 46000, 46001, 46002, None, None]
 
     def data(r, point):
-        return [None, point, 10.0, 46001, 1.0, "=K$1", "=OFFSET(I%d,0,2)" % r, 1,
+        return [None, point, 10.0, 46001, "=H%d" % r, "=K$1", "=OFFSET(I%d,0,2)" % r, 1,
                 0.9, 0.91, 0.92, None, None]
 
     return [hdr, head("北方向"), data(3, "B1"), data(4, "B2"),
@@ -328,13 +328,28 @@ def test_wide_last_row_ignores_analysis_columns():
     assert fwp.wide_last_row(snap, fwp.headers_of(snap)) == 3
 
 
-def test_macro_rows_drops_direction_header_rows():
-    """宏口径行集合：方向标签行（块头）**不是**数据行，块内区间照 `[first, last]`。
+def test_macro_rows_matches_row1_range_and_block_targets():
+    """宏口径行集合：行1 的 ``[2, End(xlUp)]`` 含中间方向行；其余块头只在有目标表头时展开。
 
-    判别力：`blk.header_row != 1` 写成 `==` ⇒ 方向行的排除与块区间展开都不发生
-    ⇒ 标签行被写公式（§292 真机实测会在「立柱水平位移」行多写格）。
+    判别力：``blk.header_row != 1`` 写成 ``==`` ⇒ 含目标表头的块区间不展开；
+    ``_macro_header_has_targets`` 去掉 ⇒ 无目标表头的方向行也把整块拖进来。
     """
-    assert sorted(fwp.macro_rows(_FakeSheet(_direction_grid()))) == [3, 4, 6, 7]
+    assert sorted(fwp.macro_rows(_FakeSheet(_direction_grid()))) == [2, 3, 4, 5, 6, 7]
+    # 块2 表头含「上次/本次时间」，且尾部有空白行（End(xlUp) 只到 row7）⇒ 块区间必须并进来
+    ncol = 13
+    hdr = ["", "点号", "初始高程", "上次时间", "上次高程", "本次时间", "本次高程",
+           "编号", 46000, 46001, 46002, "本次变量", "变化速率"]
+    def pad(row):
+        return list(row) + [None] * (ncol - len(row))
+    head1 = pad(["北方向", None, None, 46001, "=H2", "=K$1", "=OFFSET(I2,0,2)",
+                 None, 46000, 46001, 46002, None, None])
+    data3 = pad([None, "B1", 10.0, 46001, "=H3", "=K$1", "=OFFSET(I3,0,2)", 1,
+                 0.9, 0.91, 0.92, None, None])
+    head2 = pad(["东方向", None, None, "上次时间", "本次时间", "上次高程"])
+    data6 = pad([None, "B2", 10.0, 46001, "=H6", "=K$1", "=OFFSET(I6,0,2)", 1,
+                 0.9, 0.91, 0.92, None, None])
+    grid = [pad(hdr), head1, data3, head2, data6, pad([])]
+    assert sorted(fwp.macro_rows(_FakeSheet(grid))) == [2, 3, 4, 5, 6]
 
 
 def test_macro_rows_stops_at_last_point_id():
@@ -387,28 +402,87 @@ def test_build_plan_needs_both_time_headers_without_crashing():
     assert fwp.build_sheet_plan(_FakeSheet(no_dates), _FakeSheet(no_dates).value, "T") is None
 
 
-def test_build_plan_strict_scope_excludes_block_header_rows():
-    """strict（生产默认）只写宏会写的行；宽口径会把块头行也写进去（仅诊断对照）。
+def test_build_plan_strict_scope_excludes_tail_residue():
+    """strict（生产默认）只写宏会写的行；宽口径才纳入点号列之外的尾部残留行。
 
     判别力：`allowed is not None and row not in allowed` 的 `is not None` 写成 `is`
     ⇒ strict 模式彻底不筛行；`and` 写成 `or` ⇒ strict=False 时一行都不写。
     """
-    snap = _FakeSheet(_direction_grid())
+    grid = [list(row) for row in _simple_grid()]
+    grid[3][1] = "尾部残留"          # 行4 点号列(1)为空，但第2列有残留
+    snap = _FakeSheet(grid)
     strict = fwp.build_sheet_plan(snap, snap.value, "表2")
     assert strict is not None
-    assert sorted({c.row for c in strict.cells}) == [3, 4, 6, 7]
+    assert sorted({c.row for c in strict.cells}) == [2, 3]
 
     wide = fwp.build_sheet_plan(snap, snap.value, "表2", strict=False)
     assert wide is not None
-    assert sorted({c.row for c in wide.cells}) == [2, 3, 4, 5, 6, 7], (
-        "宽口径应把两个块头行也写进去（这正是它只能做诊断对照的原因）")
+    assert sorted({c.row for c in wide.cells}) == [2, 3, 4], (
+        "宽口径应把尾部残留行也写进去（这正是它只能做诊断对照的原因）")
 
 
-def test_build_plan_skips_row_without_point_id():
-    """数据行判据：点号/首两列全空 ⇒ 跳过（**即使别的列有内容**）。
+def test_build_plan_writes_macro_rows_including_direction_rows():
+    """方向块头行落在行1 的 ``[2, End(xlUp)]`` 内时，时间/上次X 必须照宏写。
 
-    判别力：cand 的 `h in PID_TITLES` 写成 `not in` ⇒ 任意一列有内容就当成数据行，
-    用户在「编号」列补的一行会被写成"有公式但没点号"的幽灵行。
+    判别力：若按“块头是标签行”跳过 → ``立柱水平位移`` 行 24/47 在抑制宏后缺
+    `本次/上次时间` 与 `上次累计`（真机两臂 4 格差异）；本次X/变化速率仍只在
+    数据行写，不在方向行改写块头公式。
+    """
+    snap = _FakeSheet(_direction_grid())
+    plan = fwp.build_sheet_plan(snap, snap.value, "表2")
+    assert plan is not None
+    assert sorted({c.row for c in plan.cells}) == [2, 3, 4, 5, 6, 7]
+    for row in (2, 5):
+        cells = {(c.col, c.kind) for c in plan.cells if c.row == row}
+        assert (4, "上次时间") in cells and (6, "本次时间") in cells
+        assert (5, "上次高程") in cells
+        assert not any(kind in ("本次高程", "变化速率") for _c, kind in cells)
+
+
+def test_build_plan_date_row_gets_time_writes_but_skips_cur_rate():
+    """日期格夹杂行（如块内重复日期行）：宏仍写时间/上次X，P1 不补写本次X/速率。"""
+    import datetime
+    grid = [list(row) for row in _simple_grid()]
+    grid[1][8] = datetime.datetime(2020, 8, 6)   # 行2 日期列有日期对象
+    snap = _FakeSheet(grid)
+    plan = fwp.build_sheet_plan(snap, snap.value, "T")
+    assert plan is not None
+    cells = {(c.col, c.kind) for c in plan.cells if c.row == 2}
+    assert (5, "本次时间") in cells and (3, "上次时间") in cells and (4, "上次高程") in cells
+    assert not any(kind in ("本次高程", "本次水位", "变化速率") for _c, kind in cells)
+
+
+def test_build_plan_block_header_with_all_targets_expands_block():
+    """块表头同时含全部上次X/时间标题时也必须展开块区间（宏条件为任一命中）。"""
+    ncol = 15
+    def pad(row):
+        return list(row) + [None] * (ncol - len(row))
+    hdr = pad(["", "点号", "初始高程", "上次时间", "上次高程", "本次时间", "本次高程",
+               "编号", 46000, 46001, 46002, "本次变量", "变化速率"])
+    head1 = pad(["北方向", None, None, 46001, "=H2", "=K$1", "=OFFSET(I2,0,2)",
+                 None, 46000, 46001, 46002, None, None])
+    def data(r, point):
+        return pad([None, point, 10.0, 46001, "=H%d" % r, "=K$1",
+                    "=OFFSET(I%d,0,2)" % r, 1, 0.9, 0.91, 0.92, None, None])
+    all_targets = pad(["东方向", None, None, None, None, None, None,
+                       "上次高程", "上次水位", "上次累计", "上次时间", "本次时间"])
+    grid = [hdr, head1, data(3, "B1"), data(4, "B2"),
+            all_targets, data(6, "B3"), data(7, "B4")]
+    snap = _FakeSheet(grid)
+    plan = fwp.build_sheet_plan(snap, snap.value, "T")
+    assert plan is not None
+    cells = {(c.row, c.col, c.kind) for c in plan.cells}
+    assert (6, 8, "上次高程") in cells and (6, 9, "上次水位") in cells \
+        and (6, 10, "上次累计") in cells
+    assert (6, 11, "上次时间") in cells and (6, 12, "本次时间") in cells
+    assert (7, 12, "本次时间") in cells
+
+
+def test_build_plan_ghost_row_gets_only_macro_time_writes():
+    """点号/首两列全空：宏仍无条件写时间/上次X，但本次X/变化速率不得补写。
+
+    判别力：cand 判据若整体去掉 ⇒ 幽灵行会被补上本次高程/变化速率公式；
+    若连时间/上次X 也跳过 ⇒ 抑制宏后空行时间列与宏两臂不等价。
     """
     grid = _simple_grid()
     grid[3] = _row_at(4, "A3")
@@ -419,7 +493,8 @@ def test_build_plan_skips_row_without_point_id():
     snap = _FakeSheet(grid)
     plan = fwp.build_sheet_plan(snap, snap.value, "T")
     assert plan is not None
-    assert 4 not in {c.row for c in plan.cells}, "没有点号的行不得写公式"
+    ghost = [(c.col, c.kind) for c in plan.cells if c.row == 4]
+    assert ghost == [(5, "本次时间"), (3, "上次时间"), (4, "上次高程")]
 
 
 def test_build_plan_rate_needs_both_columns():
@@ -440,6 +515,59 @@ def test_build_plan_rate_needs_both_columns():
     plan = fwp.build_sheet_plan(snap, snap.value, "T")
     assert plan is not None
     assert not any(c.col == 1 for c in plan.cells), "缺速率列时不得把公式写进点号列"
+
+
+def test_build_plan_rate_only_when_target_cell_is_formula():
+    """变化速率列只在目标格原本是公式时重写；占位符 `/` 与空值保持原样（与宏一致）。
+
+    判别力：`startswith("=")` 去掉 ⇒ 占位符被公式覆盖（真机测试基准 8 格差异根因）；
+    改成 `not ...` ⇒ 现有公式模板整列漏写（标准模板 1905 格对照失败）。
+    """
+    grid = [list(row) for row in _simple_grid()]
+    grid[1][12] = "/"         # 数据行 2：字面占位符
+    grid[2][12] = None        # 数据行 3：空值
+    snap = _FakeSheet(grid)
+    plan = fwp.build_sheet_plan(snap, snap.value, "T")
+    assert plan is not None
+    assert not any(c.col == 13 and c.kind == "变化速率" for c in plan.cells), \
+        "占位符 / 空值不得被写成变化速率公式"
+    grid[1][12] = "=L2/(E2-C2)"    # 数据行 2：已有公式
+    grid[2][12] = "/"              # 数据行 3：仍为占位符
+    snap = _FakeSheet(grid)
+    plan = fwp.build_sheet_plan(snap, snap.value, "T")
+    assert plan is not None
+    rate_cells = [(c.row, c.value) for c in plan.cells if c.kind == "变化速率"]
+    assert rate_cells == [(2, "=L2/(E2-C2)")], "公式格仍须写，占位符格不得写"
+
+    # 判定必须读 formula_at（而非 Value2/缓存值）：公式求值成数字仍算公式
+    grid2 = [list(row) for row in _simple_grid()]
+    grid2[1][12] = 0.123
+    grid2[2][12] = 0.456
+    snap2 = _FakeSheet(grid2)
+    formula_map = {2: "=L2/(E2-C2)", 3: "=L3/(E3-C3)"}
+    plan2 = fwp.build_sheet_plan(
+        snap2, lambda r, c: formula_map.get(r) if c == 13 else snap2.value(r, c), "T")
+    assert plan2 is not None
+    assert sorted(c.row for c in plan2.cells if c.kind == "变化速率") == [2, 3]
+
+
+def test_build_plan_prev_unconditional_and_cur_formula_only():
+    """上次X 按宏口径无条件重写；本次X 只重写原公式格（占位符保持原样）。
+
+    判别力：PREV 加公式门 ⇒ 抑制宏后宏留下的数值/占位被跳过（两臂 8 格差异）；
+    CUR 漏公式门 ⇒ 占位符被覆盖成公式。
+    """
+    grid = [list(row) for row in _simple_grid()]
+    grid[1][3] = "/"                  # 行2 上次高程：占位符
+    grid[1][5] = "=OFFSET(I2,0,2)"    # 行2 本次高程：公式
+    grid[2][3] = "=H3"                # 行3 上次高程：公式
+    grid[2][5] = "/"                  # 行3 本次高程：占位符
+    snap = _FakeSheet(grid)
+    plan = fwp.build_sheet_plan(snap, snap.value, "T")
+    assert plan is not None
+    cells = {(c.row, c.col): c for c in plan.cells}
+    assert (2, 4) in cells and (3, 4) in cells, "上次X 按宏口径无条件写公式"
+    assert (2, 6) in cells and (3, 6) not in cells, "本次X 仅公式格照写、占位符跳过"
 
 
 def test_build_plan_cur_cells_need_offset_base():
@@ -492,7 +620,7 @@ def _stub_plan(monkeypatch, plan_for):
     monkeypatch.setattr(p1, "p1_enabled", lambda: True)
     monkeypatch.setattr(p1, "WsSnapshot", lambda _ws: object())
     monkeypatch.setattr(p1, "build_sheet_plan",
-                        lambda _snap, _f, name, strict=True: plan_for(name))
+                        lambda _snap, _f, name, strict=True, allow_round_fallback=False: plan_for(name))
 
 
 def test_unnamed_and_helper_sheets_are_skipped(monkeypatch):
@@ -571,3 +699,296 @@ def test_single_sheet_failure_is_logged_and_does_not_stop_others(monkeypatch):
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+# ===========================================================================
+# A-2 缺口补齐（2026-12-26 只读验证授权）：文本日期归一化、块表头列、
+# 辅助/禁用表过滤（仍不接生产开关：P1_FORMULA_TAKEOVER 默认 False）
+# ===========================================================================
+
+def test_sheet_is_planned_matches_macro_filter():
+    """sheet_is_planned：下划线/辅助/显式禁用才跳过；未登记开关表默认 fail-open。"""
+    assert fwp.sheet_is_planned("监测表") is True
+    assert fwp.sheet_is_planned("_WeatherConfig") is False
+    assert fwp.sheet_is_planned("配置表", aux=True) is False
+    assert fwp.sheet_is_planned("禁用表", {"禁用表": False}) is False
+    assert fwp.sheet_is_planned("启用表", {"启用表": True}) is True
+    assert fwp.sheet_is_planned("未列表", {"禁用表": False}) is True
+
+
+def test_text_date_serial_matches_macro_prefix_rule():
+    """text_date_serial：仅认 `YYYY-MM-DD` 前缀（同 _mfDateFromStr）；非法/非串 ⇒ None。"""
+    import datetime
+
+    from monitor_tool.core.date_conv import date_serial
+
+    assert fwp.text_date_serial("2026-09-18") == date_serial(datetime.date(2026, 9, 18))
+    assert fwp.text_date_serial("2026-09-18 00:00:00") == date_serial(datetime.date(2026, 9, 18))
+    assert fwp.text_date_serial("2026/09/18") is None
+    assert fwp.text_date_serial("不是日期") is None
+    assert fwp.text_date_serial(None) is None
+    assert fwp.text_date_serial(46263) is None
+
+
+def test_build_plan_normalizes_text_date_headers_and_prev_value():
+    """文本日期表头：归一化写入 row1 + 「上次时间」静态值用序列号（同宏）。"""
+    import datetime
+
+    from monitor_tool.core.date_conv import date_serial
+
+    grid = [list(row) for row in _simple_grid()]
+    grid[0][8] = "2026-09-17"
+    grid[0][9] = "2026-09-18"
+    grid[0][10] = "2026-09-19"
+
+    class _TextDateSheet(_FakeSheet):
+        """合成快照：dateCols 已识别（row_values 给日期对象），单格 Value2 返回文本。"""
+
+        def row_values(self, r):
+            vals = list(super().row_values(r))
+            if r == 1:
+                vals[8] = datetime.datetime(2026, 9, 17)
+                vals[9] = datetime.datetime(2026, 9, 18)
+                vals[10] = datetime.datetime(2026, 9, 19)
+            return vals
+
+    snap = _TextDateSheet(grid)
+    plan = fwp.build_sheet_plan(snap, snap.value, "T")
+    assert plan is not None
+    s17 = date_serial(datetime.date(2026, 9, 17))
+    s18 = date_serial(datetime.date(2026, 9, 18))
+    s19 = date_serial(datetime.date(2026, 9, 19))
+    norms = {(c.row, c.col): c for c in plan.cells if c.kind == "日期表头归一化"}
+    assert norms[(1, 9)].value == s17 and norms[(1, 9)].is_formula is False
+    assert norms[(1, 10)].value == s18
+    assert norms[(1, 11)].value == s19
+    ni_vals = {c.value for c in plan.cells if c.kind == "上次时间" and c.row in (2, 3)}
+    assert ni_vals == {s18}, "「上次时间」静态值必须与宏一样写入归一后的序列号"
+
+
+def test_build_plan_writes_direction_block_header_columns():
+    """方向块表头行（非行1）的列映射也必须生成计划；块头行本身不是数据行。"""
+    ncol = 15
+    def pad(row):
+        return list(row) + [None] * (ncol - len(row))
+
+    hdr = pad(["", "点号", "初始高程", "上次时间", "上次高程", "本次时间", "本次高程",
+               "编号", 46000, 46001, 46002, "本次变量", "变化速率"])
+    block1_head = pad(["北方向", None, None, 46001, "=H2", "=K$1", "=OFFSET(I2,0,2)",
+                       None, 46000, 46001, 46002, None, None])
+
+    def data(r, point):
+        return pad([None, point, 10.0, 46001, "=H%d" % r, "=K$1",
+                    "=OFFSET(I%d,0,2)" % r, 1, 0.9, "=H%d" % r, 0.92, None, None])
+
+    # 块 2 表头行把「上次时间/本次时间/上次高程」放在与行1不同的列（8/9/10）
+    block2_head = pad(["东方向", None, None, None, None, None, None,
+                       "上次时间", "本次时间", "上次高程"])
+    grid = [hdr, block1_head, data(3, "B1"), data(4, "B2"),
+            block2_head, data(6, "B3"), data(7, "B4")]
+    snap = _FakeSheet(grid)
+    plan = fwp.build_sheet_plan(snap, snap.value, "双块")
+    assert plan is not None
+    cells = {(c.row, c.col): c for c in plan.cells}
+    assert (6, 8) in cells and cells[(6, 8)].kind == "上次时间"
+    assert cells[(6, 8)].value == 46001 and cells[(6, 8)].is_formula is False
+    assert cells[(6, 9)].kind == "本次时间" and cells[(6, 9)].value == "=K$1"
+    assert cells[(6, 10)].kind == "上次高程" and cells[(6, 10)].value == "=J6"
+    assert (7, 8) in cells and (7, 9) in cells and (7, 10) in cells
+    # 行1 的 [2, End] 循环也会写块头行的时间/上次X；但块头行不补写本次X/变化速率
+    for row in (2, 5):
+        assert (row, 4) in cells and (row, 6) in cells and (row, 5) in cells
+        assert not any(r == row and c in (7, 13) for r, c in cells), (
+            "块表头/方向行不得被补写本次X/变化速率公式")
+
+
+def test_read_switch_map_parses_com_switch_section():
+    """p1._read_switch_map：解析配置表开关区块；无值=启用、false=禁用、无配置=fail-open 空映射。"""
+    class _EndCell:
+        Row = 4
+
+        def End(self, _xl):
+            return self
+
+    class _Cfg:
+        Rows = type("R", (), {"Count": 10})()
+
+        def __init__(self):
+            self.grid = {
+                (1, 1): "=== 工作表自动新增数据开关 ===",
+                (2, 1): "启用表", (2, 2): "true",
+                (3, 1): "禁用表", (3, 2): "false",
+                (4, 1): "空值表", (4, 2): None,
+            }
+
+        def Cells(self, r, c):
+            if r == self.Rows.Count:
+                return _EndCell()
+            return type("C", (), {"Value2": self.grid.get((r, c))})()
+
+    assert p1._read_switch_map(None) == {}
+    sw = p1._read_switch_map(_Cfg())
+    assert sw == {"启用表": True, "禁用表": False, "空值表": True}
+
+
+def test_apply_impl_skips_aux_and_disabled_sheets(monkeypatch):
+    """执行器主循环：下划线/辅助/禁用表不进 build_sheet_plan，其余表照常进入。"""
+    class _Sheet:
+        def __init__(self, name, aux=False):
+            self.Name = name
+            self.aux = aux
+
+    class _SheetSet:
+        def __init__(self, items):
+            self._items = items
+
+        @property
+        def Count(self):
+            return len(self._items)
+
+        def __call__(self, i):
+            return self._items[i - 1]
+
+    sheets = [_Sheet("_WeatherConfig"), _Sheet("辅助表", aux=True),
+              _Sheet("禁用表"), _Sheet("启用表"), _Sheet("未列表")]
+    ctx = type("Ctx", (), {
+        "wb": type("Wb", (), {"Worksheets": _SheetSet(sheets)})(),
+        "cfg_sheet": object(),
+    })()
+    seen = []
+    monkeypatch.setattr(p1, "P1_FORMULA_TAKEOVER", True)
+    monkeypatch.setattr(p1, "_read_switch_map", lambda _cfg: {"禁用表": False})
+    monkeypatch.setattr(p1, "_is_aux_sheet", lambda ws: ws.aux)
+    monkeypatch.setattr(p1, "WsSnapshot", lambda ws: ws)
+    monkeypatch.setattr(p1, "build_sheet_plan",
+                        lambda _snap, _fa, name, strict=True, allow_round_fallback=False: seen.append(name) or None)
+    stats = p1.apply_p1_formula_writes(ctx)
+    assert seen == ["启用表", "未列表"]
+    assert stats["enabled"] is True and stats["written"] == 0 and stats["errors"] == []
+
+
+def test_build_plan_normalizes_date_col_from_block_date_cols(monkeypatch):
+    """块 dateCols 中额外日期列（不在 row1 date_cols 里）也参与文本日期归一化。
+
+    判别力：`if dc.col not in date_cols` 写成 `in` ⇒ 块 dateCols 被整段跳过，
+    row1 之外的归一化漏写（行 302 存活体）。
+    """
+    import datetime
+    from types import SimpleNamespace
+
+    from monitor_tool.core.date_conv import date_serial
+
+    grid = [list(row) + [None, None] for row in _simple_grid()]
+    grid[0][14] = "2026-09-20"
+    snap = _FakeSheet(grid)
+    prof = SimpleNamespace(
+        point_id_col=1,
+        date_cols=[SimpleNamespace(col=c) for c in (9, 10, 11)],
+        blocks=[SimpleNamespace(header_row=1, first_row=2, last_row=3,
+                                date_cols=[SimpleNamespace(col=c) for c in (9, 10, 11, 15)])],
+    )
+    monkeypatch.setattr(fwp, "detect_sheet", lambda _snap: prof)
+    plan = fwp.build_sheet_plan(snap, snap.value, "T")
+    assert plan is not None
+    norms = {c.col: c for c in plan.cells if c.kind == "日期表头归一化"}
+    assert norms[15].value == date_serial(datetime.date(2026, 9, 20))
+
+
+def test_build_plan_normalizes_date_col_only_in_profile(monkeypatch):
+    """prof.date_cols 有而 blocks[].dateCols 为空时仍要归一化（行 305 存活体）。"""
+    import datetime
+    from types import SimpleNamespace
+
+    from monitor_tool.core.date_conv import date_serial
+
+    grid = [list(row) for row in _simple_grid()]
+    grid[0][8] = "2026-09-17"
+    grid[0][9] = "2026-09-18"
+    grid[0][10] = "2026-09-19"
+    snap = _FakeSheet(grid)
+    prof = SimpleNamespace(
+        point_id_col=1,
+        date_cols=[SimpleNamespace(col=c) for c in (9, 10, 11)],
+        blocks=[SimpleNamespace(header_row=1, first_row=2, last_row=3, date_cols=[])],
+    )
+    monkeypatch.setattr(fwp, "detect_sheet", lambda _snap: prof)
+    plan = fwp.build_sheet_plan(snap, snap.value, "T")
+    assert plan is not None
+    norms = {c.col: c for c in plan.cells if c.kind == "日期表头归一化"}
+    assert norms[9].value == date_serial(datetime.date(2026, 9, 17))
+    assert norms[11].value == date_serial(datetime.date(2026, 9, 19))
+
+
+def test_build_plan_block_header_needs_both_time_titles():
+    """块表头行只有单个时间标题时不得写时间公式（宏要求 njCol 与 niCol 同时存在）。"""
+    grid = _direction_grid()
+    grid[4][7] = "本次时间"          # 块 2 表头只有「本次时间」，没有「上次时间」
+    snap = _FakeSheet(grid)
+    plan = fwp.build_sheet_plan(snap, snap.value, "T")
+    assert plan is not None
+    assert not any(c.row in (6, 7) and c.col == 8 for c in plan.cells), (
+        "nj/ni 不齐时不得写「本次时间」（or 写反会多写格）")
+
+
+def test_apply_impl_unnamed_sheet_skipped_before_sheet_filter(monkeypatch):
+    """空表名必须由名字判据直接跳过（不让到 sheet_is_planned 兜底）。"""
+    _stub_plan(monkeypatch, lambda _name: _plan())
+    monkeypatch.setattr(p1, "sheet_is_planned", lambda *_a, **_k: True)
+    blank = FakeWs()
+    blank.Name = ""
+    real = FakeWs()
+    real.Name = "T1"
+    r = p1.apply_p1_formula_writes(_ctx_for([blank, real]))
+    assert r["sheets"] == 1 and r["written"] == 5
+
+
+def test_is_aux_sheet_uses_config_or_weather_fingerprint(monkeypatch):
+    """`_is_aux_sheet`：配置/天气任一命中即辅助；两者皆否才放行（or 写成 and 会被抓）。"""
+    monkeypatch.setattr(p1._tr, "_is_config_sheet", lambda ws: getattr(ws, "cfg", False))
+    monkeypatch.setattr(p1._tr, "_is_weather_sheet", lambda ws: getattr(ws, "wx", False))
+    assert p1._is_aux_sheet(type("W", (), {"cfg": True, "wx": False})()) is True
+    assert p1._is_aux_sheet(type("W", (), {"cfg": False, "wx": True})()) is True
+    assert p1._is_aux_sheet(type("W", (), {"cfg": False, "wx": False})()) is False
+
+
+def test_set_macro_fixrate_suppression_toggles_and_swallows_errors():
+    """抑制门开关：置位/复位调用正确零参宏；旧模板缺宏只留痕不抛错。"""
+    calls = []
+
+    class _App:
+        def Run(self, name):
+            calls.append(name)
+            return True
+
+    logs = []
+    assert p1.set_macro_fixrate_suppression(_App(), True, log=logs.append) is True
+    assert p1.set_macro_fixrate_suppression(_App(), False, log=logs.append) is True
+    assert calls == ["MF_P1TakeoverOn", "MF_P1TakeoverOff"]
+    assert any("置位" in m for m in logs) and any("复位" in m for m in logs)
+
+    class _BadApp:
+        def Run(self, _name):
+            raise RuntimeError("宏不存在")
+
+    bad_logs = []
+    assert p1.set_macro_fixrate_suppression(_BadApp(), True, log=bad_logs.append) is False
+    assert any("失败" in m for m in bad_logs)
+
+def test_build_plan_round_fallback_only_when_enabled():
+    """P1 抑制宏后「本次时间」公式可能非末列引用；仅显式启用时按末两日期列兜底。"""
+    grid = [list(row) for row in _simple_grid()]
+    grid[1][4] = "=K2+1"             # 行2 本次时间：宏未改写时的旧形态
+    grid[2][4] = "=K3+1"
+    snap = _FakeSheet(grid)
+    assert fwp.build_sheet_plan(snap, snap.value, "T") is None, "默认不得猜轮次"
+    plan = fwp.build_sheet_plan(snap, snap.value, "T", allow_round_fallback=True)
+    assert plan is not None
+    assert (plan.last_col, plan.prev_col) == (11, 10)
+    # 恰有两个日期列时兜底仍成立（len(dates) >= 2 边界）
+    grid2 = [list(row) for row in grid]
+    grid2[0][8] = "非日期占位"
+    for row in grid2[1:]:
+        row[8] = "id"
+    snap2 = _FakeSheet(grid2)
+    plan2 = fwp.build_sheet_plan(snap2, snap2.value, "T", allow_round_fallback=True)
+    assert plan2 is not None and (plan2.last_col, plan2.prev_col) == (11, 10)

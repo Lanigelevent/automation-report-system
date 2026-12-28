@@ -361,6 +361,7 @@ def check_entry_docstring(code, root=ROOT):
 def open_entry_code(exe_path):
     """取出 exe 入口脚本的 code object（入口在 CArchive，不在 PYZ）。"""
     import marshal
+
     from PyInstaller.archive.readers import CArchiveReader
     arc = CArchiveReader(exe_path)
     return marshal.loads(arc.extract(ENTRY_SCRIPT[0]))

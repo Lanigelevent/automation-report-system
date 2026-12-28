@@ -32,7 +32,12 @@ try:
 except Exception:  # noqa: BLE001 - 启动期兜底，失败不影响脚本本身
     pass
 
-import os, sys, shutil, zipfile, datetime, tempfile
+import datetime
+import os
+import shutil
+import sys
+import tempfile
+import zipfile
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _PARENT = os.path.dirname(_HERE)
@@ -42,16 +47,19 @@ for _p in (_PARENT, _SRC, _TOOLS, _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 import _e2e_fixture as fx  # noqa: E402
+
 # 2026-09-17：绕过本机损坏/不兼容的 gen_py 早绑定缓存（否则 DispatchEx 报
 # CLSIDToClassMap 缺失）。幂等；干净机器上 no-op。必须在首次 Dispatch 前执行。
 from monitor_tool.core.com_support import ensure_late_binding  # noqa: E402
+
 ensure_late_binding()
 # 【§123 轮 · P1-5】表格 ProgID 候选表**只有一份**（生产单源 `constants.PROG_IDS`）。
 # 原先本脚本自带一份含 `Kwps.Application / kwps.application` 的五元组 ⇒ 违反那条红线
 # （Ket/Kwps/KWPP 同指一个 `wps.exe`，靠开关分组件；dispatch 到文字版后表格专有属性
 # 报 `AttributeError: can not be set`，现场离根因极远）。详见 `verify_dup_e2e.py` 头注。
+from template_macro import BIN, decode_bin, safe_rewrite_zip
+
 from monitor_tool.core.constants import PROG_IDS  # noqa: E402
-from template_macro import decode_bin, safe_rewrite_zip, BIN
 
 XL_UP = -4162
 DATE_LIST = "2026-08-09;2026-08-10;2026-08-12;2026-08-13;2026-08-15"  # 间隔 1/1/2/1/2 天
@@ -313,7 +321,7 @@ def verify_readback(dst):
 
     # --- 3.3 垂直位移 MW per-day 正确性（末两日期列 = 8-15/8-13，间隔2天）---
     h = analysis_cols(ws)
-    nb = h["本次高程"]; na = h["上次高程"]; nj = h["本次时间"]; ni = h["上次时间"]
+    nj = h["本次时间"]; ni = h["上次时间"]
     mx = h["本次变量"]; mw = h["变化速率"]
     dcs = date_cols_of(ws)
     lastd, prevd = dcs[-1][1], dcs[-2][1]

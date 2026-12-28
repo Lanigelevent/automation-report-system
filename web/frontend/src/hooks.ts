@@ -151,7 +151,28 @@ export function useMediaQuery(query: string): boolean {
   return matches
 }
 
-/** 简易 hash 路由：#/home、#/import、#/task/t-demo、#/settings */
+/** 应用内路由离页守卫：返回 false 阻止路由切换。 */
+export type NavGuard = (target: string) => boolean
+const navGuards = new Set<NavGuard>()
+
+/** 注册离页守卫并返回注销函数；多守卫全部放行才切页。 */
+export function registerNavGuard(guard: NavGuard): () => void {
+  navGuards.add(guard)
+  return () => { navGuards.delete(guard) }
+}
+
+/** 是否有任意守卫拒绝切到 target（target 不含前导 #/）。 */
+export function canNavigate(target: string): boolean {
+  for (const guard of navGuards) {
+    if (!guard(target)) return false
+  }
+  return true
+}
+
+/** 下一次 hashchange 若是 navigate() 已确认过的目标就跳过重复守卫询问。 */
+let bypassHash: string | null = null
+
+/** 简易 hash 路由：#/home、#/import、#/task/t-demo、#/settings、#/points */
 export function useHashRoute(): [string, string[]] {
   const read = (): string[] => window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean)
 
@@ -163,9 +184,25 @@ export function useHashRoute(): [string, string[]] {
   // 应用内部导航之所以"看着正常"，只是因为它顺带调了 setActionBar(...) 强行触发渲染 —— 侥幸。
   // 修法：把 parts 提为 state，并每次 set 一个**新数组**（引用必变，永远不 bail）。
   const [parts, setParts] = useState<string[]>(read)
+  const acceptedHash = useRef<string>(window.location.hash)
 
   useEffect(() => {
-    const h = () => setParts(read())
+    const h = () => {
+      const nextHash = window.location.hash
+      const bypassed = bypassHash === nextHash
+      bypassHash = null
+      const target = nextHash.replace(/^#\/?/, '')
+      if (!bypassed && !canNavigate(target)) {
+        // 浏览器后退/手动改 hash 无法被 beforeunload 拦住：守卫拒绝时把地址静默改回
+        // 已接受的路由（replaceState 不再触发 hashchange），React 状态保持原页面。
+        const prev = acceptedHash.current
+        const url = prev || `${window.location.pathname}${window.location.search}`
+        window.history.replaceState(null, '', url)
+        return
+      }
+      acceptedHash.current = nextHash
+      setParts(read())
+    }
     window.addEventListener('hashchange', h)
     return () => window.removeEventListener('hashchange', h)
   }, [])
@@ -174,5 +211,60 @@ export function useHashRoute(): [string, string[]] {
 }
 
 export function navigate(path: string): void {
-  window.location.hash = `#/${path.replace(/^\/+/, '')}`
+  const target = `#/${path.replace(/^\/+/, '')}`
+  if (target === window.location.hash) return
+  if (!canNavigate(target.replace(/^#\/?/, ''))) return
+  bypassHash = target
+  window.location.hash = target
+}
+
+const PREFETCH_EVENTS = ['pointerdown', 'keydown', 'touchstart', 'wheel']
+
+/**
+ * 首次真实交互后才在空闲时段分批预取路由 chunk。
+ *
+ * 不在挂载即预取：首屏还要拉数据与绘制，立即解析四个页面会抢占主线程；
+ * 第一次 pointerdown/keydown/touchstart/wheel 之后说明用户大概率继续操作，再按
+ * requestIdleCallback 逐个加载，逐批之间让出主线程。
+ */
+export function useIdlePrefetch(loaders: ReadonlyArray<() => Promise<unknown>>): void {
+  const loadersRef = useRef(loaders)
+  loadersRef.current = loaders
+  useEffect(() => {
+    let cancelled = false
+    let idleId = 0
+    let timerId = 0
+    let started = false
+    let index = 0
+    const schedule = () => {
+      if (cancelled || started === false) return
+      if (window.requestIdleCallback) {
+        idleId = window.requestIdleCallback(step, { timeout: 2500 })
+      } else {
+        timerId = window.setTimeout(step, 350)
+      }
+    }
+    const step = () => {
+      if (cancelled || index >= loadersRef.current.length) return
+      const loader = loadersRef.current[index++]
+      void loader()
+        .catch(() => { /* 预取失败不阻塞页面；真正导航时由 lazy 重试 */ })
+        .finally(schedule)
+    }
+    const onInteract = () => {
+      if (started) return
+      started = true
+      for (const ev of PREFETCH_EVENTS) window.removeEventListener(ev, onInteract, true)
+      schedule()
+    }
+    for (const ev of PREFETCH_EVENTS) {
+      window.addEventListener(ev, onInteract, { passive: true, capture: true })
+    }
+    return () => {
+      cancelled = true
+      for (const ev of PREFETCH_EVENTS) window.removeEventListener(ev, onInteract, true)
+      if (idleId) window.cancelIdleCallback?.(idleId)
+      if (timerId) window.clearTimeout(timerId)
+    }
+  }, [])
 }

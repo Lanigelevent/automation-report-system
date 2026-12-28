@@ -103,6 +103,28 @@ def cancel_task(task_id: str):
 # 不再存在「改了一处忘另一处」的窗口。
 _MAX_CONCURRENT_TASKS_SIMULATED = max_concurrent(ENGINE_SIMULATED)
 
+# 【2026-12-25 审查轮】终态任务历史重放（rt is None）虽然写完即返回、不挂线程，但
+# 每条连接仍独占一个 waitress worker 直到写完（最多 600 条事件）——慢读客户端可
+# 无上限并发占满线程池。给历史重放一个独立配额（全局长连接上限 16 的一半）。
+_HISTORY_SSE_MAX = 8
+_HISTORY_SSE_LOCK = threading.Lock()
+_HISTORY_SSE_COUNT = 0
+
+
+def _history_acquire() -> bool:
+    global _HISTORY_SSE_COUNT
+    with _HISTORY_SSE_LOCK:
+        if _HISTORY_SSE_COUNT >= _HISTORY_SSE_MAX:
+            return False
+        _HISTORY_SSE_COUNT += 1
+        return True
+
+
+def _history_release() -> None:
+    global _HISTORY_SSE_COUNT
+    with _HISTORY_SSE_LOCK:
+        _HISTORY_SSE_COUNT = max(0, _HISTORY_SSE_COUNT - 1)
+
 
 @bp.get("/tasks/<task_id>/events")
 def task_events(task_id: str):
@@ -131,8 +153,15 @@ def task_events(task_id: str):
     # 时保留窗内**永久锁死在 429**，正在跑的任务详情页再也收不到进度与心跳。
     # 语义上也应当跳过：名额的用途是给「独占线程的长连接」封顶，而 HEAD 请求
     # 既不产生响应体也不挂线程，占名额没有对应的资源可约束。
-    if rt is not None and request.method != "HEAD" and not rt.sse_acquire():
-        return _err("该任务的事件流并发订阅已达上限（8）。请关闭多余的详情页后重试。", 429)
+    _history_slot = False
+    if request.method != "HEAD":
+        if rt is not None:
+            if not rt.sse_acquire():
+                return _err("该任务的事件流并发订阅已达上限（8）。请关闭多余的详情页后重试。", 429)
+        elif not _history_acquire():
+            return _err("历史事件流并发订阅已达上限（8）。请稍后重试。", 429)
+        else:
+            _history_slot = True
 
     # 名额归还必须**幂等**：下面的生成器 finally 与 Response.call_on_close 在正常
     # GET 上会先后都触发（实测 gen-finally → on-close），而 sse_release() 是
@@ -141,15 +170,20 @@ def task_events(task_id: str):
     _released = threading.Event()
 
     def _release_once() -> None:
-        if rt is None or _released.is_set():
+        if _released.is_set():
             return
         _released.set()
-        rt.sse_release()
+        if rt is not None:
+            rt.sse_release()
+        elif _history_slot:
+            _history_release()
 
     def stream():
         try:
             cursor = since
-            for ev in store.events(task_id):          # 先重放历史（含服务重启后的场景）
+            # 【2026-12-25 审查轮】按 seq 排序后再重放：并发线程写事件分片时磁盘顺序
+            # 可能倒置，而 cursor 是单调推进的（seq<=cursor 会被跳过 ⇒ 永久漏事件）。
+            for ev in sorted(store.events(task_id), key=lambda e: e.get("seq", 0)):
                 if ev["seq"] > cursor:
                     cursor = ev["seq"]
                     yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"

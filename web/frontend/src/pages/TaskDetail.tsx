@@ -27,6 +27,8 @@ interface Props {
   onNavigate: (r: string) => void
   onChanged: () => void
   onRetry: (task: Task) => void
+  /** C-6：任务列表批量重跑（每次新建任务；回调内部负责逐条受理与 409 停止）。 */
+  onBatchRerun?: (tasks: Task[]) => void | Promise<void>
   /**
    * 列表空态「仅模板运行」入口（W2-1 §4.3）。
    * 可选：既有单测与调用方不传时，空态只保留「去导入数据」，不渲染半套操作。
@@ -37,15 +39,18 @@ interface Props {
 
 interface LogLine { seq: number; level?: string; message?: string; at: string }
 
-export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onGenerateFromTemplate, setActionBar }: Props) {
+export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onBatchRerun, onGenerateFromTemplate, setActionBar }: Props) {
   const toast = useToast()
   const { data: taskList, loading: listLoading, reload: reloadList } = useAsync(() => api.tasks(), [])
   // 显式可空泛型（2026-10-07 审查低#3 收口）：列表视图下 taskId 为空、
   // 请求返回 null 是**合法状态**，不需要 `null as unknown as Task` 双重断言。
-  const { data: task, loading, error, reload } = useAsync<Task | null>(
+  const { data: taskRaw, loading, error, reload } = useAsync<Task | null>(
     () => (taskId ? api.task(taskId) : Promise.resolve(null)),
     [taskId],
   )
+  // 切换任务时 useAsync 在 B 返回前仍保留 A 的旧数据：旧任务绝不能当新任务渲染或操作
+  // （否则页面显示 A 的信息，而「停止任务」会拿新 taskId 去取消 B）。
+  const task = taskRaw && taskRaw.id === taskId ? taskRaw : null
 
   // `rounds` 来自 SSE progress 事件的 done/total；`roundMarks` 是每次轮次推进的
   // 本地时间戳（ms），仅供 ETA 滑动平均使用（口径见 lib/taskview.estimateEtaSeconds）。
@@ -262,6 +267,7 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onGen
         onReload={reloadList}
         templates={data.templates}
         onGenerateFromTemplate={onGenerateFromTemplate}
+        onBatchRerun={onBatchRerun}
       />
     )
   }

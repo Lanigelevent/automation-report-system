@@ -13,6 +13,12 @@ CI 直接跑单进程 ``pytest tests`` ⇒ 某个套件整体被跳过时，日�
 
   · 清单里有、但 ``executed == 0`` ⇒ 判红
     （除非有**未过期**的跳过凭据 ``tests/_skip_declared.py::SKIP_DECLARED``）；
+  · **部分跳过**（``executed > 0`` 且 ``skipped > 0``，【A-37 · WP-05】2026-12-27）⇒
+    逐条核对 junit 里的 skip 文案：**内联四要素**或**登记在册的已知跳过点**
+    （``_skip_declared.SKIP_SITES``，按 ``文件::用例名``，到期作废）二者任一才放行；
+    取不到逐条文案 / 条数对不上 ⇒ 判红（「无法核对」不是「没问题」）。
+    ⚠ 此前这里只要 ``executed > 0`` 就 ``continue`` ⇒ 新加一个 ``skipif`` 就能把一条用例
+    永远静默跳过，而 CI 照绿（全面审查 R2-20）。
   · junit 里有、但不在清单里 ⇒ 判红（防「删套件 / 改文件名绕过」）；
   · 登记了凭据、但那个文件其实**执行了** ⇒ 判红（**凭据过期/陈旧**，
     双向校验：否则过期凭据会永远躺在表里）。
@@ -54,6 +60,7 @@ import os
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -170,20 +177,73 @@ def parse_junit_skip_reasons(path: str) -> dict[str, list[str]]:
     return out
 
 
+def parse_junit_skipped_cases(path) -> dict[str, list[tuple[str, str]]]:
+    """解析 junit 里每个文件**逐条**被跳过的用例 ⇒ ``{文件: [(用例名, skip 文案)]}``。
+
+    【A-37 · WP-05】与 :func:`parse_junit_skip_reasons` 的区别：那个只收文案（给「整文件
+    全跳过」用），这里**连用例名一起收** —— 部分跳过要按 ``文件::用例名`` 查登记表。
+    参数化用例的 ``name`` 带 ``[…]`` 后缀，原样返回（查表时再去掉）。
+    """
+    out: dict[str, list[tuple[str, str]]] = {}
+            # 来源受控：本仓 pytest 自己产出的 junit XML（非客户输入）⇒ 行级豁免；若改吃外部 junit 须换 defusedxml
+    root = ET.parse(path).getroot()  # nosec B314
+    for case in root.iter("testcase"):
+        skipped = case.find("skipped")
+        if skipped is None:
+            continue
+        f = _norm(case.get("file") or "(unknown)")
+        msg = skipped.get("message") or (skipped.text or "")
+        out.setdefault(f, []).append((case.get("name") or "", msg))
+    return out
+
+
 # --------------------------------------------------------------------------- #
 # 判定
 # --------------------------------------------------------------------------- #
+def _partial_skip_problems(rel: str, c: dict[str, int], skipped_cases, skip_mod,
+                           now=None, site_groups=None, site_registry=None) -> tuple[list[str], str | None]:
+    """核对一个「部分跳过」文件里每一条被跳过用例的凭据 ⇒ ``(problems, note)``。
+
+    放行条件（任一）：文案内联四要素；``文件::用例名`` 登记在册且所在组未过期 ——
+    判定**单源**在 ``tests/_skip_declared.py::skip_site_verdict``，这里不另写一套。
+    取不到逐条文案 / 条数对不上 ⇒ 判红（无法核对 ≠ 没问题）。
+    """
+    cases = (skipped_cases or {}).get(rel)
+    if not cases:
+        return ["%s：跳过 %d 条，但 junit 里取不到逐条 skip 文案 —— 部分跳过无法核对凭据"
+                % (rel, c["skipped"])], None
+    if len(cases) != c["skipped"]:
+        return ["%s：跳过计数 %d 与逐条 skip 文案数 %d 对不上 —— 无法核对凭据"
+                % (rel, c["skipped"], len(cases))], None
+    bad = [(name, msg) for name, msg in cases
+           if skip_mod.skip_site_verdict(rel, name.split("[")[0], msg, now=now,
+                                         groups=site_groups, sites=site_registry)[0] != "SKIPPED"]
+    if bad:
+        name, msg = bad[0]
+        return ["%s：跳过 %d 条里有 %d 条没有凭据（既未内联四要素、也未登记在册）—— 例如 %s：%s"
+                % (rel, len(cases), len(bad), name, msg[:120])], None
+    return [], "%s：部分跳过 %d 条，凭据齐全" % (rel, len(cases))
+
+
 def check(junit_counts: dict[str, dict[str, int]],
           expected: set[str],
           declared: dict[str, dict],
           now=None,
-          skip_reasons: dict[str, list[str]] | None = None) -> tuple[list[str], list[str]]:
+          skip_reasons: dict[str, list[str]] | None = None,
+          skipped_cases: dict[str, list[tuple[str, str]]] | None = None,
+          site_groups: dict[str, dict] | None = None,
+          site_registry: dict[str, tuple[str, ...]] | None = None
+          ) -> tuple[list[str], list[str]]:
     """返回 ``(problems, notes)``：problems 非空即判红。
 
-    ``notes`` 记录「已凭据放行的全跳过文件」（信息，不是问题）。
+    ``notes`` 记录「已凭据放行的全跳过 / 部分跳过文件」（信息，不是问题）。
 
     ``skip_reasons`` = junit 里各文件的 skip 文案（**内联凭据**通道，§104 轮）。
     缺省 None ⇒ 不启用该通道（判据更严：只认表里的凭据）。
+
+    ``skipped_cases`` = junit 里各文件**逐条**被跳过的用例（``parse_junit_skipped_cases``）。
+    部分跳过的文件缺它 ⇒ 判红（无法核对）。
+    ``site_groups`` / ``site_registry`` 可注入（判别力自检用），缺省用 ``_skip_declared`` 的表。
     """
     problems: list[str] = []
     notes: list[str] = []
@@ -197,6 +257,14 @@ def check(junit_counts: dict[str, dict[str, int]],
             continue
         executed = c["passed"] + c["failed"]
         if executed > 0:
+            # 【A-37 · WP-05】部分跳过也须凭据：此前这里直接 continue ⇒ 新加一个 `skipif`
+            #   就能把一条用例永远静默跳过，而 CI 照绿。逐条核对；取不到文案时判红不猜。
+            if c["skipped"] > 0:
+                part, note = _partial_skip_problems(rel, c, skipped_cases, skip_mod, now,
+                                                    site_groups, site_registry)
+                problems.extend(part)
+                if note:
+                    notes.append(note)
             continue
         if c["error"] > 0:
             problems.append("%s：收集错误 %d（一条都没跑成）" % (rel, c["error"]))
@@ -283,8 +351,10 @@ def main(argv=None) -> int:
 
     counts = parse_junit(args.junit)
     reasons = parse_junit_skip_reasons(args.junit)
+    skipped_cases = parse_junit_skipped_cases(args.junit)
     declared = _load_skip_declared().SKIP_DECLARED
-    problems, notes = check(counts, expected, declared, skip_reasons=reasons)
+    problems, notes = check(counts, expected, declared, skip_reasons=reasons,
+                            skipped_cases=skipped_cases)
 
     print("===== _verify_ci_executed_count =====")
     print("  junit 文件数（出现用例的）: %d" % len(counts))
@@ -298,7 +368,7 @@ def main(argv=None) -> int:
         for p in problems:
             print("  FAIL %s" % p)
         return 1
-    print("----- 结果：PASS（清单内每个文件都执行了用例；无清单外文件；无陈旧凭据）-----")
+    print("----- 结果：PASS（清单内每个文件都执行了用例；跳过逐条有凭据；无清单外文件；无陈旧凭据）-----")
     return 0
 
 
@@ -308,21 +378,23 @@ def main(argv=None) -> int:
 def _write_junit(path: Path, cases: list[tuple[str, str] | tuple[str, str, str]]) -> str:
     """写一份合成 junit（xunit1）。
 
-    cases = ``[(file, kind)]`` 或 ``[(file, kind, reason)]``；
+    cases = ``[(file, kind)]`` / ``[(file, kind, reason)]`` / ``[(file, kind, reason, name)]``；
     kind ∈ passed/failed/skipped/error。给了 reason 时写进
-    ``<skipped message="…">``（与 pytest 真实产物同形，见 parse_junit_skip_reasons）。
+    ``<skipped message="…">``（与 pytest 真实产物同形，见 parse_junit_skip_reasons）；
+    ``name`` 缺省为 ``t``（部分跳过要按用例名查登记表，故可指定）。
     """
     body = []
     for item in cases:
         f, kind = item[0], item[1]
         reason = item[2] if len(item) > 2 else ""
+        name = item[3] if len(item) > 3 else "t"
         if kind == "skipped":
             child = '<skipped type="pytest.skip" message="%s">%s</skipped>' % (reason, reason)
         else:
             child = {"passed": "", "failed": "<failure/>",
                      "error": "<error/>", "skipped": "<skipped/>"}[kind]
-        body.append('    <testcase classname="c" name="t" file="%s">%s</testcase>'
-                    % (f, child))
+        body.append('    <testcase classname="c" name="%s" file="%s">%s</testcase>'
+                    % (name, f, child))
     xml = ('<?xml version="1.0" encoding="utf-8"?>\n'
            '<testsuites name="selftest">\n  <testsuite name="s" errors="0" failures="0" '
            'skipped="0" tests="%d">\n%s\n  </testsuite>\n</testsuites>\n'
@@ -332,13 +404,17 @@ def _write_junit(path: Path, cases: list[tuple[str, str] | tuple[str, str, str]]
 
 
 def _selftest() -> int:
-    """判别力自检：四种注入必须**判红**，正常样本必须**判绿**。
+    """判别力自检：各注入必须**判红**，正常样本必须**判绿**。
 
     注入点：
       ① 清单内文件 executed==0 且无凭据 ⇒ 红
       ② 清单内文件 executed==0 但**有**有效凭据 ⇒ 绿（放行）
       ③ junit 里有清单外文件 ⇒ 红
       ④ 登记了凭据但该文件**实际执行了** ⇒ 红（陈旧凭据）
+      ⑤ 全跳过 + 文案内联四要素 ⇒ 绿（§104 内联凭据通道）
+      ⑥ 全跳过 + 文案缺四要素 ⇒ 红
+      ⑦–⑩【A-37 · WP-05】部分跳过：无凭据 ⇒ 红 / 内联四要素 ⇒ 绿 / 登记在册 ⇒ 绿、
+        组过期 ⇒ 红、同文件未登记用例 ⇒ 红 / 取不到逐条文案 ⇒ 红
     """
     problems: list[str] = []
     expected = {"tests/test_a.py", "tests/test_b.py"}
@@ -408,6 +484,58 @@ def _selftest() -> int:
                          skip_reasons=parse_junit_skip_reasons(j))
             if not p:
                 problems.append("注入⑥「全跳过 + 文案缺四要素」竟判绿 —— 守卫无判别力")
+
+            # ⑦【A-37 · WP-05】部分跳过（有执行也有跳过）+ 无凭据 + 未登记 ⇒ 红，且要点名用例
+            _inline = "【环境跳过】… | 四要素：原因=…；责任人=…；补跑=…；复核=…"
+            # 清单里两个文件都得在场（test_b 整文件通过，test_a 才是「部分跳过」的那个）
+            _both = [("tests/test_a.py", "passed", "", "t_ok"), ("tests/test_b.py", "passed", "", "t_b")]
+            _sk = ("tests/test_a.py", "skipped")
+            j = _write_junit(tmp / "j8.xml", [*_both, _sk + ("生产模板不在场", "t_skip")])
+            p, _ = check(parse_junit(j), expected, {}, skip_reasons=parse_junit_skip_reasons(j),
+                         skipped_cases=parse_junit_skipped_cases(j))
+            if not p:
+                problems.append("注入⑦「部分跳过无凭据」竟判绿 —— 守卫无判别力")
+            elif not any("t_skip" in x for x in p):
+                problems.append("注入⑦判红了但没点名是哪条用例：%s" % p)
+
+            # ⑧ 部分跳过 + 文案内联四要素 ⇒ 绿，且记 note
+            j = _write_junit(tmp / "j9.xml", [*_both, _sk + (_inline, "t_skip")])
+            p, notes = check(parse_junit(j), expected, {}, skip_reasons=parse_junit_skip_reasons(j),
+                             skipped_cases=parse_junit_skipped_cases(j))
+            if p:
+                problems.append("注入⑧「部分跳过 + 内联四要素」竟判红：%s" % p)
+            if not notes:
+                problems.append("注入⑧ 未记入 notes（放行依据不可见）")
+
+            # ⑨ 部分跳过 + 登记在册的已知跳过点 ⇒ 绿（参数化名按 `[` 前匹配）；
+            #   ⑨b 组过期 ⇒ 红；⑨c 同文件里未登记的另一条 ⇒ 红（登记不是整文件通行证）
+            _groups = {"G": {"reason": "缺夹具", "who": "维护者", "compensation": "补跑", "when": "2099-01-01"}}
+            _sites = {"tests/test_a.py::t_skip": ("G",)}
+            j = _write_junit(tmp / "j10.xml", [*_both, _sk + ("生产模板不在场", "t_skip[p1]")])
+            _cases = parse_junit_skipped_cases(j)
+            p, notes = check(parse_junit(j), expected, {}, skip_reasons=parse_junit_skip_reasons(j),
+                             skipped_cases=_cases, now=date(2027, 1, 1),
+                             site_groups=_groups, site_registry=_sites)
+            if p or not notes:
+                problems.append("注入⑨「部分跳过 + 登记在册」竟判红或没留痕：%s / %s" % (p, notes))
+            _expired = {"G": dict(_groups["G"], when="2026-01-01")}
+            p, _ = check(parse_junit(j), expected, {}, skip_reasons=parse_junit_skip_reasons(j),
+                         skipped_cases=_cases, now=date(2027, 1, 1),
+                         site_groups=_expired, site_registry=_sites)
+            if not p:
+                problems.append("注入⑨b「登记的组已过期」竟判绿 —— 凭据到期不作废")
+            j = _write_junit(tmp / "j11.xml", [*_both, _sk + ("生产模板不在场", "t_other")])
+            p, _ = check(parse_junit(j), expected, {}, skip_reasons=parse_junit_skip_reasons(j),
+                         skipped_cases=parse_junit_skipped_cases(j), now=date(2027, 1, 1),
+                         site_groups=_groups, site_registry=_sites)
+            if not p:
+                problems.append("注入⑨c「同文件里未登记的另一条用例」竟判绿 —— 登记成了整文件通行证")
+
+            # ⑩ 部分跳过但取不到逐条文案 ⇒ 红（无法核对 ≠ 没问题）
+            j = _write_junit(tmp / "j12.xml", [*_both, _sk + ("生产模板不在场", "t_skip")])
+            p, _ = check(parse_junit(j), expected, {})
+            if not p:
+                problems.append("注入⑩「部分跳过但无逐条文案」竟判绿 —— 无法核对被读成通过")
     finally:
         skip_mod.SKIP_DECLARED.clear()
         skip_mod.SKIP_DECLARED.update(saved)
@@ -420,6 +548,7 @@ def _selftest() -> int:
         return 1
     print("  注入①零执行/②有凭据/③清单外/④陈旧凭据 四种形态均判红；正常样本判绿 ✓")
     print("  注入⑤全跳过+文案带四要素判绿（内联凭据通道）/⑥文案缺四要素判红 ✓")
+    print("  注入⑦部分跳过无凭据判红/⑧内联四要素判绿/⑨登记在册判绿·过期判红·未登记判红/⑩无逐条文案判红 ✓")
     print("----- 结果：PASS -----")
     return 0
 

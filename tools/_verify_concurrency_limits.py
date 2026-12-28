@@ -33,12 +33,12 @@ except Exception:  # noqa: BLE001 — 启动期兜底，失败不影响脚本本
 import argparse
 import concurrent.futures as cf
 import json
+import os
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import os
 
 # SSRF 收口（§125 轮）：HTTP 出口统一走 netguard（scheme/host 白名单）。
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),

@@ -735,6 +735,29 @@ describe('下载 URL 构造', () => {
 // 六、导出工作台 exportDashboard：真 Blob + 响应头里的真实行数/文件名
 // --------------------------------------------------------------------------- //
 
+describe('在途 GET 合并与写操作失效', () => {
+  it('写操作（PATCH）结束后清空在途 GET：写后的读不得复用到写前发出的旧响应', async () => {
+    let releaseGet!: (r: Response) => void
+    let getCalls = 0
+    const firstGet = new Promise<Response>((res) => { releaseGet = res })
+    stubFetch(({ url, init }) => {
+      if (url.endsWith('/system/settings') && String(init.method ?? 'GET').toUpperCase() === 'GET') {
+        getCalls += 1
+        return getCalls === 1 ? firstGet : resOk({ theme: 'new' })
+      }
+      return resOk({ theme: 'dark' })
+    })
+    const oldRead = api.settings()
+    await api.patchSettings({ theme: 'dark' })
+    const newRead = api.settings()
+    releaseGet(resOk({ theme: 'old' }))
+    const [a, b] = await Promise.all([oldRead, newRead])
+    expect(getCalls).toBe(2)
+    expect(b.theme).toBe('new')
+    expect(a.theme).toBe('old')
+  })
+})
+
 describe('exportDashboard', () => {
   /** 固定时钟，让兜底文件名可预期。 */
   function freezeClock(): void {
@@ -827,6 +850,16 @@ describe('exportDashboard', () => {
     expect(err.message).toBe(OFFLINE_HINT)
     expect(err.status).toBe(0)
     expect(apiOffline()).toBeNull()
+  })
+
+  it('头到了、体不到 → 超时窗口覆盖 blob 读取（不得永久「正在导出」）', async () => {
+    vi.useFakeTimers()
+    stubFetch(({ init }) => resBodyHangs(init))
+    const assertion = expectApiError(exportDashboard())
+    await vi.advanceTimersByTimeAsync(60_000)
+    const err = await assertion
+    expect(err.status).toBe(0)
+    expect(err.message).toContain('请求超时')
   })
 })
 
@@ -1320,5 +1353,19 @@ describe('诊断包下载：Content-Disposition 文件名解析', () => {
     stubFetch(() => new Response('x', { status: 200 }))
     const r = await api.diagnose()
     expect(r.filename).toMatch(/^诊断包_\d{8}_\d{6}\.zip$/)
+  })
+})
+
+
+describe('SSE 首连超时（2026-12-25 审查）', () => {
+  it('响应头迟迟不到也受 idle 窗口约束：到点报错并 aborts', async () => {
+    vi.useFakeTimers()
+    stubHangingFetch()
+    const errors: Error[] = []
+    const cancel = streamTaskEvents('t1', 0, { onEvent: () => {}, onError: (e) => errors.push(e) })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(errors).toHaveLength(1)
+    expect(errors[0].message).toContain('无任何帧')
+    cancel()
   })
 })

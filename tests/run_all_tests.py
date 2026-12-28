@@ -112,6 +112,11 @@ except ImportError:  # 允许以不同 cwd 运行时回退
     from _batch_lock import BatchLock, BatchLockError
 
 SUITES = [
+    # 2026-12-27 §530 A-37 WP-04：openpyxl 建树路径的 XML 实体加固——默认环境与回落环境
+    # （缺 defusedxml，或被 OPENPYXL_DEFUSEDXML 关掉）各经生产入口（台账导入吃上传字节）
+    # 喂外部实体与实体放大：外部实体和 10⁷ 倍放大必须被拒、正常工作簿照旧能读；
+    # 载荷自带「活」自证（换一个会解析外部实体的解析器，诱饵就真的出来）。
+    ("XML实体加固(三环境·五载荷)", "test_xml_entity_hardening.py", 300),
     # 2026-11-08 §274 天气文本口径：码表 / 描述归一 / 风向收回 src，并与宏逐条对账。
     ("天气文本口径(码表·风向·归一)", "test_weather_text.py", 10),
     # 2026-11-08 §273 日期清单解析：四份实现（宏 / 配置校验 / 提示条 / 导入）收成一份。
@@ -161,6 +166,7 @@ SUITES = [
     # 内置判别力自检：注入人为超宽区块必须被检出，防止断言恒真（假绿）。
     ("布局溢出守卫", "test_ui_layout_overflow.py", 180),
     ("日志重定向器行为", "test_log_redirect.py", 60),
+    ("日志收敛路径覆盖", "test_logging_convergence.py", 60),
     ("随机注入与宏保全", "test_gui_random.py", 300),
     # 2026-09-26 新增（ADR-1 残留项背书）：`save_full_config` 的配置部分走 openpyxl
     # 是 ADR-1 里「已知、可接受」的残留，但此前**没有任何闸门盯住这条业务路径本身**
@@ -769,6 +775,12 @@ SUITES = [
     # 【2026-12-11 · R0-5】「写前备份失败静默」复现判据：单趟预运行（对照）已进结果
     # 对象；逐轮预运行 / 收尾保存 / 中间落盘三条**只 print**。F1-5′（步骤 8）反转。
     ("写前备份失败静默(复现)", "test_backup_failure_visibility.py", 120),
+    # 【A-37 · WP-07（2026-12-28）】超长函数拆分前置覆盖：_run_single 31 行 /
+    # _prepare_execution 10 行未覆盖分支 + run_core 变异存活体击杀（独立新文件：
+    # 改 test_run_core_fake.py 会连锁作废 run_rounds/run_shift 等未动模块的变异基线）。
+    ("WP-07拆分前置覆盖", "test_wp07_coverage.py", 60),
+    # 【A-37 · WP-07（2026-12-28）】template_patch 显式 donor 判据（默认模板路径存在时也不许覆盖）。
+    ("WP-07模板donor判据", "test_wp07_template_donor.py", 30),
 ]
 
 # 需要**真实 WPS**（COM 自动化）的端到端套件。默认不跑：单机 2~5 分钟/个，
@@ -1178,7 +1190,8 @@ _SCAN_ROOTS = ((_HERE, _SCAN_PREFIXES), (_TOOLS_DIR, _TOOLS_SCAN_PREFIXES))
 # 裁决口径（主理人 2026-10-18，X 版，`rc=5` 恒红）：
 #   failed+error > 0                      → 红
 #   rc != 0（含 rc=5）                     → 红
-#   executed > 0                          → 绿（skipped>0 须报 N passed / M skipped）
+#   executed > 0 & skipped==0            → 绿
+#   executed > 0 & skipped>0             → 每条 skip 文案**须带凭据**（A-37 · WP-05）；否则红
 #   executed==0 & skipped>0 & rc==0        → 有凭据 SKIPPED；无凭据 红
 #   executed==0 & skipped==0               → 红（零用例）
 #   executed = passed + failed（**不含 error**：error 是「没跑成的」，不是「跑过的」）
@@ -1284,6 +1297,39 @@ _PYTEST_COUNT_PATTERNS = (
 )
 _LEGACY_COUNT = re.compile(r"(\d+)\s*PASS\s*/\s*(\d+)\s*FAIL")
 _LEGACY_COUNT_CN = re.compile(r"(\d+)\s*通过\s*/\s*(\d+)\s*失败")
+
+
+# pytest 的 `-rs` 摘要行：``SKIPPED [n] <路径>:<行>: <文案>``（同位置同文案的多条合成一行）。
+_RE_SKIP_LINE = re.compile(r"^SKIPPED \[(\d+)\] (.+?):(\d+): ?(.*)$")
+
+
+def _partial_skip_uncredentialed(rel, out, skipped_n):
+    """「部分跳过」里没有凭据的 skip 文案 ⇒ ``[(条数, 文案), ...]``；空表 = 每条都有凭据。
+
+    【A-37 · WP-05】此前 ``executed > 0`` 一律绿，skip 只在明细里留一句「非全绿」。
+    现在逐条看 ``-rs`` 摘要里**本套件文件**的 skip 文案：内联四要素，或
+    ``SKIP_REASON_PREFIXES`` 里登记过的文案前缀，二者任一才算有凭据
+    （判定单源在 ``_skip_declared.skip_site_verdict``，这里不另写一套）。
+    ⚠ 只认内联与前缀、**不查** ``SKIP_SITES``：摘要行只有 ``文件:行号``、没有用例名。
+    ⚠ 取不到摘要行 / 条数对不上 ⇒ 返回一条「无法核对」：判红不猜（无法核对 ≠ 没问题）。
+    """
+    lines = out.replace("\r\n", "\n").split("\n")
+    found, total = [], 0
+    for line in lines:
+        m = _RE_SKIP_LINE.match(line)
+        if not m:
+            continue
+        n, loc, msg = int(m.group(1)), m.group(2), m.group(4)
+        norm = loc.replace("\\", "/")
+        if norm != rel and not norm.endswith("/" + rel):
+            continue  # 别的文件（如嵌套 pytest 的产物）不归本套件管
+        total += n
+        found.append((n, msg))
+    if not found or total != skipped_n:
+        return [(0, "取不到逐条 skip 摘要，或条数对不上（口径 skipped=%d，摘要 %d 条）—— 无法核对凭据"
+                % (skipped_n, total))]
+    return [(n, msg) for n, msg in found
+            if _skip_decl.skip_site_verdict(rel, None, msg)[0] != "SKIPPED"]
 
 
 def parse_counts_line(text):
@@ -1502,9 +1548,13 @@ def run_one(name, script, timeout):
     #   正斜杠在 POSIX shlex 下**不转义**（实测原样保留），且 Windows 同样接受。
     _bt = os.path.join(tempfile.gettempdir(),
                        "pytest_suite_" + re.sub(r"[^A-Za-z0-9_.-]", "_", script))
+    # 【A-37 · WP-05】再注入 ``-rs``：部分跳过要逐条核对 skip 文案（见
+    #   ``_partial_skip_uncredentialed``）。同走这一处注入点，不改各套件的垫片。
+    #   实测（pytest 9.1.1）：摘要行**不按终端宽度截断**，长文案里的四要素读得全；
+    #   哪天截断了，四要素缺「复核=」⇒ 这条判据判红（fail-closed），不会被读成通过。
     _env["PYTEST_ADDOPTS"] = (
         (_env.get("PYTEST_ADDOPTS", "") + " ")
-        + "--basetemp=" + _bt.replace("\\", "/")
+        + "--basetemp=" + _bt.replace("\\", "/") + " -rs"
     ).strip()
     # 【2026-10-23】子进程输出**强制 UTF-8**：父进程按 UTF-8 解码，
     # 而中文 Windows 控制台默认 **cp936(GBK)** ⇒ 子进程吐 GBK 字节
@@ -1550,7 +1600,7 @@ def run_one(name, script, timeout):
 
     # ------------------------------------------------------------------
     # 判红判序（主理人 2026-10-18 定稿，顺序不可调换）：
-    #   ① failed+error>0 → 红   ② rc!=0 → 红   ③ executed>0 → 绿
+    #   ① failed+error>0 → 红   ② rc!=0 → 红   ③ executed>0 → 绿（skipped>0 时每条 skip 须有凭据）
     #   ④ executed==0 & skipped>0 → 凭据决定 SKIPPED/红
     #   ⑤ executed==0 & skipped==0 → 红
     # ①在②之前：「部分失败但 passed>0」若先看 rc 会被 rc=0 的假象放过；
@@ -1590,16 +1640,34 @@ def run_one(name, script, timeout):
             5: "零收集或模块级跳过（rc=5，不放宽）",
             2: "收集中断", 3: "内部错误", 4: "用法错误",
         }.get(rc, "rc=%d" % rc)
+    elif counts["executed"] > 0 and counts["skipped"] > 0:
+        # 【A-37 · WP-05】部分跳过也要凭据：此前「只要有一条执行」就绿，skip 只留一句
+        #   「非全绿」。现在逐条看 skip 文案；没有凭据 ⇒ 红（与整文件无凭据跳过同口径）。
+        #   凭据齐全 ⇒ 仍 PASS，但明细照旧写明「非全绿」（不是 ALL GREEN）。
+        bad = _partial_skip_uncredentialed(rel, out, counts["skipped"])
+        if bad:
+            status = "FAIL"
+            why = ("部分跳过 %d 条无凭据：%s —— 跳过必须带凭据：把四要素"
+                   "（原因=…；责任人=…；补跑=…；复核=…）内联进 skip 文案；"
+                   "只有 CI 环境的结构性缺失才登记 tests/_skip_declared.py::SKIP_SITES"
+                   % (sum(n for n, _m in bad),
+                      " ¦ ".join("%d×%s" % (n, m[:70]) for n, m in bad[:3])))
+        else:
+            status = "PASS"
+            why = "非全绿：%d passed / %d skipped（跳过逐条有凭据）" % (
+                counts["passed"], counts["skipped"])
     elif counts["executed"] > 0:
         status = "PASS"
-        why = ("非全绿：%d passed / %d skipped" % (counts["passed"], counts["skipped"])
-               if counts["skipped"] else "")
+        why = ""
     elif counts["skipped"] > 0:
         status, why, _entry2 = _all_skip_verdict(rel, out)
         if _entry2:
             _INLINE_SKIP_DECLARED[rel] = _entry2
     else:
         status, why = "FAIL", "零用例（executed=0 & skipped=0）"
+    if (status == "FAIL" and rc == 0 and counts is not None
+            and not (counts["failed"] or counts["error"])):
+        _dump_suite_output(rel, out)  # 无凭据的部分跳过：退出码 0 但判红，全文留证
     ok = (status == "PASS")
 
     dt = time.time() - t0

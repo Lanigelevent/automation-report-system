@@ -7,9 +7,11 @@
   随后 ``_watcher`` / ``_try_handle_wps_alert`` 会在该 PID 的窗口上点「确定」、
   发 ``WM_CLOSE``（``_is_dialog`` 对任何带 ``WS_CAPTION`` 的窗口都返回 True）。
 
-  本机实测装有 Microsoft Excel（``detect_rival_spreadsheets()`` -> ``['excel']``）：
-  用户若用 Excel 打开同名工作簿，Excel 的 PID 即被误纳，看门狗会去操作 Excel
-  的窗口与对话框——跨应用误操作，可能触碰用户未保存的编辑。
+  本机若用 Microsoft Excel（或其它表格软件）打开同名工作簿：
+  其 PID 可能被误纳，看门狗会去操作其它应用的窗口与对话框——跨应用误操作，
+  可能触碰用户未保存的编辑。
+  （2026-12-27：WPS 会抢注 ``Excel.Application`` 指向 et.exe，竞品探测已收紧为
+  核对真实 EXCEL.EXE 路径，不再把 WPS 的兼容 ProgID 误报为 Microsoft Excel。）
 
   修复：PID 准入增加**进程映像名**校验。真值基准取 COM 实例自身的映像名，
   并辅以 WPS 官方二进制白名单——后者覆盖「et.exe 弹窗由 wps.exe 承载」这类

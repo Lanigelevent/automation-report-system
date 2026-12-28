@@ -10,6 +10,11 @@ from flask import request
 from monitor_tool.core import module_autofill
 
 from .. import config, pathguard, tplconfig, tplops
+from ..matrix_preview import (
+    _matrix_data_rows,
+    _rows_to_points,
+    _scan_matrix_window_impl,
+)
 from .blueprint import bp
 from .common import _ctx, _err, _json_body, _mask_paths, _ok, _threshold_mm, _tpl_or_404
 
@@ -253,6 +258,11 @@ def restore_template(template_id: str):
         return _ok(tplops.restore(tplconfig.template_path_of(tpl), str(body.get("name") or "")))
     except tplops.UnknownBackup as exc:
         return _err(str(exc), 404)
+    except tplconfig.FileBusy as exc:
+        return _err(_mask_paths(str(exc)), 409)
+    except RuntimeError as exc:
+        # 备份损坏 / 拒绝恢复（core.backup 的 RuntimeError 均为用户可操作原因）⇒ 409，不是 500
+        return _err(f"恢复失败：{_mask_paths(str(exc))}", 409)
     except Exception as exc:
         return _err(f"恢复失败：{_mask_paths(str(exc))}", 500)
 
@@ -272,6 +282,10 @@ def undo_last_append(template_id: str):
         return _ok(tplops.undo_last_append(tplconfig.template_path_of(tpl)))
     except FileNotFoundError as exc:
         return _err(str(exc), 404)
+    except tplconfig.FileBusy as exc:
+        return _err(_mask_paths(str(exc)), 409)
+    except RuntimeError as exc:
+        return _err(f"撤销失败：{_mask_paths(str(exc))}", 409)
     except Exception as exc:
         return _err(f"撤销失败：{_mask_paths(str(exc))}", 500)
 
@@ -479,39 +493,9 @@ def _parse_matrix_header(header_row: list[str]) -> tuple[dict[int, str], Any, An
     return date_cols, point_col, initial_col, ignored
 
 
-def _matrix_data_rows(grid: list[list[str]], header_row: list[str],
-                      point_col: int) -> list[list[str]]:
-    """有效数据行：测点列非空，且不等于表头自身（表头被重复写进数据区时不算一行）。"""
-    header_point = header_row[point_col] if point_col < len(header_row) else ""
-    return [r for r in grid
-            if point_col < len(r) and r[point_col] and r[point_col] != header_point]
-
-
-def _rows_to_points(data_rows: list[list[str]], point_col: int,
-                    col_of_date: dict[str, int], initial_col: Any) -> list[dict]:
-    """逐行取值 → 曲线点（**按测点去重，保留首条**；非数字 → None，不抛也不编造 0）。"""
-    points_out: list[dict] = []
-    seen_point: set[str] = set()
-    for r in data_rows:
-        pid = r[point_col] if point_col < len(r) else ""
-        if not pid or pid in seen_point:
-            continue
-        seen_point.add(pid)
-        values: dict[str, float | None] = {}
-        for iso, ci in col_of_date.items():
-            v = r[ci] if ci < len(r) else ""
-            try:
-                values[iso] = float(str(v).replace(",", "")) if v else None
-            except ValueError:
-                values[iso] = None
-        initial = None
-        if initial_col is not None and initial_col < len(r) and r[initial_col]:
-            try:
-                initial = float(str(r[initial_col]).replace(",", ""))
-            except ValueError:
-                initial = None
-        points_out.append({"id": pid, "initial": initial, "values": values})
-    return points_out
+def _scan_matrix_window(ws: Any, start: int, max_scan: int = 50000) -> dict[str, Any]:
+    """matrix 模式有界流式扫描入口（表头解析器由本模块注入，保持既有签名）。"""
+    return _scan_matrix_window_impl(ws, start, _parse_matrix_header, max_scan)
 
 
 def _matrix_preview_payload(ctx: Any, sheet: str, start: int,
@@ -534,10 +518,11 @@ def _matrix_preview_payload(ctx: Any, sheet: str, start: int,
     if point_col is None:
         return _err("该表未识别到「测点/编号」列，无法按测点画曲线", 400)
     data_rows = _matrix_data_rows(scan["grid"], header_row, point_col)
-    if not data_rows:
+    row_count = int(scan.get("dataRowCount", len(data_rows)))
+    if row_count <= 0:
         return _err("该表没有可绘制的数据行", 400)
-    if len(data_rows) > 400:
-        return _err(f"该表数据行数 {len(data_rows)} 超过曲线视图上限 400 行"
+    if row_count > 400:
+        return _err(f"该表数据行数 {row_count} 超过曲线视图上限 400 行"
                     "（疑似测斜类深度结构），请使用表格视图", 400)
     dates = sorted(set(date_cols.values()))
     col_of_date: dict[str, int] = {}
@@ -600,15 +585,14 @@ def template_data_preview(template_id: str):
     try:
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     except Exception as exc:
-        return _err(f"模板无法打开：{exc}", 400)
+        return _err(f"模板无法打开：{_mask_paths(str(exc))}", 400)
     try:
         if sheet not in wb.sheetnames:
             return _err(f"工作表不存在：{sheet}（可用：{'、'.join(wb.sheetnames[:8])}）", 404)
         ws = wb[sheet]
-        scan = _scan_preview_window(ws, start, rows_wanted, tail_mode=tail_mode)
-
         if mode == "matrix":
-            return _matrix_preview_payload(ctx, sheet, start, scan)
+            return _matrix_preview_payload(ctx, sheet, start, _scan_matrix_window(ws, start))
+        scan = _scan_preview_window(ws, start, rows_wanted, tail_mode=tail_mode)
         # —— table 模式（原有行为）——
         header_row = scan["headerRow"]
         kept = scan["kept"]

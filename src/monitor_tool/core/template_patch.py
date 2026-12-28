@@ -159,6 +159,7 @@ from monitor_tool.core.template_vba import (  # noqa: F401
     TRUSTED_DONOR_MACRO_HASHES,
     WEATHER_HISTORY_VER,
 )
+from monitor_tool.utils.applog import app_logger
 
 
 def decode_bin(raw: bytes) -> str:
@@ -255,7 +256,7 @@ def is_patched(js) -> bool:
         # 【P0-2 修复】原来是 ``except Exception: pass``（fail-open）——清单遍历一旦
         # 抛错就径直 ``return True`` 宣告"已打补丁"，与本模块整体 fail-closed 的取向
         # 相反，也是"自检恒绿"最危险的一条路径。改为 fail-closed + 留痕。
-        print(f"! 宏补丁判据遍历失败（{exc!r}）——按未打补丁处理")
+        app_logger.info(f"! 宏补丁判据遍历失败（{exc!r}）——按未打补丁处理")
         return False
     return True
 

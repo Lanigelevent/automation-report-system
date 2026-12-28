@@ -319,9 +319,10 @@ _LAZY_WHITELIST: dict[tuple[str, str], dict[str, str]] = {
         # 惰性 import，留着会让台账失真（test_g3b 的 stale 判据会判红）。
     },
     ('web/backend/app/engine.py', '_run_com'): {
-        'monitor_tool.core': 'lazy-后端可无WPS启动',
-        # 2026-10-17 ADR-1 决策①：`_apply_random_values` 的 import 随"参数迁入
-        # run_core 会话内写入"一并删除，该登记同步移除（随机参数不再由编排层写）。
+        # 【A-37 · WP-07（2026-12-28）】`_run_com` 拆为 `_resolve_com_source` /
+        # `_coerce_com_params` / `_build_com_config`：`from monitor_tool.core import
+        # config_io, template_recog` 随第一段迁到 `_resolve_com_source`（已写 ADR-3-lazy
+        # 行内理由）⇒ 旧登记 `'monitor_tool.core'` 作废（g3b stale 判据要求同步删）。
         'monitor_tool.core.run_core': 'lazy-后端可无WPS启动',
     },
     ('web/backend/app/engine.py', '_wps_version_hint'): {
@@ -609,10 +610,7 @@ def _g3b_judge(rel, func, mk, has_reason):
     return bool(_LAZY_WHITELIST.get((rel, func), {}).get(mk))
 
 
-@pytest.mark.skipif(not _SELFTEST,
-                    reason="磁盘级判别力自检会在 src/ 瞬时创建探针文件，"
-                           "需显式启用：--selftest 或 DEP_DIRECTION_SELFTEST=1")
-def test_g3b_disk_selftest():
+def _g3b_disk_selftest():
     """在**真实磁盘文件**上验证守卫会判红，而不只是内存样本。
 
     必要性：内存自检证明判据函数本身没问题，但没证明
@@ -657,6 +655,14 @@ def test_g3b_disk_selftest():
                 pass
     # 自检收尾：探针删净后不应留下失效白名单登记
     assert not os.path.exists(probe), "g3b 磁盘自检·清理"     # 探针文件未被删除
+
+
+# 【A-37 · WP-05 · 维护者拍板「移出默认收集」】上面这条磁盘级自检只在显式启用时才成为
+# 可收集的用例。此前写成 `@pytest.mark.skipif(not _SELFTEST, …)` ⇒ 主套件每批恒定
+# 「1 skipped」：在「跳过逐条须有凭据」的口径下，它既没有凭据、也不是真的没验（只是没启用）
+# ⇒ 干脆不进默认收集；`--selftest` / `DEP_DIRECTION_SELFTEST=1` 时按原名运行。
+if _SELFTEST:
+    test_g3b_disk_selftest = _g3b_disk_selftest
 
 
 def _core_modules():

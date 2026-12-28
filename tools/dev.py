@@ -96,9 +96,18 @@ def _node() -> str:
         cand = os.path.join(env_dir, "node.exe")
         if os.path.isfile(cand):
             return cand
-    portable = r"<user>\AppData\Local\node-portable\node-v26.13.1-win-x64\node.exe"
+    # 【2026-12-25 审查轮】不再写死本机用户目录：按当前用户 home + 便携目录 glob 定位
+    # （等价于原固定路径，但换机/换用户后仍可用）。
+    home = os.path.expanduser("~")
+    portable = os.path.join(home, "AppData", "Local", "node-portable",
+                            "node-v26.13.1-win-x64", "node.exe")
     if os.path.isfile(portable):
         return portable
+    import glob
+    cands = sorted(glob.glob(os.path.join(
+        home, "AppData", "Local", "node-portable", "node-v*", "node.exe")))
+    if cands:
+        return cands[-1]
     import shutil
     which = shutil.which("node")
     if which:
@@ -662,10 +671,10 @@ def ci_precheck_plan(ci_text: str | None = None) -> dict:
                 "threshold": _ci_opt(toks, "--threshold"),
             })
         elif ("_verify_frozen_layer_coverage.py" in code or "_verify_ci_executed_count.py" in code
-              # 【§386】把 installer_version 也纳入：它纯文本比对、毫秒级，且是**版本 bump
-              #   后的高频遗漏点**（§383、§386 连着两轮都忘了同步 installer.iss 兜底，
-              #   都是到 gate 才发现 —— 那时已经重建完了，白跑一次构建）。放进 precheck
-              #   就能"改完立刻发现"，而不必等 14 分钟的 gate。
+              # 【§386】把 installer_version 也纳入：它纯文本比对、毫秒级，且守的是
+              #   安装器版本口径（A-37 · WP-12 起：无兜底 + 漏传 /DAppVersion 即 #error 失败；
+              #   旧口径里 §383、§386 连着两轮漏同步 installer.iss 兜底，都是到 gate 才发现
+              #   —— 那时已经重建完了）。放进 precheck 就能"改完立刻发现"。
               or "_verify_installer_version.py" in code):
             scripts = [t for t in toks if t.endswith(".py")]
             if not scripts:
@@ -837,6 +846,9 @@ def cmd_precheck(args) -> int:
 
 def _run_precheck(plan: dict, base: str, tmp_root: str) -> int:
     """`cmd_precheck` 的执行主体（产物清理由调用方在 `finally` 里做）。"""
+    # pytest 的 getbasetemp 用 ``basetemp.mkdir(mode=0o700)``（不带 parents）⇒ 父目录
+    # 不存在时首次运行会直接 FileNotFoundError（干净机器 / Temp 被清理后）。
+    os.makedirs(tmp_root, exist_ok=True)
     # ---- 第一步：按 ci.yml 的三步产覆盖率/junit 产物 ----
     for n, s in enumerate(plan["cov_steps"], 1):
         # 覆盖率数据文件按产物名分开：否则后一步会把前一步的 .coverage 覆盖掉
@@ -916,7 +928,13 @@ def cmd_gate(args) -> int:
     results: list[tuple[str, int]] = []
     results.append(("lint", cmd_lint(args)))
     results.append(("test", cmd_test(argparse.Namespace(full=False, affected=False))))
-    results.append(("contract", cmd_contract(args)))
+    _contract_rc = cmd_contract(args)
+    # contract 返回 2 只可能是互斥锁被占用（没跑），不是"环境缺失可放行"：
+    # 提交门禁不得把它计成 SKIP 后以 3 PASS 放行。
+    if _contract_rc == SKIP_RC:
+        print("[dev] ❌ contract 未执行（互斥锁被占用 / 显式跳过）⇒ 提交门禁判红")
+        _contract_rc = 1
+    results.append(("contract", _contract_rc))
     results.append(("guards", cmd_guards(args)))
     return _summary(results)
 
@@ -981,15 +999,25 @@ def cmd_procs(args) -> int:
     #   ② 按本仓路径在 **shell 内**过滤 —— 输出里只会有本仓的进程，
     #   **别项目的命令行不会进入 agent 上下文**。
     names = args.names or "python.exe,pythonw.exe,py.exe,node.exe,WPS.exe,et.exe,wps.exe"
+    # 映像名只允许文件名形态：既防 PowerShell/WQL 引号注入，也避免拼出非法 WQL。
+    safe_names = [n.strip() for n in names.split(",")
+                  if n.strip() and re.fullmatch(r"[A-Za-z0-9_.\-]+", n.strip())]
+    if not safe_names:
+        print("! --names 里没有合法的映像名（只接受文件名形态，如 python.exe）")
+        return 1
+    wql = " OR ".join("Name='%s'" % n for n in safe_names)
     ps = ("[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;$ErrorActionPreference='Stop';"
-          "$names=@(" + ",".join("'%s'" % n.strip() for n in names.split(",") if n.strip()) + ");"
-          "Get-CimInstance Win32_Process | "
-          "Where-Object { $names -contains $_.Name } | "
+          "Get-CimInstance Win32_Process -Filter \"" + wql + "\" | "
           "Where-Object { ($_.CommandLine -and $_.CommandLine -like '*" + root + "*') "
           "-or ($_.ExecutablePath -and $_.ExecutablePath -like '*" + root + "*') } | "
           "ForEach-Object { \"$($_.ProcessId)`t$($_.Name)`t$($_.CommandLine)\" }")
-    r = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=30)
+    except subprocess.TimeoutExpired:
+        print("! 查询超时（30s）—— 进程枚举未完成，不等于『没有本仓进程』")
+        return 1
     if r.returncode != 0:
         print("! 查询失败（rc=%d）：%s" % (r.returncode, (r.stderr or "").strip()[:300]))
         return 1
@@ -1355,8 +1383,10 @@ def main(argv=None) -> int:
     p.add_argument("--base", default="", help="基线提交 = **上一发版提交**（CI 用整批 push 前）；不给 ⇒ 显式 SKIP(2)")
     p.add_argument("--scope", default="", help="多路覆盖率步里选哪一路（缺省取第一条 = src）")
     p.add_argument("--threshold", type=int, default=90, help="增量覆盖率阈值（与 CI 同 = 90）")
-    p.add_argument("--basetemp", default=r"C:\pt_dc\main",
-                   help="pytest 临时根（本仓铁律：所有 pytest 调用点必须带 --basetemp）")
+    p.add_argument("--basetemp",
+                   default=os.path.join(tempfile.gettempdir(), "monitor_diffcov", "main"),
+                   help="pytest 临时根（本仓铁律：所有 pytest 调用点必须带 --basetemp；"
+                        "放用户临时目录，绝不放盘根 —— §512）")
     p = sub.add_parser("precheck", help="推送前补跑 CI 专属判据（本地 guards 里这 3 项恒 SKIP）")
     p.add_argument("--base", default="",
                    help="基线提交（推送前用 origin/master；不给 ⇒ 显式 SKIP，不猜）")

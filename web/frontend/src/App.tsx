@@ -7,7 +7,7 @@ import { CommandPalette, type PaletteCommand } from './components/CommandPalette
 import { ShortcutMap } from './components/ShortcutMap'
 import { CrashNotice, crashSignature } from './components/CrashNotice'
 import { Dashboard } from './pages/Dashboard'
-import { navigate, useAsync, useHashRoute } from './hooks'
+import { navigate, useAsync, useHashRoute, useIdlePrefetch } from './hooks'
 import { useToast } from './toast'
 import { api, ApiError } from './lib/api'
 import type { SharedDataKey } from './types'
@@ -38,6 +38,14 @@ const Points = lazy(() =>
   import('./pages/Points').then((m) => ({ default: m.Points })))
 const Settings = lazy(() =>
   import('./pages/Settings').then((m) => ({ default: m.Settings })))
+
+/** 路由 chunk 预取清单：由 useIdlePrefetch 在用户首次交互后的空闲时段逐个加载。 */
+const ROUTE_PREFETCHERS: Array<() => Promise<unknown>> = [
+  () => import('./pages/ImportData'),
+  () => import('./pages/TaskDetail'),
+  () => import('./pages/Points'),
+  () => import('./pages/Settings'),
+]
 
 /**
  * memo 化的页面组件。
@@ -142,39 +150,9 @@ export function App() {
   const anyDialogOpen = paletteOpen || shortcutsOpen
   const clearDashboardIntent = useCallback(() => setDashboardIntent(null), [])
 
-  /* 空闲时分批预取路由 chunk：首次点击不再同时承担下载 + 解析成本。
-     逐批之间让出主线程，避免四个页面一次性解析造成长任务。 */
-  useEffect(() => {
-    let cancelled = false
-    let idleId = 0
-    let timerId = 0
-    const loaders = [
-      () => import('./pages/ImportData'),
-      () => import('./pages/TaskDetail'),
-      () => import('./pages/Points'),
-      () => import('./pages/Settings'),
-    ]
-    let index = 0
-    const schedule = () => {
-      if (cancelled) return
-      if (window.requestIdleCallback) {
-        idleId = window.requestIdleCallback(step, { timeout: 2500 })
-      } else {
-        timerId = window.setTimeout(step, 350)
-      }
-    }
-    const step = () => {
-      if (cancelled || index >= loaders.length) return
-      const loader = loaders[index++]
-      void loader().catch(() => { /* 预取失败不阻塞页面；真正导航时由 lazy 重试 */ }).finally(schedule)
-    }
-    schedule()
-    return () => {
-      cancelled = true
-      if (idleId) window.cancelIdleCallback?.(idleId)
-      if (timerId) window.clearTimeout(timerId)
-    }
-  }, [])
+  /* 首次交互后的空闲时段分批预取路由 chunk：首次点击不再同时承担下载 + 解析成本，
+     同时不在挂载即预取，避免与首屏数据请求/渲染争抢主线程（见 useIdlePrefetch）。 */
+  useIdlePrefetch(ROUTE_PREFETCHERS)
 
   /* 【W2-1 §4.2】首启引导：状态放在 App 而不是 Dashboard ——
      命令面板要有「重新查看上手引导」，两处必须是同一份状态。 */
@@ -615,6 +593,54 @@ export function App() {
     shared.reload()
   }, [data.engine, go, toast, shared, runParamsPayload])
 
+  /**
+   * 【C-6】任务列表批量重跑：为选中的历史任务**各新建一个任务**（保留历史记录与产物）。
+   * 逐条 POST /tasks 与 createMany 同口径：409（WPS 忙）立即停止，如实报告已受理数。
+   */
+  const rerunMany = useCallback(async (tasks: Task[]) => {
+    if (!tasks.length) return
+    let ok = 0
+    let firstErr = ''
+    for (const t of tasks) {
+      const datasetId = t.datasetId && data.datasets.some((d) => d.id === t.datasetId)
+        ? t.datasetId : ''
+      const templateId = t.templateId || ''
+      if (!datasetId && !templateId) {
+        firstErr = firstErr || '原数据批次与模板均已不存在'
+        continue
+      }
+      if (data.engine?.mode === 'com' && !templateId) {
+        firstErr = firstErr || '真实 WPS 模式缺少可用模板'
+        continue
+      }
+      try {
+        await api.createTask({
+          ...(datasetId ? { datasetId } : {}),
+          ...(templateId ? { templateId } : {}),
+          title: t.title,
+          ...runParamsPayload(t.runParams),
+        })
+        ok += 1
+      } catch (err) {
+        firstErr = firstErr || errorMessage(err)
+        if (err instanceof ApiError && err.status === 409) break
+      }
+    }
+    if (!ok) {
+      toast.show(`批量重跑失败：${firstErr || '没有任务被受理'}`, 'error')
+      return
+    }
+    if (ok === tasks.length) {
+      toast.show(`已提交 ${ok} 个重跑任务，正在排队…`, 'ok')
+    } else {
+      toast.show(
+        `已提交 ${ok}/${tasks.length} 个重跑任务；其余未受理：${firstErr || '后端未说明原因'}`,
+        'warn',
+      )
+    }
+    shared.reload()
+  }, [data.datasets, data.engine, runParamsPayload, toast, shared])
+
   const onRetry = useCallback((task: Task) => {
     const dataset = data.datasets.find((d) => d.id === task.datasetId)
     if (!dataset) {
@@ -692,6 +718,7 @@ export function App() {
         onNavigate={go}
         onChanged={shared.reload}
         onRetry={onRetry}
+        onBatchRerun={rerunMany}
         onGenerateFromTemplate={handleGenerateFromTemplate}
         setActionBar={setActionBar}
       />

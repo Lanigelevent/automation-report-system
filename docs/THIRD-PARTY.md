@@ -10,10 +10,11 @@
 | 公开项目 | 仓库地址 | 引用类型 | 引用部分 | 本项目位置/用途 | 许可证 | 依据 |
 |---|---|---|---|---|---|---|
 | openpyxl | https://github.com/theorchard/openpyxl | 直接依赖 | `openpyxl`（xlsx/xlsm 读写） | 保宏 zip 部件原地改写 | MIT | requirements.txt:23 |
+| defusedxml | https://github.com/tiran/defusedxml | 直接依赖 | `defusedxml`（openpyxl 可选加速项，本项目显式钉版） | openpyxl 建树路径拒绝 DTD 实体声明（2026-12-27 显式声明，此前只靠 dev 传递依赖在场） | PSF-2.0 | requirements.txt:26 |
 | pywin32 | https://github.com/mhammond/pywin32 | 直接依赖 | `win32com` | WPS COM 自动化 + Win32 进程/窗口判定 | PSF-2.0 | requirements.txt:24 |
 | uiautomation | https://github.com/yinkaisheng/Python-UIAutomation-for-Windows | 直接依赖 | `uiautomation` | PDF 导出对话框 UIA 点击回退 | Apache-2.0 | requirements.txt:25 |
-| Flask / Werkzeug / Waitress | https://github.com/pallets/flask | 直接依赖 | `flask`、`werkzeug`、`waitress` | 本地后端 API、WSGI（SSE 用 `send_bytes=1`） | BSD-3-Clause | requirements.txt:28,31,32 |
-| pywebview / pythonnet | https://github.com/r0x0r/pywebview | 直接依赖 | WebView2 桌面壳桥接 | 四层降级首层 | BSD-3-Clause / MIT | requirements.txt:29,30 |
+| Flask / Werkzeug / Waitress | https://github.com/pallets/flask | 直接依赖 | `flask`、`werkzeug`、`waitress` | 本地后端 API、WSGI（SSE 用 `send_bytes=1`） | BSD-3-Clause | requirements.txt:30,33,34 |
+| pywebview / pythonnet | https://github.com/r0x0r/pywebview | 直接依赖 | WebView2 桌面壳桥接 | 四层降级首层 | BSD-3-Clause / MIT | requirements.txt:31,32 |
 | PyInstaller | https://github.com/pyinstaller/pyinstaller | 直接依赖 | 打包器 | 出 `dist/*.exe`（hiddenimports 随版本漂移） | GPL-2.0 + 例外 | requirements-dev.txt:14；`packaging/*.spec` |
 | pytest / pytest-cov / syrupy | https://github.com/pytest-dev/pytest | 直接依赖 | 测试、覆盖率、快照等价 | 测试与快照闸 | MIT / Apache-2.0 | requirements-dev.txt:17-23 |
 | ruff / mypy / pre-commit | https://github.com/astral-sh/ruff | 直接依赖 | 静态检查、类型、钩子 | 静态门禁 | MIT | requirements-dev.txt:24-27 |
@@ -27,6 +28,7 @@
 | Playwright（Python） | https://github.com/microsoft/playwright-python | 运行时 | `sync_playwright` 驱动系统 Edge | 视觉回归与前端流程 E2E（未钉版，两环境未装） | Apache-2.0 | `tools/_visual_regression.py`、`tools/_fe_flow_e2e.py` |
 | gitleaks | https://github.com/gitleaks/gitleaks | 运行时 | CLI 密钥扫描 | 提交/CI 前扫描（`tools/bin` 为空，版本待复核） | MIT | 台账 §五 |
 | osv-scanner | https://github.com/google/osv-scanner | 运行时 | 依赖漏洞扫描 | SCA 门禁 | Apache-2.0 | 台账 §五 |
+| lxml | https://lxml.de | 仅测试参照 | `tests/test_xml_entity_hardening.py` 的「天真解析器」对照（外置 DTD 载荷活性自证，WP-04b） | 不进 venv、不进产品：自举到 `tools/bin/lxml-ref`（不入库），只在测试子进程里上 `sys.path` | BSD-3-Clause | `tools/external_tools.json`；台账 §〇〇 A-37 |
 | PyMuPDF | https://github.com/pymupdf/PyMuPDF | 直接依赖 | `fitz` 抽 PDF 首页文本 | 测试判据（故意不入主清单，spec 排除打包） | AGPL-3.0 / 商业 | requirements-dev.txt:43-50 |
 
 ## 2. 代码 / 数据 / 模型级引用

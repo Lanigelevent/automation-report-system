@@ -29,10 +29,10 @@ try:
 except Exception:  # noqa: BLE001 — 启动期兜底，失败不影响脚本本身
     pass
 
+import datetime
 import os
 import shutil
 import sys
-import datetime
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)

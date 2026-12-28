@@ -42,7 +42,7 @@
 | `release/README.md`（内部记录，未随公开仓发布） | 发版流水线命令、判据与次序的**唯一权威** |
 | `memory/`（内部记录，未随公开仓发布） | 仓内跨会话记忆（M1 工作现场 / M3 口径与偏好 / M4 会话日志）；不复制 `docs/` 事实 |
 | `web/README.md` | Web 组件契约（接口一览与运行方式），保留原位 |
-| [LICENSE](../LICENSE) | 许可证全文（⚠ 与 README 声明的 Apache-2.0 待同步，见 MIGRATION 待确认 #1） |
+| [LICENSE](../LICENSE) | 许可证全文（Apache-2.0，2026-12-04 已与两版 README / `package.json` 同步） |
 
 ## 3. 唯一权威映射（冲突裁决）
 
@@ -122,11 +122,11 @@
 |---|---|---|
 | `records/TODO.md` + `records/TODO_归档_已关闭.md` | 待办唯一源 + 已关闭历史台账 | 只追加；完成时回填判据 |
 | `records/开发日志.md` + `records/开发日志_卷1~卷29.md` | 逐轮工作历史（主文件 + 29 卷） | 逐字冻结，不回改标题 |
-| `records/releases/` | 161 份发布说明 + 124 份 SBOM + 125 份 SHA256SUMS（共 410 份） | 只增不改 |
-| `records/reports/` | 60 份审查/验收/评审报告 + `icons/` 资产 49 份 | 只增不改 |
+| `records/releases/` | 172 份发布说明 + 135 份 SBOM + 136 份 SHA256SUMS（共 443 份） | 只增不改 |
+| `records/reports/` | 65 份审查/验收/评审报告 + `icons/` 资产 49 份 | 只增不改 |
 | `records/archive/` | 旧 `docs/archive/`（51 份，含 engineering-assurance 目录） | 冻结 |
 | `records/memory/会话日志/` | 16 份按日会话日志快照 | 冻结（活动副本在 memory/） |
-| `records/archive-2026-12-03-doc-restructure/` | 本次合并前的说明性文档原文（45 份，含 analysis/） | 历史快照，不用于现场决策 |
+| `records/archive-2026-12-03-doc-restructure/` | 本次合并前的说明性文档原文 + 旧工具记忆归档（103 份，含 analysis/ 与 workbuddy-memory/） | 历史快照，不用于现场决策 |
 
 > ⚠ **目录级豁免声明**：`records/` 内文件是**原文迁移**，其内部相对链接基于旧 `docs/` 结构，**不保证可达**；不参与日常复核；不得据其历史快照推断当前行为——当前事实以 `docs/` 与代码为准。
 

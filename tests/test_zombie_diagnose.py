@@ -28,6 +28,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
 from monitor_tool.core import run_core as rc  # noqa: E402
+
 # 【§103 行数债轮 · 2026-10-24】会话生命周期搬到 core/run_session.py ⇒
 #   `_file_is_locked` / `_diagnose_open_failure` 的**调用方**住在 run_session，
 #   名字在**它**的命名空间里解析 ⇒ 打桩必须打在 run_session（打在 run_core 上是**空转**：

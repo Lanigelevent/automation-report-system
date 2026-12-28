@@ -22,8 +22,8 @@ except Exception:  # noqa: BLE001 — 启动期兜底，失败不影响脚本本
     pass
 
 import os
-import sys
 import shutil
+import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _PARENT = os.path.dirname(_HERE)
@@ -31,10 +31,13 @@ if _PARENT not in sys.path:
     sys.path.insert(0, _PARENT)
 
 import openpyxl  # noqa: E402
-from template_macro import (  # noqa: E402
-    inject_macro_from_donor, ensure_macro_relationship)
+from template_macro import ensure_macro_relationship, inject_macro_from_donor  # noqa: E402
+
 from monitor_tool.core.template_recog import (  # noqa: E402
-    detect_config_sheet, detect_data_sheets, recognition_warnings)
+    detect_config_sheet,
+    detect_data_sheets,
+    recognition_warnings,
+)
 
 TPL = os.path.join(_PARENT, "data", "templates", "模板.xlsm")
 OUT = os.path.join(_PARENT, "data", "fixtures", "_测试基准", "重复配置表_RECOG.xlsm")

@@ -34,6 +34,7 @@ for _p in (_ROOT, os.path.join(_ROOT, "src"), _HERE):
 from monitor_tool.core import block_header as bh  # noqa: E402
 from monitor_tool.core import column_prefill as cp  # noqa: E402
 
+
 # --------------------------------------------------------------------------- #
 # 假 COM：只实现本模块用到的几个口子（``UsedRange`` / ``Cells`` / ``Range``）
 # --------------------------------------------------------------------------- #

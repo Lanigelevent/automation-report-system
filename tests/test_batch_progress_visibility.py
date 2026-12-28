@@ -62,7 +62,10 @@ PROGRESS_RE = re.compile(r"^\s{2}\[(OK |FAIL|SKIP)\b")
 #: 只有编排器自己会打的判定行。
 VERDICT_RE = re.compile(r"(SCOPED PASS|总判定|==== 判定)")
 BAD_RE = re.compile(r"REFUSE|\[FATAL\]")
-_TIMEOUT = 180.0
+# 【A-37 · WP-11（2026-12-28）】CI 多 job 并发时子进程（三套件）实测可 >180s
+# （round3 026 超时导致 gate-test 收集错误 3 条）；上限是防挂死护栏、不是通过阈值，
+# 放宽到 360s；断言仍是「首条进度早于退出」本身。
+_TIMEOUT = 360.0
 
 
 @pytest.fixture(scope="module")

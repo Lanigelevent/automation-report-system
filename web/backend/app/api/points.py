@@ -21,7 +21,7 @@ from monitor_tool.core import point_effect, point_params, point_scan
 
 from .. import tplconfig
 from .blueprint import bp
-from .common import _err, _json_body, _ok, _tpl_or_404
+from .common import _err, _json_body, _mask_paths, _ok, _tpl_or_404
 
 #: 参数列的 JSON 名 ↔ ``PointSpec`` 字段
 _FIELDS = (("noiseMin", "noise_min"), ("noiseMax", "noise_max"),
@@ -70,7 +70,7 @@ def template_points(template_id: str):
     try:
         scanned, path = _scan(tpl)
     except Exception as exc:                  # noqa: BLE001 - 打不开模板属用户可见错误
-        return _err("模板无法打开：%s" % (exc,), 400)
+        return _err("模板无法打开：%s" % (_mask_paths(str(exc)),), 400)
 
     overrides = point_effect.active()
     spec_by_sheet: dict[str, dict[tuple[int, str], Any]] = {}
@@ -150,7 +150,7 @@ def template_points_save(template_id: str):
     try:
         scanned, _path = _scan(tpl)
     except Exception as exc:                  # noqa: BLE001
-        return _err("模板无法打开：%s" % (exc,), 400)
+        return _err("模板无法打开：%s" % (_mask_paths(str(exc)),), 400)
 
     index: dict[tuple[str, int, str], Any] = {}
     for sp in scanned:
@@ -244,7 +244,7 @@ def template_points_save(template_id: str):
             fh.write(text)
         os.replace(tmp, path)                  # 原子替换：不留半个文件
     except OSError as exc:
-        return _err("写入逐测点参数失败：%s" % (exc,), 500)
+        return _err("写入逐测点参数失败：%s" % (_mask_paths(str(exc)),), 500)
     point_effect.reset_cache()                 # 下一次运行按新配置生效
     return _ok({"path": path, "rows": len(specs),
                 "points": len({(k.sheet, k.point_id) for k in specs})})

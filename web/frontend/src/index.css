@@ -411,7 +411,8 @@ html.low-motion { --stagger: 0ms; }
   .chip-blue { @apply bg-blue-soft text-blue; }
   /* 暗色下 --c-blue-soft 是深蓝，配 #2997FF 只有 3.84:1 → 徽标文字改用更亮一档 */
   .dark .chip-blue { @apply text-blue-hover; }
-  .chip-dark { @apply bg-white/[0.12] text-white; }
+  .chip-dark { @apply bg-ink/[0.08] text-ink; }
+  .dark .chip-dark { @apply bg-white/[0.12] text-white; }
 
   /* · 行 · 悬停整行着色
      窄屏必须换成两段式（信息整行 / 操作另起一行两端对齐），否则 chip + 按钮

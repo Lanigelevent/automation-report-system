@@ -128,13 +128,25 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
 
   // 日报表要单独按 kind=daily 拉一次：AppData.templates 是汇总表口径（FR-01），
   // 混在一起会让「日报表」下拉里出现汇总表。
-  useEffect(() => {
-    let alive = true
+  // 【2026-12-25 审查轮】重扫模板时也重新拉一次（原只在挂载拉一次 ⇒ 新放进的日报表
+  // 或首次失败后无法在页内恢复，只能刷新整页）。序号防旧响应覆盖新结果。
+  const dailyReqRef = useRef(0)
+  const refreshDailyTemplates = useCallback(() => {
+    const seq = ++dailyReqRef.current
     api.templates('daily')
-      .then((r) => { if (alive) { setDailyTemplates(r.items); setDailyErr(null) } })
-      .catch((err) => { if (alive) { setDailyTemplates([]); setDailyErr(errorMessage(err)) } })
-    return () => { alive = false }
+      .then((r) => {
+        if (dailyReqRef.current !== seq) return
+        setDailyTemplates(r.items); setDailyErr(null)
+      })
+      .catch((err) => {
+        if (dailyReqRef.current !== seq) return
+        setDailyTemplates([]); setDailyErr(errorMessage(err))
+      })
   }, [])
+  useEffect(() => {
+    refreshDailyTemplates()
+    return () => { dailyReqRef.current += 1 }
+  }, [refreshDailyTemplates])
 
   /**
    * 改一项 → 本地立即回显（不卡输入）→ 归一 → 落库 → 让 App 重新拉一次。
@@ -208,7 +220,11 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
     setActionBar({ label: uploading ? '正在上传…' : '选择文件并校验', onClick: onPickFiles, disabled: uploading })
   }, [setActionBar, onPickFiles, uploading, mode])
 
+  const uploadingRef = useRef(false)
   const handleFiles = async (files: FileList) => {
+    // 重入守卫：双击/并发拖放时第二次直接忽略（否则两次 upload 结果互相覆盖 uploadNotes）
+    if (uploadingRef.current) return
+    uploadingRef.current = true
     setUploading(true)
     setUploadNotes([])
     setUploadError(null)
@@ -233,6 +249,7 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
       setUploadError(errorMessage(err))
       toast.show(errorMessage(err), 'error')
     } finally {
+      uploadingRef.current = false
       setUploading(false)
     }
   }
@@ -294,6 +311,8 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
       onChanged(['datasets', 'stats'])
     } catch (err) {
       setValidateError(errorMessage(err))
+      // 同一批次的旧"全部通过"不得继续挂在面板上冒充本次结论（换批次保留各自旧结果? 无归属则清）
+      setValidation((prev) => (prev && prev.datasetId === datasetId ? null : prev))
       toast.show(errorMessage(err), 'error')
     } finally {
       setValidatingId(null)
@@ -606,7 +625,7 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
           onValidate={(id) => void runValidate(id)}
           onSeedSample={() => void seedSample()}
           onOpenTemplateDir={() => void openTemplateDir()}
-          onRescan={() => onChanged()}
+          onRescan={() => { onChanged(); refreshDailyTemplates() }}
           onGenerate={onGenerate}
           onNavigate={onNavigate}
         />
@@ -625,7 +644,7 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
                 <Button variant="primary" disabled={openingTplDir} onClick={() => void openTemplateDir()}>
                   {openingTplDir ? '正在打开…' : '打开模板目录'}
                 </Button>
-                <Button onClick={() => onChanged()}>我已放入，重新扫描</Button>
+                <Button onClick={() => { onChanged(); refreshDailyTemplates() }}>我已放入，重新扫描</Button>
               </div>
             }
           />
@@ -650,7 +669,7 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
       />
 
       {/* 2026-10-04 R1 修复 F5：补上真实拖放（此前文案承诺拖拽但无处理逻辑） */}
-      <Dropzone onPick={onPickFiles} onFiles={(files) => { if (files.length) void handleFiles(files) }} />
+      <Dropzone disabled={uploading} onPick={onPickFiles} onFiles={(files) => { if (files.length) void handleFiles(files) }} />
 
       {uploading ? (
         <Card className="card-flat">

@@ -160,9 +160,17 @@ def test_serve_thread_failure_is_surfaced_not_swallowed(shell, monkeypatch):
     import types
     from types import SimpleNamespace
 
-    code = next((c for c in mod.main.__code__.co_consts
-                 if isinstance(c, types.CodeType) and c.co_name == "_serve_http"), None)
-    assert code is not None, "main 里应保留内嵌 _serve_http（启动失败留痕的唯一落点）"
+    # 【A-37 · WP-07（2026-12-28）】main 超长函数拆分：内嵌 `_serve_http` 随启动段下沉到
+    # `_start_http_server`（行为逐字未改）；从两个入口的 code consts 里找它，锚点随实现迁移。
+    code = None
+    for _holder in (mod.main, getattr(mod, "_start_http_server", None)):
+        if _holder is None:
+            continue
+        code = next((c for c in _holder.__code__.co_consts
+                     if isinstance(c, types.CodeType) and c.co_name == "_serve_http"), None)
+        if code is not None:
+            break
+    assert code is not None, "main/_start_http_server 里应保留内嵌 _serve_http（启动失败留痕的唯一落点）"
 
     warns: list[str] = []
     monkeypatch.setattr(mod, "warn_visible", lambda m: warns.append(m))
@@ -223,5 +231,6 @@ if __name__ == "__main__":
     # 「零收集」由 pytest 自己返回 5 ⇒ 结构上不再可能空转。
     import os as _os
     import sys as _sys
+
     import pytest as _pytest
     _sys.exit(_pytest.main([_os.path.abspath(__file__), "-q"]))

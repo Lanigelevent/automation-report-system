@@ -23,8 +23,6 @@ for _p in (_ROOT, os.path.join(_ROOT, "src"), _HERE):
         sys.path.insert(0, _p)
 
 import pytest  # noqa: E402
-
-import monitor_tool.wps.wps_window as ww  # noqa: E402
 from test_wps_window_behavior import (  # noqa: E402
     MAIN_CLS,
     QT_CLS,
@@ -33,6 +31,8 @@ from test_wps_window_behavior import (  # noqa: E402
     FakeWin32Process,
     _add_dialog,
 )
+
+import monitor_tool.wps.wps_window as ww  # noqa: E402
 
 
 @pytest.fixture()
@@ -319,5 +319,6 @@ if __name__ == "__main__":
     # 「零收集」由 pytest 自己返回 5 ⇒ 结构上不再可能空转。
     import os as _os
     import sys as _sys
+
     import pytest as _pytest
     _sys.exit(_pytest.main([_os.path.abspath(__file__), "-q"]))

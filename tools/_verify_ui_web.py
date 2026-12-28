@@ -232,17 +232,44 @@ INJECT_JS = ("(function(){var s=document.createElement('style');"
              "s.textContent='.card,.card *,.row,.row *{color:#F4F4F6 !important}';"
              "document.head.appendChild(s);return 1;})()")
 
-ROUTES = ["", "#/import", "#/task", "#/system"]
+ROUTES = ["", "#/import", "#/task", "#/points", "#/system"]
 VIEWPORTS = [("desktop-1440", 1440, 900), ("narrow-834", 834, 760), ("phone-420", 420, 860)]
 THEMES = ["light", "dark"]
 
 MIN_NODES = 80          # 低于此值说明没真渲染（白屏/错误页）
 
 
+def _wait_js(win, expr, *, timeout=8.0, interval=0.15):
+    """轮询页面 JS 条件直到为真（替代固定 sleep，快机器不白等、慢机器不假红）。"""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            if win.evaluate_js(expr):
+                return True
+        except Exception:  # noqa: BLE001 - 导航切换瞬间 evaluate_js 可能抛错，重试
+            pass
+        time.sleep(interval)
+    return False
+
+
 def load(win, base, route, theme):
-    """整页导航到 (route, theme)。改 search 会触发真实导航 —— 主题因此由**应用自己**决定。"""
-    win.evaluate_js("location.href=%r" % ("%s/?theme=%s#%s" % (base, theme, route)))
-    time.sleep(2.6)
+    """整页导航到 (route, theme)，等到渲染完成且主题生效（不靠固定等待时长）。"""
+    win.evaluate_js("location.href=%r" % ("%s/?theme=%s%s" % (base, theme, route)))
+    route_ok = "true" if not route else "(window.location.hash === %r)" % route
+    ready = ("(document.readyState === 'complete' && %s"
+             " && document.querySelectorAll('*').length >= %d"
+             " && getComputedStyle(document.documentElement).getPropertyValue('--c-ink').trim() === %r)"
+             % (route_ok, MIN_NODES, THEME_INK[theme]))
+    if not _wait_js(win, ready, timeout=10.0):
+        try:
+            probe = win.evaluate_js(
+                "JSON.stringify({href: location.href, ready: document.readyState,"
+                " hash: location.hash, nodes: document.querySelectorAll('*').length,"
+                " ink: getComputedStyle(document.documentElement).getPropertyValue('--c-ink').trim(),"
+                " title: document.title})")
+        except Exception as exc:  # noqa: BLE001
+            probe = repr(exc)
+        raise RuntimeError("页面未在超时内就绪：%s/%s 实测=%s" % (route or "home", theme, probe))
 
 
 def sweep(win):
@@ -252,7 +279,9 @@ def sweep(win):
             win.resize(w, h)
         except Exception:  # noqa: BLE001
             pass
-        time.sleep(0.8)
+        _wait_js(win, "Math.abs(window.innerWidth - %d) <= 1 && Math.abs(window.innerHeight - %d) <= 1"
+                 % (w, h), timeout=2.0, interval=0.1)
+        time.sleep(0.12)
         try:
             d = json.loads(win.evaluate_js(AUDIT_JS))
         except Exception as exc:  # noqa: BLE001
@@ -272,7 +301,8 @@ def run(base, strict_contrast):
 
     def job():
         try:
-            time.sleep(3.0)
+            _wait_js(win, "document.readyState === 'complete' && document.querySelectorAll('*').length >= %d"
+                     % MIN_NODES, timeout=12.0)
             for route in ROUTES:
                 for theme in THEMES:
                     load(win, base, route, theme)
@@ -363,7 +393,8 @@ def run(base, strict_contrast):
             #   这样 base_light 与 inj_light 才是同一主题、同一页面状态下的两次测量。
             load(win, base, "", "light")
             win.evaluate_js(INJECT_JS)
-            time.sleep(0.6)
+            _wait_js(win, "document.getElementById('__contrast_probe') !== null", timeout=2.0)
+            time.sleep(0.12)
             inj = json.loads(win.evaluate_js(AUDIT_JS))
             win.evaluate_js("var e=document.getElementById('__contrast_probe'); if(e)e.remove();")
             base_light = sum(r.get("contrastCount", 0) for r in results if r.get("theme") == "light")
@@ -386,9 +417,12 @@ def run(base, strict_contrast):
             failed = [c for c in checks if not c[0]]
             print("----- 结果：%d PASS / %d FAIL -----" % (len(checks) - len(failed), len(failed)))
             win.destroy()
-            _EXIT["code"] = 1 if failed else 0
+            # 零条 check 不是「零失败」：没量到任何东西不得判通过
+            _EXIT["code"] = 0 if (checks and not failed) else 1
 
-    _EXIT = {"code": 0}
+    # 默认 1（fail-closed）：只有 job 正常跑完并把判定写进来才可能是 0。
+    # 旧默认 0 ⇒ 窗口被提前关闭 / job 中途抛错 / checks 为空时仍返回「通过」。
+    _EXIT = {"code": 1}
     webview.start(job)
     return _EXIT["code"]
 

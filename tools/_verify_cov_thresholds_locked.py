@@ -6,8 +6,8 @@
 ------
 本仓有两道覆盖率棘轮（``.gitea/workflows/ci.yml``）：
 
-  * ``--cov=src/monitor_tool --cov-fail-under=84``
-  * ``--cov=web/backend/app  --cov-fail-under=85``
+  * ``--cov=src/monitor_tool --cov-fail-under=86``
+  * ``--cov=web/backend/app  --cov-fail-under=90``
 
 R1-1 的结论是「**总量棘轮保留，但只升不降**；下调须走 ADR 并在 TODO 登记理由」。
 此前「只升不降」只是**约定**（写在评审报告里），**没有任何机制**阻止有人把
@@ -97,9 +97,13 @@ from pathlib import Path
 #   耗时 229.47s ⇒ 新地板 76 距现值留 **2.21pt** 余量（一次只升 2，见 §1.1g W3-5① 的"分两步 74⇒76⇒78"）。
 #   同轮改齐 `ci.yml` 的实际阈值与四处人读文档（README ‖ AGENTS 铁律 6 ‖ 质量手册 T14k ‖ ci.yml 注释）——
 #   本守卫正是靠"文档声明 ⇄ 这里登记的下限"双向对账来拦住"只改文档不改登记"或反之。
+# 【A-37 · WP-11 第一步（2026-12-28）】总量阈值按实测上调（只升不降）：
+#   src 76 → 84（实测 87.26%）、web 85 → 89（实测 91.62%）。
+# 【第二步（同日）】第一步 84/89 连续 3 轮真实 CI 全绿（96a4819e / 653cb22b / 8e5b3506）后
+#   再上调 src 84 → **86**、web 89 → **90**（拍板 §九·7；实测 87.26% / 91.62% 留 1.26/1.62pt）。
 COV_THRESHOLD_FLOORS: dict[str, int] = {
-    "src/monitor_tool": 76,
-    "web/backend/app": 85,
+    "src/monitor_tool": 86,
+    "web/backend/app": 90,
 }
 
 # ---- 【F6 · 2026-10-23】文档里的覆盖率下限声明（可被机器对账）--------------

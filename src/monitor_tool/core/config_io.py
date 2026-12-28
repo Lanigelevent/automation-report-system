@@ -32,6 +32,7 @@ from monitor_tool.core.template_recog import (
     recognition_warnings,
     score_sheets,
 )
+from monitor_tool.utils.applog import app_logger
 
 
 def read_full_config(path: str | None = None,
@@ -63,7 +64,7 @@ def read_full_config(path: str | None = None,
         _scores = score_sheets(wb)
         _cfg_name = detect_config_sheet(wb, scores=_scores) or CONFIG_SHEET
         for _w in recognition_warnings(wb, scores=_scores):
-            print("⚠ " + _w)
+            app_logger.info("⚠ " + _w)
         ws = wb[_cfg_name]
     except Exception as e:
         if close_wb:
@@ -124,7 +125,7 @@ def save_full_config(path: str, config_values: dict[str, str],
     _scores = score_sheets(wb)
     _cfg_name = detect_config_sheet(wb, scores=_scores) or CONFIG_SHEET
     for _w in recognition_warnings(wb, scores=_scores):
-        print("⚠ " + _w)
+        app_logger.info("⚠ " + _w)
     ws = wb[_cfg_name]
     sheet = _OpxSheet(ws)
     upd, appd = _sync_config(sheet, config_values, config_label_map)
@@ -151,9 +152,9 @@ def save_full_config(path: str, config_values: dict[str, str],
                         _ins_ok = True
                         break
                     except Exception as e:
-                        print("  ! 插入空行失败（第 %d/2 次）：%s" % (_try + 1, e))
+                        app_logger.info("  ! 插入空行失败（第 %d/2 次）：%s" % (_try + 1, e))
                 if not _ins_ok:
-                    print("! 已放弃追加 %d 个缺失开关：开关区块下方第 %d 行起有内容且"
+                    app_logger.info("! 已放弃追加 %d 个缺失开关：开关区块下方第 %d 行起有内容且"
                           "插入失败。本次保存的其余配置已正常写入；如需启用新表，"
                           "请手动在区块内插入空行后重新「读取配置」。"
                           % (n, section_end_row + 1))
@@ -165,7 +166,7 @@ def save_full_config(path: str, config_values: dict[str, str],
             base = ws.max_row + 1
             _hdr = ws.cell(row=base, column=1, value=switch_section_title(SWITCH_KEYWORD))
             _hdr.data_type = 's'  # 以 "=" 开头：强制按文本存储，避免被当作公式
-            print("! 配置表缺少「%s」区块，已在第 %d 行新建。" % (SWITCH_KEYWORD, base))
+            app_logger.info("! 配置表缺少「%s」区块，已在第 %d 行新建。" % (SWITCH_KEYWORD, base))
         for i, name in enumerate(missing_on, start=1):
             r = base + i
             ws.cell(row=r, column=1, value=name)

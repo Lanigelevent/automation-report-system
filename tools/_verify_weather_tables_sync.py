@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import _lib  # noqa: E402 — 守卫脚手架单源（台账 N5）
+
 from monitor_tool.core import weather_text  # noqa: E402
 
 TEMPLATE = os.path.join(ROOT, "data", "templates", "模板.xlsm")

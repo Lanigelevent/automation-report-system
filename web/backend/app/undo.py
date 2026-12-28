@@ -8,13 +8,14 @@
 
 两条安全默认（比"删干净"更重要）
 --------------------------------
-1. **进程退出不补删**：窗口内关程序 ⇒ 删除**不发生**。宁可留下一条用户以为
-   已删的记录（他还能再删一次），也不在无人看见时把数据删掉。
+1. **排程持久化、关闭程序后待删除仍执行**：排程状态原子落盘到 store 同目录的
+   ``pending_deletes.json``（token / ids / kind / delayMs / executeAt）。进程重启时：
+   未到期的条目按剩余时间恢复计时（原 token 仍可撤销）；已过期的条目立即补执行。
+   若状态文件损坏/形状不合法 ⇒ **不执行任何删除**（宁可保留记录也不响应坏文件），
+   并打可达留痕；不做"文件坏了就当没待删项"的静默假绿。
 2. **先摘条目、再执行**：到期线程与撤销请求靠同一个锁抢占条目，谁先摘到谁赢。
    撤销晚于到期 ⇒ 410（前端据此提示「撤销窗口已结束」并刷新列表），
    绝不允许出现"界面说撤销成功、后台却已经删了"。
-
-排程表只活在内存里：token 随机生成、不落盘；重启后旧 token 一律视为已过期。
 """
 from __future__ import annotations
 
@@ -22,7 +23,10 @@ import contextlib
 import sys
 import threading
 import time
+from pathlib import Path
 from typing import Any, Callable
+
+from .undo_state import STATE_NAME, load_pending, report_state_failure, save_pending
 
 
 class UndoQueue:
@@ -37,10 +41,38 @@ class UndoQueue:
     #: 上限：超过一分钟就不再是"误操作撤销"，而是定时任务了（见 W2-6 的边界）
     MAX_DELAY_MS = 60_000
 
-    def __init__(self) -> None:
+    def __init__(self, state_path: str | Path | None = None) -> None:
         self._lock = threading.Lock()
+        self._state_path = Path(state_path) if state_path is not None else None
         # token → {ids, kind, delayMs, executeAt(epoch), timer, execute}
         self._pending: dict[str, dict[str, Any]] = {}
+
+    # ---------- 持久化（调用方必须持 self._lock） ----------
+    def _persist_locked(self) -> None:
+        """把当前待执行条目原子落盘；失败留痕但不抛进请求/Timer 线程。"""
+        if self._state_path is None:
+            return
+        entries = [
+            {
+                "token": e["token"],
+                "ids": list(e["ids"]),
+                "kind": e["kind"],
+                "delayMs": e["delayMs"],
+                "executeAt": e["executeAt"],
+            }
+            for e in self._pending.values()
+        ]
+        save_pending(self._state_path, entries)
+
+    @classmethod
+    def for_store(cls, store: Any) -> UndoQueue:
+        """按 store 创建队列并从 ``pending_deletes.json`` 恢复（dataset 执行器懒导入）。"""
+        # ADR-3-lazy: 避免 undo 与 api.datasets_batch 模块级循环导入（仅恢复时需要执行器）
+        from .api.datasets_batch import _purge_datasets_now
+
+        undo = cls(store.path.parent / STATE_NAME)
+        undo.restore({"dataset": lambda ids: _purge_datasets_now(store, ids)})
+        return undo
 
     # ---------- 排程 / 撤销 ----------
     def schedule(self, token: str, ids: list[str], delay_ms: int,
@@ -61,6 +93,7 @@ class UndoQueue:
         }
         with self._lock:
             self._pending[token] = entry
+            self._persist_locked()
         timer.start()
         return self._public(entry)
 
@@ -68,15 +101,19 @@ class UndoQueue:
         """撤销一次尚未到期的执行；窗口已过 / token 不存在一律返回 ``None``。"""
         with self._lock:
             entry = self._pending.pop(token, None)
+            if entry is not None:
+                self._persist_locked()
         if entry is None:
             return None
         entry["timer"].cancel()
         return self._public(entry)
 
     def _expire(self, token: str) -> None:
-        """窗口到期：原子摘除条目后在锁外执行真实删除。"""
+        """窗口到期：原子摘除条目并落盘后在锁外执行真实删除。"""
         with self._lock:
             entry = self._pending.pop(token, None)
+            if entry is not None:
+                self._persist_locked()
         if entry is None:
             # 已被 cancel 抢先摘走：撤销成功，绝不补删
             return
@@ -84,6 +121,61 @@ class UndoQueue:
             entry["execute"](entry["ids"])
         except Exception as exc:  # noqa: BLE001 — Timer 线程里的异常不能静默蒸发
             _report_failure(token, exc)
+
+    def restore(self, executors: dict[str, Callable[[list[str]], Any]]) -> int:
+        """启动时从持久化文件恢复待删除条目；返回恢复条数。
+
+        未到期条目按剩余时间继续计时（保留原 token 供撤销）；已到期条目以 0 延迟
+        立即补执行。损坏/形状不合法/无执行器的条目一律跳过并留痕（**不删除任何数据**）。
+        """
+        if self._state_path is None:
+            return 0
+        entries = load_pending(self._state_path)
+        if entries is None:
+            return 0
+        now = time.time()
+        restored: list[threading.Timer] = []
+        with self._lock:
+            for item in entries:
+                if not isinstance(item, dict):
+                    continue
+                token = item.get("token")
+                if not isinstance(token, str) or not token or token in self._pending:
+                    continue
+                ids = item.get("ids")
+                if (not isinstance(ids, list) or not ids
+                        or not all(isinstance(x, str) and x for x in ids)):
+                    continue
+                kind = item.get("kind")
+                if not isinstance(kind, str) or not kind:
+                    continue
+                execute_at = item.get("executeAt")
+                if isinstance(execute_at, bool) or not isinstance(execute_at, (int, float)):
+                    continue
+                delay_ms = item.get("delayMs")
+                if isinstance(delay_ms, bool) or not isinstance(delay_ms, (int, float)):
+                    continue
+                execute = executors.get(kind)
+                if execute is None:
+                    report_state_failure("恢复失败（%s 无执行器）" % kind, ValueError(kind))
+                    continue
+                remaining = max(0.0, float(execute_at) - now)
+                timer = threading.Timer(remaining, self._expire, args=(token,))
+                timer.daemon = True
+                self._pending[token] = {
+                    "token": token,
+                    "ids": list(ids),
+                    "kind": kind,
+                    "delayMs": int(max(0, delay_ms)),
+                    "executeAt": float(execute_at),
+                    "timer": timer,
+                    "execute": execute,
+                }
+                restored.append(timer)
+            self._persist_locked()
+        for timer in restored:
+            timer.start()
+        return len(restored)
 
     # ---------- 只读视图（接口层 / 契约测试 / 诊断用） ----------
     def pending_ids(self) -> set[str]:
@@ -104,6 +196,7 @@ class UndoQueue:
         with self._lock:
             entries = list(self._pending.values())
             self._pending.clear()
+            self._persist_locked()
         for entry in entries:
             entry["timer"].cancel()
         return len(entries)

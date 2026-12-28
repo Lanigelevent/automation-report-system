@@ -132,6 +132,7 @@ if __name__ == "__main__":
     # 「零收集」由 pytest 自己返回 5 ⇒ 结构上不再可能空转。
     import os as _os
     import sys as _sys
+
     import pytest as _pytest
     _sys.exit(_pytest.main([_os.path.abspath(__file__), "-q"]))
 
@@ -201,3 +202,58 @@ def test_install_with_default_writer_keeps_warning_watermark():
     finally:
         LB.uninstall_logging_bridge()
         root.setLevel(saved)
+
+
+# --------------------------------------------------------------------------- #
+# C-1 全量收敛：monitor_tool.app 应用 logger（utils/applog.py）
+# --------------------------------------------------------------------------- #
+def test_applog_routes_to_current_stdout_like_print(capsys):
+    """应用日志按当前 sys.stdout 输出 message+换行（与迁移前 print 同字节）。"""
+    from monitor_tool.utils.applog import app_logger
+
+    app_logger.info("hello 应用日志")
+    app_logger.info("")                 # 对应原 print()
+    app_logger.info({"k": 1})           # 非 str 走 str()
+    out = capsys.readouterr().out
+    lines = out.splitlines()
+    assert lines[0] == "hello 应用日志"
+    assert lines[1] == ""
+    assert lines[2] == "{'k': 1}"
+
+
+def test_applog_stderr_extra_routes_to_stderr(capsys):
+    """单处 file=sys.stderr 的迁移：extra={'stream':'stderr'} 仍落 stderr。"""
+    from monitor_tool.utils.applog import app_logger
+
+    app_logger.warning("⚠ 仅 stderr", extra={"stream": "stderr"})
+    cap = capsys.readouterr()
+    assert cap.out == ""
+    assert "仅 stderr" in cap.err
+
+
+def test_applog_does_not_propagate_to_root_bridge(capsys):
+    """propagate=False：应用日志不得经 root bridge 重复落盘（且不破坏 B3 静默）。"""
+    LB.uninstall_logging_bridge()
+    collected: list[str] = []
+    LB.install_logging_bridge(writer=collected.append)
+    try:
+        from monitor_tool.utils.applog import app_logger
+
+        app_logger.error("只走 app stdout，不进 root bridge")
+        assert collected == []
+        assert "只走 app stdout" in capsys.readouterr().out
+    finally:
+        LB.uninstall_logging_bridge()
+
+
+def test_applog_single_handler_and_level():
+    """幂等：重复 getLogger 不会叠加 handler；水位为 INFO、不向 root 传播。"""
+    from monitor_tool.utils import applog as A
+
+    lg = logging.getLogger(A._LOGGER_NAME)
+    handlers = [h for h in lg.handlers if isinstance(h, A._CurrentStreamHandler)]
+    assert len(handlers) == 1
+    assert lg.level == logging.INFO
+    assert lg.propagate is False
+    A._ensure_logger()
+    assert len([h for h in lg.handlers if isinstance(h, A._CurrentStreamHandler)]) == 1

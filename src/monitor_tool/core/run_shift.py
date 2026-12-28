@@ -35,6 +35,7 @@ from monitor_tool.core.sheet_sync import (
     _last_row,
     _safe_com_val,
 )
+from monitor_tool.utils.applog import app_logger
 from monitor_tool.utils.log import _disk_log
 from monitor_tool.wps import com_guard
 from monitor_tool.wps.com_guard import ComCallTimeout
@@ -432,7 +433,7 @@ def _restore_shift_plan(plan: list, *, macro_ok: bool) -> bool:
                       "请勿保存本文件，关闭 WPS 后从备份重试。\n"
                       % ("校正" if macro_ok else "回滚", t.prev_header, e))
     if restored:
-        print("T1 预平移%s：%d 格（%s）"
+        app_logger.info("T1 预平移%s：%d 格（%s）"
               % ("校正" if macro_ok else "回滚", restored,
                  "运行后「上次/上期」已对齐运行前「本次/本期」" if macro_ok
                  else "宏未成功，已恢复运行前「上次/上期」"))
@@ -499,14 +500,14 @@ def _prefill_na_before_macro(ctx) -> bool:
     _cfg = ctx.cfg_sheet
     _ok, _why = _macro_gate_allows_shift(_cfg)
     if not _ok:
-        print(f"宏前预平移跳过：{_why} ⇒ 本次不做该优化（维持自动计算，数据路径与改前一致）。")
+        app_logger.info(f"宏前预平移跳过：{_why} ⇒ 本次不做该优化（维持自动计算，数据路径与改前一致）。")
         return False
 
     # ---- 闸门 ③：工作表开关（读不到 → 不放行）----
     try:
         disabled = _disabled_sheets_for_shift(_cfg)
     except Exception as e:  # noqa: BLE001 - 读不到开关就不敢优化（宏的判定与我们不可比对）
-        print(f"宏前预平移跳过：读取工作表开关失败（{e!r}）⇒ 无法与宏侧判定对齐，"
+        app_logger.info(f"宏前预平移跳过：读取工作表开关失败（{e!r}）⇒ 无法与宏侧判定对齐，"
               "本次不做该优化（维持自动计算）。")
         return False
 
@@ -540,13 +541,13 @@ def _prefill_na_before_macro(ctx) -> bool:
             # 没有一张表被平移 ⇒ 预平移没有产生任何前置效果，此时再切 MANUAL
             # 只会让宏的平移在 MANUAL 下空转（没有任何 LET 被预先重算），收益为 0、风险非 0。
             _restore_calc_mode(ctx)
-            print("宏前预平移：0 张表（无需预演）⇒ 本次不做该优化（维持原计算模式）。")
+            app_logger.info("宏前预平移：0 张表（无需预演）⇒ 本次不做该优化（维持原计算模式）。")
             return False
         _safe_com_op(ctx.app.Calculate,
                      main_hwnd=ctx.main_hwnd, pid_set=ctx.pids)
         # 只有走到这里（平移 + 显式重算都成功）才把校正计划交给宏后的收尾。
         ctx._t1_shift_plan = plan
-        print(f"宏前预平移：{n_sheets} 张表（{time.time() - _t0:.1f}s；"
+        app_logger.info(f"宏前预平移：{n_sheets} 张表（{time.time() - _t0:.1f}s；"
               "本次→上次已预演，RAND/LET 列已按新基线重算）。")
         return True
     except Exception as e:  # noqa: BLE001 - 失败即回退原模式，正确性优先
@@ -565,7 +566,7 @@ def _prefill_na_before_macro(ctx) -> bool:
                 _disk_log(f"! 预平移回滚后的重算失败：{_ce!r}"
                           "（公式列可能停在旧值）\n")
         _restore_calc_mode(ctx)
-        print(f"! 宏前预平移失败：{e!r}——本次运行维持原计算模式（速度回退，数据不受影响）。")
+        app_logger.info(f"! 宏前预平移失败：{e!r}——本次运行维持原计算模式（速度回退，数据不受影响）。")
         return False
 
 
@@ -595,7 +596,7 @@ def _set_calc_manual(ctx) -> bool:
         # 不能当"优化失败"继续跑——那会把错误归因成"仅影响速度"。
         raise
     except Exception as e:  # noqa: BLE001 - 优化项失败不得中断运行
-        print(f"! 设置手动计算失败（本次运行维持原模式，仅影响速度不影响数据）：{e!r}")
+        app_logger.info(f"! 设置手动计算失败（本次运行维持原模式，仅影响速度不影响数据）：{e!r}")
         return False
     ctx._calc_touched = True
     return True
@@ -620,7 +621,7 @@ def _restore_calc_mode(ctx) -> None:
                           main_hwnd=ctx.main_hwnd, pid_set=ctx.pids)
         ctx._calc_touched = False
     except Exception as e:  # noqa: BLE001 - 见 _exit 的 docstring
-        print(f"! 恢复计算模式失败（WPS 可能停留在手动计算模式，请手动恢复）：{e!r}")
+        app_logger.info(f"! 恢复计算模式失败（WPS 可能停留在手动计算模式，请手动恢复）：{e!r}")
 
 
 def _exit_macro_calc_mode(ctx) -> None:
@@ -649,9 +650,9 @@ def _exit_macro_calc_mode(ctx) -> None:
         _safe_com_op(ctx.app.Calculate,
                      main_hwnd=ctx.main_hwnd, pid_set=ctx.pids)
     except Exception as e:  # noqa: BLE001 - 见 docstring：不中断保存，但必须留痕
-        print("! 宏后全簿重算失败：保存的文件可能带陈旧缓存值（分析列未反映本期新列）。"
+        app_logger.info("! 宏后全簿重算失败：保存的文件可能带陈旧缓存值（分析列未反映本期新列）。"
               f"请在 WPS 中手动重算（F9）后再使用。原因：{e!r}")
     try:
         _restore_calc_mode(ctx)
     except Exception as e:  # noqa: BLE001 - 见 docstring
-        print(f"! 恢复计算模式失败（WPS 可能停留在手动计算模式，请手动恢复）：{e!r}")
+        app_logger.info(f"! 恢复计算模式失败（WPS 可能停留在手动计算模式，请手动恢复）：{e!r}")

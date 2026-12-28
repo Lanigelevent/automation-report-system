@@ -14,8 +14,7 @@
 """
 import sys
 
-import _verify_template_health as _health   # PYTHONPATH 里已有 tools/（run_one 注入）
-
+import _verify_template_health as _health  # PYTHONPATH 里已有 tools/（run_one 注入）
 
 if __name__ == "__main__":
     sys.exit(_health.main())

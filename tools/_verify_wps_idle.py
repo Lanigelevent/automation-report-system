@@ -235,7 +235,7 @@ def com_registrable(progids=None, resolver=None) -> tuple[bool, str]:
                    "⇒ 真机 E2E 在这个会话里**结构性**起不来 WPS（A19 第三张脸："
                    "ProgID 通常只注册在交互式用户的 HKCU\\Software\\Classes 下，"
                    "SYSTEM / 服务身份在 HKCR 里看不到它）。修法不是改代码，"
-                   "是让 runner 以能看见这些注册的身份跑（见 docs/签名与根证书部署.md §3.3b）"
+                   "是让 runner 以能看见这些注册的身份跑（见 records/archive-2026-12-03-doc-restructure/签名与根证书部署.md §3.3b）"
                    % "、".join(missing))
 
 

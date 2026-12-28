@@ -38,12 +38,12 @@ from __future__ import annotations
 
 import os
 
-import pytest
-
 # 【§104 轮 · 2026-10-25】环境跳过文案的**单一真源**在 ``tests/_skip_declared.py``
 #   ⇒ 本文件不再自己写一份四要素文案（两份各写 ⇒ 必然漂移 ⇒ 守卫判「凭据齐」
 #   而实际打印的文案缺标记）。``tests/`` 不是包，故显式把它加进 sys.path。
 import sys as _sys
+
+import pytest
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in _sys.path:

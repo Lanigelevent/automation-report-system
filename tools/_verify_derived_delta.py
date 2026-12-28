@@ -28,7 +28,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import _lib  # noqa: E402 — 守卫脚手架单源（台账 N5）
 from _derived_delta import (  # noqa: E402
-    DeltaSpec, parse_delta, row_getter, scan_sheet,
+    DeltaSpec,
+    parse_delta,
+    row_getter,
+    scan_sheet,
 )
 
 TEMPLATE = os.path.join(ROOT, "data", "templates", "模板.xlsm")

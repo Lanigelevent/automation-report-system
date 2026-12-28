@@ -53,6 +53,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from monitor_tool.core.alarm_check import read_alarm_thresholds  # 下沉后在此再导出（调用方零改动）
+from monitor_tool.utils.applog import app_logger
 
 #: 对账容差：只用来吸收 ε 形态差异（1e-5~1e-3），不是"差不多就行"
 _EPS_TOL = 1e-3
@@ -246,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     limits = _parse_limit_args(args.limit) if args.limit else None
     report = check_template(args.template, expected_sheets=args.sheet, limits=limits)
-    print(format_report(report))
+    app_logger.info(format_report(report))
     return 0 if report.ok() else 1
 
 

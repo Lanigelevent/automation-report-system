@@ -150,7 +150,16 @@ def _backup_template_prerun(path: str) -> str | None:
         ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         name, ext = os.path.splitext(os.path.basename(path))
         dst = os.path.join(bk, f"{name}.预运行_{ts}{ext}")
-        shutil.copy2(path, dst)
+        # 与 _backup_template_before_write 同口径：先写同目录临时件再 os.replace；
+        # 失败只留临时件（随即清掉），不会留下「截断的 .预运行_」被 undo 当成最新快照。
+        tmp = dst + ".__prerun_tmp__"
+        try:
+            shutil.copy2(path, tmp)
+            os.replace(tmp, dst)
+        except Exception:
+            with contextlib.suppress(OSError):
+                os.remove(tmp)
+            raise
         _rotate_auto_backups(bk, name, keep=PRERUN_BACKUP_KEEP, marker="预运行")
         return dst
     except Exception:  # noqa: BLE001 - 备份是旁路：失败返回 None，调用方告警后继续

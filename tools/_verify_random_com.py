@@ -101,6 +101,7 @@ def _sha(path: str) -> str:
 
 def _read_params(path: str):
     import openpyxl
+
     from monitor_tool.core.random_inject import _read_random_values
     wb = openpyxl.load_workbook(path)
     try:
@@ -131,6 +132,7 @@ def _xml_ok(text: str) -> bool:
     收口判 ``None`` ⇒ 按"解析失败"处理（本函数本就是布尔判定）。
     """
     import xml.etree.ElementTree as ET
+
     from monitor_tool.utils.xmlguard import dtd_safe_bytes
     data = dtd_safe_bytes(text)
     if data is None:
@@ -182,6 +184,7 @@ def main(argv=None) -> int:
     # ---- D1 前置：真机 WPS 可用 ----
     try:
         import win32com.client  # noqa: F401
+
         from monitor_tool.core.com_support import ensure_late_binding
         ensure_late_binding()
         import win32com.client as _wc
@@ -233,7 +236,7 @@ def main(argv=None) -> int:
             return 1
 
         # ---- D3 写回（默认后端 = WPS COM）----
-        from monitor_tool.core.random_inject import _apply_random_values, _RANDOM_WRITE_BACKEND
+        from monitor_tool.core.random_inject import _RANDOM_WRITE_BACKEND, _apply_random_values
         check("D3 写回后端确为 WPS COM（本闸门要验的就是它）",
               _RANDOM_WRITE_BACKEND != "openpyxl",
               "当前后端=%s（被 MONITOR_RANDOM_BACKEND 覆盖成回退后端了）"

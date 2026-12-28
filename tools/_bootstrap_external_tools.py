@@ -19,6 +19,11 @@
     py -3 tools/_bootstrap_external_tools.py --apply           # 缺失才下载
     py -3 tools/_bootstrap_external_tools.py --apply --only gitleaks
     py -3 tools/_bootstrap_external_tools.py --selftest        # 合成字节跑真链路
+
+形态（``kind``）
+----------------
+``raw`` 原样落盘；``zip`` 只取一个条目；``zip-tree`` 整包展开成**目录**并按「目录树摘要」复核
+（§532 · WP-04b 的参照解析器 lxml wheel：多文件包，单个文件的 sha256 验不住）。
 """
 from __future__ import annotations
 
@@ -27,6 +32,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import tempfile
 import urllib.parse
 import urllib.request
@@ -37,6 +43,9 @@ from typing import Any, Callable
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_REL = Path("tools") / "external_tools.json"
 TARGET_REL = Path("tools") / "bin"
+#: ``zip-tree`` 形态的解压上限：条目数与解压后总量（解压**前**按 zip 头声明的大小判）。
+TREE_MAX_MEMBERS = 5000
+TREE_MAX_BYTES = 200 * 1024 * 1024
 Fetch = Callable[[str], bytes]
 
 
@@ -58,6 +67,8 @@ def load_manifest(path: str | Path | None = None) -> dict[str, Any]:
         for key in ("sha256", "target_sha256"):
             if len(str(cfg[key])) != 64:
                 raise ValueError("清单项 %s 的 %s 不是 64 位 sha256" % (name, key))
+        if cfg["kind"] not in ("raw", "zip", "zip-tree"):
+            raise ValueError("清单项 %s 的 kind 不认识：%r" % (name, cfg["kind"]))
     return data
 
 
@@ -66,15 +77,85 @@ def bin_dir(path: str | Path | None = None) -> Path:
     return Path(path) if path else ROOT / TARGET_REL
 
 
+def _tree_skip(rel: str) -> bool:
+    """目录树摘要**忽略**字节码缓存：首次 import 会生成 ``__pycache__``，它不是清单内容。"""
+    return "__pycache__" in rel.split("/") or rel.endswith((".pyc", ".pyo"))
+
+
+def tree_digest(files: dict[str, bytes]) -> str:
+    """目录树摘要：相对路径排序后逐项喂 ``路径\\0内容sha256\\n``（与磁盘上的排列无关）。"""
+    h = hashlib.sha256()
+    for rel in sorted(files):
+        h.update(rel.encode("utf-8") + b"\0" + hashlib.sha256(files[rel]).hexdigest().encode("ascii") + b"\n")
+    return h.hexdigest()
+
+
+def _unpack_tree(payload: bytes) -> dict[str, bytes]:
+    """``zip-tree`` 解包：解压**前**逐条过闸，返回 ``{相对路径: 字节}``。
+
+    挡的是「清单被改坏 / 镜像被换」时 zip 里的路径把文件写到目标目录之外（zip-slip）；
+    下载字节的 sha256 已在调用方验过，这里是第二道。
+    """
+    files: dict[str, bytes] = {}
+    total = 0
+    with zipfile.ZipFile(io.BytesIO(payload)) as zf:
+        infos = zf.infolist()
+        if len(infos) > TREE_MAX_MEMBERS:
+            raise ValueError("zip 条目数 %d 超上限 %d" % (len(infos), TREE_MAX_MEMBERS))
+        for info in infos:
+            name = info.filename
+            parts = name.rstrip("/").split("/")
+            suspicious = (not name or name.startswith("/") or "\\" in name or ":" in name
+                          or ".." in parts or any(p in ("", ".") for p in parts[:-1])
+                          or any(ord(ch) < 32 for ch in name))
+            if suspicious:
+                raise ValueError("zip 条目名可疑（zip-slip）：%r" % name)
+            if name.endswith("/"):
+                continue                    # 目录条目：由文件路径自然带出
+            if name in files:
+                raise ValueError("zip 内重名条目：%r" % name)
+            if info.file_size > TREE_MAX_BYTES or total + info.file_size > TREE_MAX_BYTES:
+                raise ValueError("zip 解压后体积超上限：%r" % name)
+            blob = zf.read(info)
+            if len(blob) != info.file_size:
+                raise ValueError("zip 条目实际大小与声明不符：%r" % name)
+            total += len(blob)
+            files[name] = blob
+    if not files:
+        raise ValueError("zip 里没有文件")
+    return files
+
+
+def _tree_on_disk(target: Path) -> dict[str, bytes]:
+    """读回目录里的文件（跳过字节码缓存），供 ``status`` 算摘要。"""
+    files: dict[str, bytes] = {}
+    for p in target.rglob("*"):
+        if p.is_file():
+            rel = p.relative_to(target).as_posix()
+            if not _tree_skip(rel):
+                files[rel] = p.read_bytes()
+    return files
+
+
 def status(name: str, *, manifest: dict[str, Any] | None = None,
            directory: str | Path | None = None) -> dict[str, str]:
-    """现取一个工具的状态：READY / MISSING / HASH_MISMATCH。"""
+    """现取一个工具的状态：READY / MISSING / HASH_MISMATCH（``zip-tree`` 按目录树摘要）。"""
     cfg = (manifest or load_manifest())["tools"][name]
     target = bin_dir(directory) / str(cfg["target"])
-    if not target.is_file():
-        return {"state": "MISSING", "path": str(target),
-                "reason": "工具不在场，未核查（不是通过）；用 --apply 重建"}
-    got = _sha(target.read_bytes())
+    if cfg.get("kind") == "zip-tree":
+        if not target.is_dir():
+            return {"state": "MISSING", "path": str(target),
+                    "reason": "目录不在场，未核查（不是通过）；用 --apply 重建"}
+        files = _tree_on_disk(target)
+        if not files:
+            return {"state": "MISSING", "path": str(target),
+                    "reason": "目录是空的（不是通过）；用 --apply 重建"}
+        got = tree_digest(files)
+    else:
+        if not target.is_file():
+            return {"state": "MISSING", "path": str(target),
+                    "reason": "工具不在场，未核查（不是通过）；用 --apply 重建"}
+        got = _sha(target.read_bytes())
     if got != cfg["target_sha256"]:
         return {"state": "HASH_MISMATCH", "path": str(target),
                 "reason": "落盘 sha256=%s … 期望 %s … ⇒ 文件被换过，拒绝使用"
@@ -138,6 +219,8 @@ def ensure(name: str, *, manifest: dict[str, Any] | None = None,
     if not payload:
         return {"state": "MISSING", "path": current["path"],
                 "reason": "所有来源都失败/哈希不符：" + "；".join(errors[:3])}
+    if cfg.get("kind") == "zip-tree":
+        return _land_tree(name, cfg, payload, current, manifest=manifest, directory=directory)
     try:
         target_bytes = _extract(cfg, payload)
     except Exception as exc:  # noqa: BLE001
@@ -154,6 +237,37 @@ def ensure(name: str, *, manifest: dict[str, Any] | None = None,
     tmp = final.with_name(final.name + ".part")
     tmp.write_bytes(target_bytes)
     os.replace(tmp, final)
+    return status(name, manifest=manifest, directory=directory)
+
+
+def _land_tree(name: str, cfg: dict[str, Any], payload: bytes, current: dict[str, str], *,
+               manifest: dict[str, Any] | None = None,
+               directory: str | Path | None = None) -> dict[str, str]:
+    """``zip-tree`` 落盘：解包过闸 ⇒ 目录树摘要对上清单 ⇒ 先写旁路目录再整体换入。"""
+    try:
+        files = _unpack_tree(payload)
+    except Exception as exc:  # noqa: BLE001
+        return {"state": "MISSING", "path": current["path"], "reason": "解包失败：%r" % exc}
+    if tree_digest(files) != cfg["target_sha256"]:
+        return {"state": "MISSING", "path": current["path"],
+                "reason": "目录树摘要与清单不符（拒绝落盘）"}
+    final = bin_dir(directory) / str(cfg["target"])
+    staging = final.with_name(final.name + ".part")
+    try:
+        if staging.exists():
+            shutil.rmtree(staging)
+        staging.mkdir(parents=True)
+        for rel, blob in files.items():
+            dest = staging / rel          # rel 已过闸：无绝对路径、无 ..
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(blob)
+        if final.exists():
+            shutil.rmtree(final)
+        os.replace(staging, final)
+    except Exception as exc:  # noqa: BLE001
+        shutil.rmtree(staging, ignore_errors=True)
+        return {"state": "MISSING", "path": current["path"],
+                "reason": "落盘失败（目录被占用？先关掉用着它的进程）：%r" % exc}
     return status(name, manifest=manifest, directory=directory)
 
 
@@ -242,10 +356,57 @@ def selftest() -> list[str]:
             bad.append("子目录 target 未正确落盘：state=%s exists=%s"
                        % (stn["state"], landed.is_file()))
 
+    # zip-tree 形态（§532 · WP-04b）：整包展开成目录 + 目录树摘要
+    def _zip(files: dict[str, str]) -> bytes:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            for n, b in files.items():
+                zf.writestr(n, b)
+        return buf.getvalue()
+
+    tree_files = {"pkg/__init__.py": "", "pkg/mod.py": "VALUE = 1\n",
+                  "pkg-1.0.dist-info/METADATA": "Name: pkg\n"}
+    tree_zip = _zip(tree_files)
+    tmanifest = {"schema": 1, "tools": {"tpkg": {
+        "version": "test", "url": "https://invalid.example/t.whl", "mirrors": [],
+        "kind": "zip-tree", "target": "tpkg", "sha256": _sha(tree_zip),
+        "target_sha256": tree_digest({n: b.encode() for n, b in tree_files.items()})}}}
+    with tempfile.TemporaryDirectory(prefix="bootstrap_tree_") as td4:
+        d4 = Path(td4)
+        stt = ensure("tpkg", manifest=tmanifest, directory=d4, fetch=lambda _url: tree_zip)
+        if stt["state"] != "READY" or not (d4 / "tpkg" / "pkg" / "mod.py").is_file():
+            bad.append("zip-tree 应 READY 并落成目录：%r" % stt)
+        # 字节码缓存不进摘要（否则首次 import 后就误报 HASH_MISMATCH）；真实改动必须被抓住
+        (d4 / "tpkg" / "pkg" / "__pycache__").mkdir()
+        (d4 / "tpkg" / "pkg" / "__pycache__" / "mod.cpython-314.pyc").write_bytes(b"\x00cache")
+        if status("tpkg", manifest=tmanifest, directory=d4)["state"] != "READY":
+            bad.append("zip-tree 把 __pycache__ 算进摘要 ⇒ 首次 import 后就误报 HASH_MISMATCH")
+        (d4 / "tpkg" / "pkg" / "mod.py").write_bytes(b"VALUE = 2\n")
+        if status("tpkg", manifest=tmanifest, directory=d4)["state"] != "HASH_MISMATCH":
+            bad.append("zip-tree 目录内文件被改却仍 READY")
+    # zip-slip：条目名带 .. ⇒ 解包前就拒，目标目录内外都不许多出文件
+    slip_zip = _zip({"../evil.txt": "x", "pkg/mod.py": "y"})
+    smanifest = {"schema": 1, "tools": {"spkg": {
+        "version": "test", "url": "https://invalid.example/s.whl", "mirrors": [],
+        "kind": "zip-tree", "target": "spkg", "sha256": _sha(slip_zip),
+        "target_sha256": "0" * 64}}}
+    with tempfile.TemporaryDirectory(prefix="bootstrap_slip_") as base5:
+        d5 = Path(base5) / "bin"
+        d5.mkdir()
+        sts = ensure("spkg", manifest=smanifest, directory=d5, fetch=lambda _url: slip_zip)
+        if sts["state"] == "READY" or (d5 / "spkg").exists() or (Path(base5) / "evil.txt").exists():
+            bad.append("zip-slip 条目被放进来了：%r" % sts)
+    # 目录树摘要对不上 ⇒ 拒绝落盘
+    smanifest["tools"]["spkg"].update(sha256=_sha(tree_zip), target_sha256="1" * 64)
+    with tempfile.TemporaryDirectory(prefix="bootstrap_tsha_") as td6:
+        stsha = ensure("spkg", manifest=smanifest, directory=td6, fetch=lambda _url: tree_zip)
+        if stsha["state"] == "READY" or (Path(td6) / "spkg").exists():
+            bad.append("目录树摘要不符却落盘：%r" % stsha)
+
     # 真清单结构必须可读（不联网）
     try:
         real = load_manifest()
-        if not {"gitleaks", "osv-scanner"} <= set(real["tools"]):
+        if not {"gitleaks", "osv-scanner", "lxml-ref"} <= set(real["tools"]):
             bad.append("真清单缺工具：%r" % sorted(real["tools"]))
     except Exception as exc:  # noqa: BLE001
         bad.append("真清单读不出：%r" % exc)

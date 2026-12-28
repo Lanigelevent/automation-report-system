@@ -67,6 +67,7 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # （不触发 app/__init__ 的 Flask 装载）。
 sys.path.insert(0, os.path.join(_ROOT, "web", "backend", "app"))
 from netguard import open_guarded  # noqa: E402
+
 TEMPLATE_SRC = os.path.join(_ROOT, "data", "templates", "模板.xlsm")
 # 受测副本必须落在后端**扫得到的目录**里。源码头下是 PROJECT_ROOT/data（非递归扫描）；
 # 打包后的 exe 则扫「exe 所在目录 + exe/data + exe/archive」，故必须支持 --template-dir。

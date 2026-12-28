@@ -50,9 +50,9 @@ import hashlib
 import io
 import os
 import shutil
-from pathlib import Path
 import sys
 import time
+from pathlib import Path
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -102,9 +102,10 @@ def _wps_pids():
     try:
         import ctypes
         from ctypes import wintypes  # noqa: F401 - import 即注册 Win32 结构体类型（副作用导入）
+
         import win32api  # noqa: F401
-        import win32process
         import win32gui
+        import win32process
         psapi = ctypes.WinDLL("psapi", use_last_error=True)
 
         def cb(hwnd, _):
@@ -430,6 +431,7 @@ def main(argv=None) -> int:
     # 前置
     try:
         import win32com.client
+
         from monitor_tool.core.com_support import ensure_late_binding
         ensure_late_binding()
         probe = win32com.client.Dispatch("Ket.Application")
@@ -523,6 +525,7 @@ def main(argv=None) -> int:
             app = None
             try:
                 import win32com.client
+
                 from monitor_tool.core.com_support import ensure_late_binding
                 ensure_late_binding()
                 app = win32com.client.DispatchEx("Ket.Application")

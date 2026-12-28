@@ -9,6 +9,8 @@ import contextlib
 from collections.abc import Iterator
 from typing import Any
 
+from monitor_tool.utils.applog import app_logger
+
 try:
     import pythoncom
     import win32api
@@ -19,7 +21,7 @@ try:
     HAS_COM = True
 except Exception as _e:
     HAS_COM = False
-    print(f"[警告] 未安装 pywin32，运行功能将不可用：{_e}")
+    app_logger.info(f"[警告] 未安装 pywin32，运行功能将不可用：{_e}")
 
 # 暴露供其他模块引用（COM 不可用时为 None，调用方已有容错）
 # 【T3】显式再导出清单（no_implicit_reexport）：run_core 等经本模块取

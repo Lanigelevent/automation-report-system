@@ -164,10 +164,26 @@ def _resolve_backup(template_path: str, name: str) -> str:
     raise UnknownBackup(f"备份不存在或不属于本汇总表：{name}")
 
 
+def _ensure_template_free(template_path: str) -> None:
+    """恢复/撤销前占用检查 → 统一抛 ``tplconfig.FileBusy``（HTTP 409，不是 500）。
+
+    【2026-12-25 审查轮】core.backup 在占用时抛裸 RuntimeError，路由兜底成 500，
+    用户看不到「关掉 WPS 再重试」的指引；按 repair_macro 的既有口径映射成 409。
+    """
+    # ADR-3-lazy: 仅恢复/撤销路径检查文件占用，按需引 monitor_tool
+    from monitor_tool.core.common import file_is_locked
+    if file_is_locked(template_path):
+        raise tplconfig.FileBusy(
+            "汇总表正被其它程序占用（可能已在 WPS/Excel 中打开）：%s\n"
+            "请先关闭该文件后重试——否则恢复备份会覆盖 WPS 中尚未保存的改动。"
+            % template_path)
+
+
 def restore(template_path: str, name: str) -> dict[str, Any]:
     """用指定受管备份覆盖汇总表（恢复前自动另存当前版本）。"""
     from monitor_tool.core.backup import restore_from_backup
     bk = _resolve_backup(template_path, name)
+    _ensure_template_free(template_path)
     res = restore_from_backup(template_path, bk)
     res["verb"] = "恢复"
     return res
@@ -176,6 +192,7 @@ def restore(template_path: str, name: str) -> dict[str, Any]:
 def undo_last_append(template_path: str) -> dict[str, Any]:
     """撤销上次追加：回到最近一份自动备份（恢复前自动另存当前版本）。"""
     from monitor_tool.core.backup import undo_last_append as _impl
+    _ensure_template_free(template_path)
     return _impl(template_path)
 
 
@@ -211,14 +228,21 @@ def _find_source_record(template_path: str,
         paths = run_record.list_run_records()
     except Exception:  # noqa: BLE001 - 读不到记录目录 = 没有记录
         return None, ""
+    target = _norm_path(template_path)
     if source:
         want = os.path.basename(str(source))
         for p in paths:
             if os.path.basename(p) == want:
                 rec = run_record.read_run_record(p)
-                return (rec if isinstance(rec, dict) else None), p
+                if not isinstance(rec, dict):
+                    return None, ""
+                # 【2026-12-25 审查轮】显式指定的运行记录也必须属于当前汇总表：否则可借
+                # 他表记录的期次信息（且要到打开 WPS 后才发现快照不归本表而失败）。
+                tp = str(rec.get("template_path") or "")
+                if tp and _norm_path(tp) == target:
+                    return rec, p
+                return None, ""
         return None, ""
-    target = _norm_path(template_path)
     for p in paths:
         rec = run_record.read_run_record(p)
         if not isinstance(rec, dict):

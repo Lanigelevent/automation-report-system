@@ -325,6 +325,11 @@ def parse_uploaded(path: Path, threshold_mm: float = DEFAULT_THRESHOLD_MM,
     """
     import openpyxl
 
+    # ADR-3-lazy: 仅在解析工作簿前做 zip 规模闸，按需导入避免加载期依赖
+    from .xlsx_limits import check_zip_limits
+
+    # 【2026-12-25 审查轮】解压前先按 zip 元数据设闸（防压缩炸弹把进程内存打爆）
+    check_zip_limits(str(path))
     wb = openpyxl.load_workbook(str(path), read_only=True, data_only=True)
     try:
         sheets = list(wb.sheetnames)

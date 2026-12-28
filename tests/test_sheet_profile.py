@@ -14,8 +14,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 
 import pytest  # noqa: E402
 
-from monitor_tool.core.let_params import read_let_spec, unit_of_let  # noqa: E402
 from monitor_tool.core import point_effect as PointEffect  # noqa: E402
+from monitor_tool.core.let_params import read_let_spec, unit_of_let  # noqa: E402
 from monitor_tool.core.point_params import (  # noqa: E402
     CSV_HEADER,
     PointKey,

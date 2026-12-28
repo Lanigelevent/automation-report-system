@@ -8,9 +8,9 @@ WPS/Excel 自动化桌面工具：**汇总表自动追加监测数据 + 日报�
 ```bash
 py -3 tools/dev.py list        # 全部子命令
 py -3 tools/dev.py gate        # 提交前门禁 = lint + test + contract + guards
-py -3 tools/dev.py test        # 主套件（143 套件）
+py -3 tools/dev.py test        # 主套件（147 套件）
 py -3 tools/dev.py test --affected   # 日常迭代：按 git 变更集只跑相关套件（SCOPED PASS，**不是**提交门禁）
-py -3 tools/dev.py contract    # 后端契约（975 例）
+py -3 tools/dev.py contract    # 后端契约（1029 例）
 py -3 tools/dev.py lint        # ruff F,I + mypy
 py -3 tools/dev.py fe          # 前端 tsc + eslint + vitest
 py -3 tools/dev.py guards      # 全部守卫（文档 / 产物 / 台账对账；按需手跑的一类不在此列）
@@ -23,7 +23,9 @@ py -3 tools/dev.py assertions  # 判据判别力核对（断言级：还原绿 +
 py -3 tools/dev.py build --version <年.月.日.HHMM>   # 前端构建 + PyInstaller（+ ISCC 安装器）
 ```
 
-- Python 3.14.6，解释器固定用 `web/backend/.venv/Scripts/python.exe`（`py -3` 只用于建 venv / 跑 tools 脚本）。
+- 解释器固定用 `web/backend/.venv/Scripts/python.exe`（2026-12-27 实测 3.14.9；**小版本以 venv 实测为准，不在此写死**）。
+  `py -3` 只用于建 venv / 跑 tools 脚本 —— 它解析到的是**系统** Python（2026-12-27 实测 3.15.2），与 venv 不是同一
+  小版本，别拿它的运行结果代表被测代码。
 - Node **不在 PATH**：便携目录 `<本机用户目录>\AppData\Local\node-portable\node-v26.13.1-win-x64\node.exe`（`tools/dev.py` 会自动定位；Node 26 内置 Web Storage 会遮蔽 jsdom，`dev.py fe` 已对 major≥25 自动注入 `--no-experimental-webstorage`）。
 - 所有 pytest 调用点**必须带 `--basetemp`**（父目录须已存在）：否则 Windows 收尾期
   `cleanup_dead_symlinks` 抛 `PermissionError` ⇒ `pytest_terminal_summary` 永不执行 ⇒ **覆盖率棘轮被静默跳过**。
@@ -100,22 +102,24 @@ py -3 tools/dev.py build --version <年.月.日.HHMM>   # 前端构建 + PyInsta
 - `web/backend/app/` — Flask 后端（`api/` 按域分包）；`web/desktop_shell.py` — 桌面外壳
 - `web/frontend/src/` — React 前端
 - `tests/` — 主套件（`run_all_tests.py::SUITES` 是**权威清单**）；`tools/` — 守卫与 UAT 脚本
-- `docs/` — 手册/流程手册/维护者指南；`packaging/` — PyInstaller spec + Inno Setup；`data/`、`archive/` — **用户业务数据，不入库**
+- `docs/` — 现行手册（INDEX / ARCHITECTURE / OPERATIONS / USAGE / TESTING / CONTRIBUTING / TROUBLESHOOTING / DECISIONS + MIGRATION / THIRD-PARTY）；`packaging/` — PyInstaller spec + Inno Setup；`data/`、`archive/` — **用户业务数据，不入库**
 - `memory/` — **仓内跨会话记忆目录**（接手对接材料之一，2026-10-31 起）：`README.md` 管职责与生命周期、
   `工作现场.md` 管本机现场与在飞/受阻、`口径与偏好.md` 管维护者口径、`会话日志/` 按日 append-only。
   ⚠ 它**不复制** `docs/` 与 git 的权威事实（M2/M3 规则/M4 结论仍归陷阱清单、AGENTS、提交信息）；
   工具自带的仓外记忆是**副本**，冲突以仓内为准。
-- **接手顺序**：本文件 → `memory/README.md` + `memory/工作现场.md` → `docs/TODO.md` 进度块 →
-  `docs/开发日志.md` 最近一轮的「诚实边界」；文档职责映射与数字现取命令见 `docs/文档与记忆机制.md`。
+- **接手顺序**：本文件 → `memory/README.md` + `memory/工作现场.md` → `records/TODO.md` 进度块 →
+  `records/开发日志.md` 最近一轮的「诚实边界」；文档职责映射与数字现取命令见 `docs/INDEX.md` §2/§4/§6
+  （归档原文：`records/archive-2026-12-03-doc-restructure/文档与记忆机制.md`）。
 
 ## 铁律
 
 1. **守卫必须"打坏它必红"**：任何守卫/判据都要有**变异实证**（改坏 ⇒ 判红 ⇒ 还原 ⇒ 复绿）。
 2. **禁"静默假绿"**：环境缺失要显式 SKIP（退出码 2）并说明，不得当"通过"；不得用"跳过"当"验过"。
+   **用例级跳过同样须凭据**（A-37 · WP-05）：CI 通道认「文案内联四要素」或 `tests/_skip_declared.py::SKIP_SITES` 里登记的已知跳过点（到期作废），本地通道只认内联四要素；无凭据的跳过两条通道都判红（`docs/TESTING.md` §3·4）。
 3. **ADR-6**：禁新增"读源码文本做字面断言"的守卫；**行为判据**（真实调用/产物读回/数据级）优先。
 4. **孤儿闸门**：`tests/` 与 `tools/` 下新的测试资产必须登记进 `run_all_tests.py`（`SUITES` / `_TOOLS_DECLARED`），否则主入口直接 REFUSE(2)。
 5. **行为变更要显式更新对应测试/快照并写明理由**（T13）；改 `src/**` 或 `web/**` 后**发版前必须重建 exe + 安装器**（T6）。
-6. **覆盖率棘轮只升不降**（src 76 / web 85；§209 由 74 升上来，实测来源写在 ci.yml 的注释里）；**增量覆盖率**（本次变更行 ≥ 90%）才是"不误伤加代码"的那条。
+6. **覆盖率棘轮只升不降**（src 86 / web 90；§209 由 74 升上来，2026-12-28 A-37 WP-11 分两步上调，实测来源写在 ci.yml 的注释里）；**增量覆盖率**（本次变更行 ≥ 90%）才是"不误伤加代码"的那条。
 7. 注释与文档用**中文**；新增函数/类必须写 docstring（CONTRIBUTING §6.3，pre-commit 会拦）。
 
 ## 作用域纪律（本仓特有 · 事故驱动，**硬性**）
@@ -126,7 +130,7 @@ py -3 tools/dev.py build --version <年.月.日.HHMM>   # 前端构建 + PyInsta
   那会把**同机其它项目的进程命令行与路径**一并读进上下文。**本仓没有理由知道别的项目在跑什么。**
 - ✅ 要看本仓的进程：`py -3 tools/dev.py procs`（过滤写在查询里，输出只含本仓）。
 - ✅ 要看 WPS 是否被占用：`py -3 tools/_verify_wps_idle.py`（只比**映像名**，连命令行都不读）。
-  ⚠ §163 起这条探针答**两问**：空闲之后还查 WPS 表格 ProgID 在不在**当前身份**的 HKCR ⇒ `WPS_IDLE=NOT_DRIVEABLE` + rc=1 是「这个会话结构性起不来 WPS」（runner 身份问题），**不是代码问题** —— 别为此放宽判据或改真机套件，见 docs/签名与根证书部署.md §3.3b。
+  ⚠ §163 起这条探针答**两问**：空闲之后还查 WPS 表格 ProgID 在不在**当前身份**的 HKCR ⇒ `WPS_IDLE=NOT_DRIVEABLE` + rc=1 是「这个会话结构性起不来 WPS」（runner 身份问题），**不是代码问题** —— 别为此放宽判据或改真机套件，见 records/archive-2026-12-03-doc-restructure/签名与根证书部署.md §3.3b。
 - ✅ 要看 CI runner 在不在（§165 起）：`py -3 tools/runner_guard.py`（**只读**，两条独立信号；`--status` 看留痕）。
   🔴 **不要** `taskkill /im gitea-runner.exe`：本机两套注册**共用同一映像名**，按映像名杀会带走正在跑活的实例
   （实测 CI 空窗 8 分钟，陷阱清单 A19 第五张脸）。重拉由 `GiteaRunnerGuard` 任务负责，人工只 `--ack` / `-Uninstall`。
@@ -157,14 +161,25 @@ py -3 tools/dev.py build --version <年.月.日.HHMM>   # 前端构建 + PyInsta
   ① **按字节 + 正则**（`src/monitor_tool/core/module_autofill.py`、`core/macro_patch.py`、`core/template_patch.py` 等）
      ⇒ 不建 XML 树、没有实体解析器 ⇒ DTD/实体类攻击面**结构上不成立**（一手探针：喂含
      `<!ENTITY xxe SYSTEM "file://…">` 的部件，`_sheet_names` 只是把 `&xxe;` 当字面量读出来）。
-  ② **交给 openpyxl 建树**（`load_workbook` 共 23 处 / 14 个文件）⇒ 由库在 loader 层拒绝
-     （本机 openpyxl 3.1.5 + lxml + defusedxml 实测：外部实体 `XMLSyntaxError`、十亿行式
-     `Maximum entity amplification factor exceeded` ⇒ **零展开、零泄漏**；无 DTD 的正常部件照旧打开）。
+  ② **交给 openpyxl 建树**（`load_workbook` 共 23 处 / 14 个文件）⇒ 由库在 loader 层拒绝。
+     **加固依赖已显式声明**（2026-12-27 §530 · A-37 的 WP-04）：`requirements.txt` 运行期段钉 `defusedxml==0.7.1`，
+     openpyxl 有它时**一见实体声明就拒**；交付 exe 的 PYZ 里含 defusedxml、不含 lxml（`tests/verify_exe_pyz.py`
+     把这两点钉成产物级判据）；无 DTD 的正常部件照旧打开。
+     ⚠ **回落路径不等价**（两个 spec 显式排除 `lxml`；`defusedxml` 缺席或被 `OPENPYXL_DEFUSEDXML` 关掉时 openpyxl
+     回落标准库）：外部实体与 10⁷ 倍实体放大**仍然被拒**，但 10⁴ 倍的内部实体展开会**照常执行**（2026-12-27 实测：
+     200 万字符、调用不报错），只靠 expat 的放大上限兜底。此前它进包只是因为 dev 传递依赖「碰巧在场」。
+     行为用例：`tests/test_xml_entity_hardening.py`（三种环境 × 五个载荷，经台账导入的上传字节路径；载荷自带
+     「活」自证）。外置 DTD 形态由 **WP-04b**（2026-12-28）覆盖：参照解析器 lxml（libxml2）读得出诱饵、
+     生产三种环境全拒。🔴 **lxml 不进主 venv、不进产品**——openpyxl 一见到它就切到 `LXML` 模式 ⇒ 全套测试换
+     解析器；它经 `tools/external_tools.json` 哈希钉死、自举到 `tools/bin/lxml-ref`（不入库），**只在测试
+     子进程的 `sys.path` 里出现**。未自举时「活性」那条用例带内联四要素跳过（显式跳过，不是验过）；
+     `py -3 tools/_bootstrap_external_tools.py --apply --only lxml-ref` 可重建。
   ⇒ **真正适用这条的是"自带解析器"的代码**：`tools/_verify_random_com.py` 之类要用 `xml.etree` 读宏容器时，
   **必须先过 `src/monitor_tool/utils/xmlguard.py::dtd_safe_bytes`**（拒 DTD/实体声明 + 限长）；
   新增任何直读 XML 的代码（含 `tools/`）同此口径。普查依据：`data/` 下 316 份 xlsm/xlsx、
   7687 个 xml/rels 部件，`<!DOCTYPE` / `<!ENTITY` 命中 **0**。
   ⚠ 反向也一样重要：**别为了"看着合规"把 `dtd_safe_bytes` 塞进 ① 那批字节路径**——那会让
   `_sheet_names` 在含 DTD 的真实表上识别失败 ⇒ 重复建表、宏把天气写进空表
-  （同款事故记在 `module_autofill.py:215-222`）。真该补的三条（zip 条目解压前无大小上限、
-  客户 Relationship/Override 原文被搬进出品件、`_add_sheet` 缺"识别失败即拒补全"）另立 **A-16**。
+  （同款事故记在 `module_autofill.py:215-222`）。同片代码里真缺的三条（zip 条目解压前无大小上限、
+  客户 Relationship/Override 原文被搬进出品件、`_add_sheet` 缺"识别失败即拒补全"）已立 **A-16** 并于
+  2026-11-04 §187 闭环（`core/zip_entries.py` 解压前双闸 / `core/jsa_parts.py` 注册项净化 / autofill 弱候选拒建）。

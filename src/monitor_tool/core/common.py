@@ -113,6 +113,8 @@ MACRO_PATCH_MARKERS = (
     # 标记 + 函数存在性**两个都登记**（版本标记不足以证明真的注入了 —— E10 的教训）。
     ("// [PREFILL-NEW-V1]", "缺少零参预填入口（B 层插列后没法让宏填值）"),
     ("function MF_PrefillNewColumn(", "缺少 MF_PrefillNewColumn 函数定义"),
+    ("// [P1-FIXRATE-GATE-V1]", "缺少 P1 宏内速率修正抑制门（默认关）"),
+    ("function MF_IsP1Takeover(", "缺少 MF_IsP1Takeover 函数定义"),
 )
 
 

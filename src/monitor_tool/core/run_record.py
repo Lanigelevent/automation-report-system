@@ -36,6 +36,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from monitor_tool.utils.applog import app_logger
+
 #: 运行记录的结构版本（改字段时**加**版本号，老记录仍按旧版读）。
 SCHEMA = "run-record-v2"
 
@@ -149,7 +151,7 @@ def write_run_record(record: dict[str, Any], *, base_dir: str | None = None,
     # （fail-closed，旁路返回 None），绝不拼出越过 record_dir 的路径。
     safe_name = os.path.basename(filename)
     if safe_name != filename or safe_name in ("", ".", ".."):
-        print("! 运行记录文件名含路径成分，已拒绝写入：%r" % (filename,))
+        app_logger.info("! 运行记录文件名含路径成分，已拒绝写入：%r" % (filename,))
         return None
     path = Path(d) / safe_name  # mimosa-ignore path-traversal 文件名已按纯文件名校验（上行），d 由 record_dir 派生
     try:

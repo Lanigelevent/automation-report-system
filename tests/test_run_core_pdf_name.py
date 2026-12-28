@@ -147,5 +147,6 @@ if __name__ == "__main__":
     # 「零收集」由 pytest 自己返回 5 ⇒ 结构上不再可能空转。
     import os as _os
     import sys as _sys
+
     import pytest as _pytest
     _sys.exit(_pytest.main([_os.path.abspath(__file__), "-q"]))

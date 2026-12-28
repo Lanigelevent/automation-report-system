@@ -97,6 +97,16 @@ def is_absolute_input(raw: Any) -> bool:
         return False
 
 
+def _unsafe_win_component(part: str) -> bool:
+    """Windows 会把分量尾随空格/点归一掉；含 ``:`` 的是 ADS（``file.xlsm:stream``）。
+
+    ``.`` / ``..`` 是合法相对分量（由 resolve 归一），不算不安全。
+    """
+    if part in (".", "..", "/", "\\"):
+        return False
+    return part != part.rstrip(" .") or ":" in part
+
+
 def _resolve_input(raw: Any) -> Path | None:
     """把**不可信输入**解析成绝对路径；空 / 非法 / **非绝对** ⇒ None。
 
@@ -117,6 +127,14 @@ def _resolve_input(raw: Any) -> Path | None:
         candidate = Path(text).expanduser()
         if not candidate.is_absolute():
             return None
+        # 【2026-12-25 审查轮】Windows 归一化陷阱：尾随点/空格会被系统吃掉、
+        # ``:`` 后缀是 ADS ⇒ 词法校验看到的路径与实际落点可以不是同一个文件。显式拒绝。
+        if os.name == "nt":
+            parts = candidate.parts
+            start = 1 if candidate.anchor else 0
+            for part in parts[start:]:
+                if _unsafe_win_component(part):
+                    return None
         return candidate.resolve()
     except (OSError, RuntimeError, ValueError):
         return None

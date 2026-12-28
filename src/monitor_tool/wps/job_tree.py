@@ -34,6 +34,8 @@ import os
 import subprocess
 from typing import Callable
 
+from monitor_tool.utils.applog import app_logger
+
 # WPS 官方进程映像名白名单（与 wps_registry.WPS_IMAGE_NAMES 同源，此处内联是为了
 # fail-closed：不依赖可能取不到的特征清单；新增进程要两处同步）。
 WPS_IMAGE_NAMES = frozenset({
@@ -284,8 +286,8 @@ def main() -> int:
     """命令行入口：跑离线自检并 print 结果，返回 0=PASS / 1=FAIL。"""
     problems = selftest()
     for p in problems:
-        print("  FAIL " + p)
-    print("----- 自检：%s -----" % ("FAIL" if problems else "PASS（判别力全过）"))
+        app_logger.info("  FAIL " + p)
+    app_logger.info("----- 自检：%s -----" % ("FAIL" if problems else "PASS（判别力全过）"))
     return 1 if problems else 0
 
 

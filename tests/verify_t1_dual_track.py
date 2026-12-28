@@ -59,10 +59,9 @@ for _p in (_ROOT, os.path.join(_ROOT, "src"), _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+import _e2e_fixture as fx  # noqa: E402
 import openpyxl  # noqa: E402
 from _wps_quiesce import quiesce_wps  # noqa: E402
-
-import _e2e_fixture as fx  # noqa: E402
 
 import monitor_tool.core.run_core as _rc  # noqa: E402
 from monitor_tool.core.readback import _to_date  # noqa: E402

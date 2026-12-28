@@ -24,9 +24,9 @@ except Exception:  # noqa: BLE001 — 启动期兜底，失败不影响脚本本
     pass
 
 import os
+import shutil
 import sys
 import time
-import shutil
 import zipfile
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -51,6 +51,7 @@ def check(desc, cond, detail=""):
 def _wps_open_inventory(path):
     """WPS COM 打开工作簿（ReadOnly），返回逐表 Shapes 数；只 Close 不 Quit。"""
     import win32com.client
+
     from monitor_tool.core.constants import PROG_IDS
     app = None
     for prog in PROG_IDS:

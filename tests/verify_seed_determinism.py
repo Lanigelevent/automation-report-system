@@ -38,13 +38,12 @@ for _p in (_ROOT, os.path.join(_ROOT, "src"), _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+import _e2e_fixture as fx  # noqa: E402
 import openpyxl  # noqa: E402
 
 import monitor_tool.core.run_core as _rc  # noqa: E402
 from monitor_tool.core import template_patch as _tp  # noqa: E402
 from monitor_tool.core.run_core import RunConfig, run_core  # noqa: E402
-
-import _e2e_fixture as fx  # noqa: E402
 
 DEFAULT_TPL = os.path.join(os.path.expanduser("~"), "Desktop", "缓冲区附属三号出入口",
                            "一区二段缓冲区附属三号出入口汇总表.xlsm")

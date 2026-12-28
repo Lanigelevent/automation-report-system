@@ -18,8 +18,8 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from tools import _lib as lib  # noqa: E402 — 版本段比对口径的单一源（§161）
 from tools import _gen_release_artifacts as gen  # noqa: E402 — 发版产物生成器
+from tools import _lib as lib  # noqa: E402 — 版本段比对口径的单一源（§161）
 from tools import release as rel  # noqa: E402
 
 
@@ -473,7 +473,11 @@ def test_real_exe_version_agrees_with_source_numerically():
 
     exe = os.path.join(_ROOT, "dist", rel.EXE_NAME)
     if not os.path.isfile(exe):
-        pytest.skip("本机未构建 dist/%s ⇒ 无产物可对账（**跳过 ≠ 通过**）" % rel.EXE_NAME)
+        # 四要素内联（A-37 · WP-05）：干净检出 / CI runner 没有 dist ⇒ 部分跳过须自带凭据。
+        pytest.skip("本机未构建 dist/%s ⇒ 无产物可对账（**跳过 ≠ 通过**）"
+                    " | 四要素：原因=本机未构建 dist 产物（干净检出 / CI runner 常态）；"
+                    "责任人=维护者；补跑=发版列车重建后跑 PACK 套件（或完整门禁 --with-pack）；"
+                    "复核=2027-06-30" % rel.EXE_NAME)
     got = icon.pe_file_version(exe)
     src = fresh._source_release_version()
     assert lib.same_release_date(got, src) is True, \

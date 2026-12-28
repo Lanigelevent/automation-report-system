@@ -28,8 +28,8 @@ except Exception:  # noqa: BLE001 — 启动期兜底，失败不影响脚本本
     pass
 
 import os
-import sys
 import shutil
+import sys
 import time
 import zipfile
 
@@ -80,7 +80,6 @@ def main():
 
     tpl = _fresh_copy("汇总表.xlsm")
     daily = _fresh_copy("日报表.xlsm")
-    pre_run_bytes = open(tpl, "rb").read()
 
     log_path = os.path.join(_UAT, "gui_run_log.txt")
     if os.path.exists(log_path):

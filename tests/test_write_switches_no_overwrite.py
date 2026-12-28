@@ -287,7 +287,8 @@ def test_sync_config_updates_existing_and_appends_with_single_marker():
     assert g[(1, 2)] == "new", "已存在的键必须就地更新；实际=%r" % (g[(1, 2)],)
     assert g[(3, 1)] == APPEND_MARKER, "首次追加前写一条标记行；实际=%r" % (g.get((3, 1)),)
     assert (g[(4, 1)], g[(4, 2)], g[(4, 3)]) == ("KEY_NEW1", "1", "标签1"), (
-        "新增键/值/标签必须紧接标记行；实际=%r" % (g.get((4, 1)), g.get((4, 2)), g.get((4, 3))))
+        "新增键/值/标签必须紧接标记行；实际=(%r, %r, %r)"
+        % (g.get((4, 1)), g.get((4, 2)), g.get((4, 3))))
     assert g[(5, 1)] == "KEY_NEW2", (
         "第二个新增键必须紧接上一个键（不许再插一条标记行）；实际=%r" % (g.get((5, 1)),))
 

@@ -51,7 +51,7 @@ interface Props {
   onSeedSample: () => void
   onOpenTemplateDir: () => void
   onRescan: () => void
-  onGenerate: (dataset: Dataset, templateId: string) => void
+  onGenerate: (dataset: Dataset, templateId: string) => void | Promise<void>
   onNavigate: (route: string) => void
 }
 
@@ -66,6 +66,7 @@ export function ImportWizard(props: Props) {
 
   const [step, setStep] = useState(0)
   const [selectedId, setSelectedId] = useState('')
+  const [generating, setGenerating] = useState(false)
   const comMode = engineMode === 'com'
 
   const rows = useMemo(
@@ -139,7 +140,7 @@ export function ImportWizard(props: Props) {
         {/* —— ① 上传数据 —— */}
         {step === 0 ? (
           <>
-            <Dropzone onPick={onPickFiles} onFiles={(files) => { if (files.length) onFiles(files) }} />
+            <Dropzone disabled={uploading} onPick={onPickFiles} onFiles={(files) => { if (files.length) onFiles(files) }} />
             {uploading ? (
               <StateBlock tone="loading" title="正在上传并解析文件…"
                 detail="正在读取文件并核对测点；大文件（几万行）解析约需数秒到数十秒，请勿关闭页面" />
@@ -351,9 +352,14 @@ export function ImportWizard(props: Props) {
               下一步
             </Button>
           ) : (
-            <Button variant="primary" disabled={!selected || validationBlocked || noTemplateInCom}
-              onClick={() => { if (selected) onGenerate(selected, templateId) }}>
-              生成报表
+            <Button variant="primary"
+              disabled={!selected || validationBlocked || noTemplateInCom || generating}
+              onClick={() => {
+                if (!selected || generating) return
+                setGenerating(true)
+                Promise.resolve(onGenerate(selected, templateId)).finally(() => setGenerating(false))
+              }}>
+              {generating ? '正在提交…' : '生成报表'}
             </Button>
           )}
         </div>

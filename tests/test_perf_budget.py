@@ -210,7 +210,13 @@ def test_frontend_bundle_within_budget():
     """
     problems, skip_reason = _bb.artifact_problems(str(_ROOT))
     if skip_reason:
-        pytest.skip(skip_reason + "（跳过不等于通过）")
+        # 四要素内联（A-37 · WP-05）：CI runner 没构建前端 ⇒ 部分跳过须自带凭据（本地通道
+        # 只认内联四要素与文案前缀）；日期是字符串，不触发守卫 C 通道的数值字面量判据。
+        pytest.skip(skip_reason + "（跳过不等于通过）"
+                    " | 四要素：原因=本机尚未构建前端产物（web/backend/app/static/assets 缺失；"
+                    "CI runner 常态）；责任人=维护者；"
+                    "补跑=构建前端后单跑本文件（dev.py build 或 web/frontend 下 npm run build）；"
+                    "复核=2027-06-30")
     assert not problems, "；".join(problems)
 
 

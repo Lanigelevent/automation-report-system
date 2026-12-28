@@ -22,8 +22,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from monitor_tool.core import readback                              # noqa: E402
-from monitor_tool.core.readback import (                            # noqa: E402
+from monitor_tool.core import readback  # noqa: E402
+from monitor_tool.core.readback import (  # noqa: E402
     SheetReadback,
     _collect_sheet_readbacks,
     _group_families,

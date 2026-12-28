@@ -75,13 +75,14 @@ for _p in (_PARENT, _SRC, _HERE):
 import _e2e_budget as e2e_budget  # noqa: E402
 import _e2e_fixture as fx  # noqa: E402
 
+# 日期序列号区间：§129 · N12 收敛到 `core/sampling_wiring.py`（宏 `_mfIsDate` 的单源，
+# 本文件只转发）。名字 `sw` 指向**同一个模块对象**，不是第二份口径。
+from monitor_tool.core import sampling_wiring as sw  # noqa: E402
 
 # 2026-09-17：绕过本机损坏/不兼容的 gen_py 早绑定缓存（否则 DispatchEx 报
 # CLSIDToClassMap 缺失）。幂等；干净机器上 no-op。必须在首次 Dispatch 前执行。
 from monitor_tool.core.com_support import ensure_late_binding  # noqa: E402
-# 日期序列号区间：§129 · N12 收敛到 `core/sampling_wiring.py`（宏 `_mfIsDate` 的单源，
-# 本文件只转发）。名字 `sw` 指向**同一个模块对象**，不是第二份口径。
-from monitor_tool.core import sampling_wiring as sw  # noqa: E402
+
 ensure_late_binding()
 
 BASE = os.path.join(_PARENT, "data", "fixtures", "_测试基准")
@@ -197,12 +198,13 @@ def main():
                     % {"off": "", "partial": "--partial", "on": "--enable"}[variant])
             return 2
     try:
-        import win32com.client  # noqa: F401
         import openpyxl
-        from monitor_tool.core.run_core import run_core, RunConfig
-        from monitor_tool.core.template_recog import detect_data_sheets
+        import win32com.client  # noqa: F401
+
         from monitor_tool.core.config_io import read_full_config
         from monitor_tool.core.macro_patch import _verify_template_macro
+        from monitor_tool.core.run_core import RunConfig, run_core
+        from monitor_tool.core.template_recog import detect_data_sheets
     except Exception as e:
         log("SKIP: 环境不具备（%s）" % e)
         return 2

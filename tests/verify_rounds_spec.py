@@ -137,16 +137,13 @@ for _p in (_ROOT, _SRC, _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from _daily_links import (daily_link_targets, link_compatible,  # noqa: E402
-                          repoint_daily_links)
-from _wps_quiesce import _TIMEOUT, _guarded, quiesce_wps  # noqa: E402
-
 import _e2e_fixture as fx  # noqa: E402
+from _daily_links import daily_link_targets, link_compatible, repoint_daily_links  # noqa: E402
+from _wps_quiesce import _TIMEOUT, _guarded, quiesce_wps  # noqa: E402
 
 # 日期序列号区间：§129 · N12 收敛到 `core/sampling_wiring.py`（宏 `_mfIsDate` 的单源，
 # 本文件只转发）。`sw` 指向**同一个模块对象**，不是第二份口径。
 from monitor_tool.core import sampling_wiring as sw  # noqa: E402
-
 
 # COM 调用的**单步超时**（秒）：WPS 忙 / 有模态弹窗时 COM 调用会**永久阻塞**
 # ⇒ 真机套件绝不能把自己挂死（2026-10-20 实测：本套件因此在案例 A 挂了 20 分钟）。
@@ -519,6 +516,7 @@ def _changelink_daily(daily: str, tpl: str, olds: list[str]) -> int:
     版本或绝对路径场景，它能起作用；不生效时也必须**响亮留痕**，不能假装修好了。
     """
     import win32com.client
+
     from monitor_tool.core.com_support import ensure_late_binding
     from monitor_tool.core.constants import PROG_IDS
     ensure_late_binding()
@@ -1378,8 +1376,9 @@ def selftest() -> int:
         # ---- 钳制（D1）：纯函数 `_clamp_gen_ints` 的判别力 ----
         import contextlib as _cl
         import io as _io
-        from monitor_tool.core.run_core import _clamp_gen_ints
+
         from monitor_tool.core.config_validate import INT_BOUNDS
+        from monitor_tool.core.run_core import _clamp_gen_ints
         clamp_specs = [
             ({"GEN_INTERVAL_DAYS": "99999"}, "GEN_INTERVAL_DAYS", INT_BOUNDS["GEN_INTERVAL_DAYS"][1]),
             ({"GEN_PERIODS": "99999"}, "GEN_PERIODS", INT_BOUNDS["GEN_PERIODS"][1]),
@@ -1618,9 +1617,10 @@ def list_pdfs(work: str) -> list[str]:
 
 def enabled_sheets(tpl: str) -> list[str]:
     """按配置表开关区块推导启用表（fail-open：无区块/无键 ⇒ 启用）。"""
+    import openpyxl
+
     from monitor_tool.core.config_io import read_full_config
     from monitor_tool.core.template_recog import detect_data_sheets
-    import openpyxl
     wb = openpyxl.load_workbook(tpl, read_only=True, data_only=True)
     try:
         sheets = detect_data_sheets(wb)
@@ -1676,8 +1676,9 @@ def main(argv: list[str] | None = None) -> int:
             log("SKIP 缺少模板文件：%s" % p)
             return 2
     try:
-        import win32com.client  # noqa: F401
         import openpyxl  # noqa: F401
+        import win32com.client  # noqa: F401
+
         from monitor_tool.core.com_support import ensure_late_binding
         ensure_late_binding()
     except Exception as exc:            # noqa: BLE001 - 环境不具备即跳过
@@ -1718,7 +1719,6 @@ def main(argv: list[str] | None = None) -> int:
     sheets_daily = daily_sheet_count(daily_a)
     res_a = run_case(tpl=tpl_a, daily=daily_a, rounds=n, interval=interval, periods=None,
                      seed=seed, export_pdf=True, capture=True)
-    cap_a = getattr(res_a, "captured", "") or ""
     post_dates = read_date_headers(tpl_a)
     seq_a = [_as_date(s) for s in (res_a.appended_dates or [])]
     pdfs_a = list_pdfs(work_a)
@@ -1972,9 +1972,6 @@ def main(argv: list[str] | None = None) -> int:
                                              target_name=canon_n,
                                              allow_changelink=False)
         link_bad_n = judge_links_aligned(links=daily_link_targets(daily_n), tpl=tpl_n)
-        pre_n = read_date_headers(tpl_n)
-        en_n = enabled_sheets(tpl_n)
-        pre_max_n = max((d for nm in en_n for d in pre_n.get(nm, [])), default=None)
         res_n = run_case(tpl=tpl_n, daily=daily_n, rounds=2, interval=interval, periods=None,
                          seed=seed, export_pdf=True, capture=True)
         cap_n = getattr(res_n, "captured", "") or ""
@@ -2033,8 +2030,6 @@ def main(argv: list[str] | None = None) -> int:
         work_i, tpl_i, daily_i, canon_i = prepare(tpl_src, daily_src, "I")
         align_daily_links(daily=daily_i, tpl=tpl_i, tag="I",
                           target_name=canon_i)
-        pre_i = read_date_headers(tpl_i)
-        en_i = enabled_sheets(tpl_i)
         res_i = run_case(tpl=tpl_i, daily=daily_i, rounds=2, interval=interval, periods=2,
                          seed=seed, export_pdf=True, capture=True)
         cap_i = getattr(res_i, "captured", "") or ""

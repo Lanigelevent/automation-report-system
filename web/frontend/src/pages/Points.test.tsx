@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 
 import { Points } from './Points'
+import { canNavigate } from '../hooks'
 import { api } from '../lib/api'
 import { ThemeProvider } from '../theme'
 import { ToastProvider } from '../toast'
@@ -222,6 +223,20 @@ describe('逐测点参数页 · 体验补强', () => {
     await userEvent.click(screen.getByRole('button', { name: '撤销改动' }))
     expect(screen.getByRole('button', { name: '保存' })).toBeTruthy()
     expect((screen.getByLabelText('P1 的报警线') as HTMLInputElement).value).toBe('')
+  })
+
+  it('未保存改动时应用内切页被离页守卫拦截（取消不放行、确认才放行）', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const { unmount } = renderWithProviders(<Points data={makeData([TPL])} />)
+    await screen.findByRole('tab', { name: /垂直位移/ })
+    expect(canNavigate('task')).toBe(true)
+    await userEvent.type(screen.getByLabelText('P1 的报警线'), '25')
+    expect(canNavigate('task')).toBe(false)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    confirm.mockReturnValue(true)
+    expect(canNavigate('task')).toBe(true)
+    confirm.mockRestore()
+    unmount()
   })
 
   it('未保存改动时切模板要先确认，取消就留在原模板', async () => {

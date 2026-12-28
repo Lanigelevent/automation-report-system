@@ -176,6 +176,7 @@ def test_gate_blocks_before_start_app(tmp_path, monkeypatch):
     # 原来裸调 install_inert_win32() 会永久替换 wps_window.win32gui 属性，
     # 单进程 pytest tests 时污染同进程后续套件。
     from _win32_stub import InertWin32Gui
+
     import monitor_tool.wps.wps_window as _ww
 
     monkeypatch.setattr(_ww, "win32gui", InertWin32Gui())

@@ -228,7 +228,6 @@ def test_find_new_pdf_does_not_touch_user_files_in_broad_dirs(tmp_path, monkeypa
 
 import pytest  # noqa: E402  （放在末尾只为让上面用例区保持纯净）
 
-
 if __name__ == "__main__":
     # 脚本通道入口（2026-10-18 P0 batch-1）：本文件被 run_all_tests 以
     # `py -3 tests/<f>.py` 调用。此前无本入口 ⇒ 只定义函数即退出 0、零输出，
@@ -236,5 +235,6 @@ if __name__ == "__main__":
     # 「零收集」由 pytest 自己返回 5 ⇒ 结构上不再可能空转。
     import os as _os
     import sys as _sys
+
     import pytest as _pytest
     _sys.exit(_pytest.main([_os.path.abspath(__file__), "-q"]))

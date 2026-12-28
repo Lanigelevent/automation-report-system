@@ -328,13 +328,11 @@ class Scheduler:
         触发一次就会把 ``_cfg`` 的 enabled 冲成 store 的 False ⇒ **调度器把自己
         关掉**。现 ``_cfg`` 只 ``{**self._cfg, **status}``，配置不被状态写回污染。
 
-        store 侧仍**合并而非整体替换**：读 store 当前 schedule（可能刚被界面
-        PATCH 改过配置），只覆盖状态键 ⇒ 不丢用户的并发改动。单用户桌面工具 +
-        20s tick 下该窗口极小；最小版不为此引入额外锁协议（诚实边界）。
+        store 侧走 ``Store.update_schedule``（锁内原子读-改-写）：只覆盖状态键、
+        保留 store 里最新的配置字段 ⇒ 不会与界面 PATCH 互相覆盖（2026-12-25 审查轮
+        收掉了原「最小版不加锁」的已知边界）。
         """
         store = self._ctx["store"]
-        cur = store.settings().get("schedule") or {}
-        merged = {**DEFAULT_SCHEDULE, **cur, **status}
-        store.patch_settings({"schedule": merged})
+        store.update_schedule(lambda cur: {**DEFAULT_SCHEDULE, **cur, **status})
         with self._lock:
             self._cfg = {**self._cfg, **status}

@@ -27,8 +27,11 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import _lib  # noqa: E402 — 守卫脚手架单源（台账 N5）
+
 from monitor_tool.core.sheet_profile import (  # noqa: E402
-    SheetProfile, detect_sheet, normalize_date,
+    SheetProfile,
+    detect_sheet,
+    normalize_date,
 )
 
 DATE_BASE = 46000  # 2025-12-09

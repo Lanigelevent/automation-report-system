@@ -127,6 +127,34 @@ def test_guard_call_timeout_marks_wedged_and_reports_actionable_message():
     assert is_wedged() is exc
 
 
+def test_stuck_worker_is_registered_until_worker_exits():
+    """超时后仍存活的工作线程须被**进程级**登记；线程退出后自动清理。
+
+    判别力：去掉 guard_call 里的 _register_stuck 调用 ⇒ 本用例红（新任务将拿不到
+    「旧 COM 线程还卡着」的信号，从而可与它并发驱动同一 WPS）。
+    """
+    release = threading.Event()
+    started = threading.Event()
+
+    def hang():
+        started.set()
+        release.wait(5)
+        return "late"
+
+    with pytest.raises(ComCallTimeout):
+        guard_call(hang, timeout=0.05, operation="卡住的保存")
+    try:
+        assert started.is_set()
+        assert "卡住的保存" in cg.stuck_workers()
+        assert cg.has_stuck_worker() is True
+    finally:
+        release.set()
+    deadline = time.monotonic() + 3.0
+    while cg.has_stuck_worker() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert cg.has_stuck_worker() is False, "worker 退出后登记必须自动清理"
+
+
 def test_short_circuit_after_timeout_does_not_run_callback():
     release = threading.Event()
 

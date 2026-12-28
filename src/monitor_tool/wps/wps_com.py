@@ -15,6 +15,7 @@ import contextlib
 from datetime import datetime, timedelta
 
 from monitor_tool.core.template_recog import detect_weather_sheet
+from monitor_tool.utils.applog import app_logger
 
 # 2026-09-02（ADR-3 决策② 例外）：template_recog 是被 core 与 wps 层**共同依赖的
 # 纯识别层**（见其模块 docstring 依赖方向定位），允许本模块反向引用；
@@ -167,7 +168,7 @@ def _retry_on_busy(invoke, op: str, main_hwnd, pid_set, *, who: str):
             if attempt >= COM_RETRY_MAX:
                 break
             wait = 0.6 + 0.4 * attempt
-            print("[COM 重试 %d/%d] WPS 暂忙（hr=%s），等待 %.1fs 后清理弹窗再试…"
+            app_logger.info("[COM 重试 %d/%d] WPS 暂忙（hr=%s），等待 %.1fs 后清理弹窗再试…"
                   % (attempt, COM_RETRY_MAX - 1,
                      getattr(e, "hresult", None) or (e.args[0] if e.args else "?"), wait))
             _ssleep(wait)
@@ -181,7 +182,7 @@ def _retry_on_busy(invoke, op: str, main_hwnd, pid_set, *, who: str):
             except Exception as e:
                 # 不向上抛（清弹窗失败不应中断重试），但必须留痕：
                 # 此处静默正是 P0-D 潜伏数轮未被发现的原因。
-                print(f"[COM 重试] 清理弹窗失败：{e!r}")
+                app_logger.info(f"[COM 重试] 清理弹窗失败：{e!r}")
     if last_exc is None:
         # 理论不可达：能走出循环只有「重试耗尽」一条路，而它必然伴随异常赋值
         raise RuntimeError("%s: 重试循环异常退出但无异常对象" % who)

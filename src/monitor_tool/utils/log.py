@@ -10,6 +10,8 @@ import re
 import threading
 import time
 
+from monitor_tool.utils.applog import app_logger
+
 # 2026-09-02（I4/ADR-2）：日志模块是**最底层叶子工具**，不再反向依赖 core.constants。
 # 基目录由同层 utils/paths 解析（原先经 core.constants.HERE 间接取得，绕一层且让
 # utils 依赖 core）；_disk_log_lock 原在 core.constants 属"远距离作用"可变状态，迁回本地。
@@ -164,7 +166,7 @@ def _rotate_if_needed(p: str) -> None:
                 os.replace(src, "%s.%d" % (p, i + 1))
         os.replace(p, p + ".1")
     except Exception as e:
-        print(f"! 运行日志轮转失败（不影响主流程）：{e}")
+        app_logger.info(f"! 运行日志轮转失败（不影响主流程）：{e}")
 
 
 def _default_run_log_path() -> str:
@@ -215,7 +217,7 @@ def _write_default_fallback(s: str, orig_err: Exception) -> bool:
     os.environ.pop("WB_RUN_LOG", None)  # 后续写入直接走默认路径
     if not _DISK_LOG_WARNED:
         _DISK_LOG_WARNED = True
-        print(f"! 外部日志路径 WB_RUN_LOG 不可写，已降级到默认路径 {p2}（原错误：{orig_err}）")
+        app_logger.info(f"! 外部日志路径 WB_RUN_LOG 不可写，已降级到默认路径 {p2}（原错误：{orig_err}）")
     return True
 
 
@@ -254,7 +256,7 @@ def _disk_log(s: str) -> None:
             return
         if not _DISK_LOG_WARNED:
             _DISK_LOG_WARNED = True
-            print(f"! 运行日志落盘失败（不影响主流程）：{type(e).__name__} -> {e}")
+            app_logger.info(f"! 运行日志落盘失败（不影响主流程）：{type(e).__name__} -> {e}")
 
 def _log_tag(s: str) -> str | None:
     """根据日志内容推断配色 tag：失败/异常→红，警告→橙，完成/成功→绿。"""

@@ -160,3 +160,42 @@ def _step_28_weather_history(new_js: str, report: dict[str, object]) -> tuple[st
         return new_js, False
     report["weather_history"] = "error: anchor not found"
     return new_js, False
+
+
+#: P1 宏内速率修正抑制门标记（默认关；仅当 Python P1 启用时由零参宏置位）。
+P1_FIXRATE_GATE_VER = "// [P1-FIXRATE-GATE-V1]"
+
+P1_FIXRATE_GATE_HELPER = '''// P1 接管时抑制宏内 MF_FixRateFormula（默认关，零参宏置位/复位）
+var MF_P1_TAKEOVER_ACTIVE = false;
+function MF_P1TakeoverOn() { MF_P1_TAKEOVER_ACTIVE = true; return MF_P1_TAKEOVER_ACTIVE; }
+function MF_P1TakeoverOff() { MF_P1_TAKEOVER_ACTIVE = false; return MF_P1_TAKEOVER_ACTIVE; }
+function MF_IsP1Takeover() { return MF_P1_TAKEOVER_ACTIVE === true; }'''
+
+
+def _step_31_p1_fixrate_gate(new_js: str, report: dict[str, object]) -> tuple[str, bool]:
+    """注入 P1 宏内速率修正抑制门（幂等；默认关，不改既有模板行为）。"""
+    old_fn = brace_extract(new_js, "function MF_FixRateFormula() {")
+    if old_fn is None:
+        report["p1_fixrate_gate"] = "error: anchor not found"
+        return new_js, True
+    has_helper = "function MF_IsP1Takeover(" in new_js
+    has_guard = P1_FIXRATE_GATE_VER in old_fn
+    if has_helper and has_guard:
+        report["p1_fixrate_gate"] = "already"
+        return new_js, False
+    if not has_helper:
+        new_js = new_js.replace("function MF_FixRateFormula() {",
+                                P1_FIXRATE_GATE_HELPER + "\nfunction MF_FixRateFormula() {", 1)
+        old_fn = brace_extract(new_js, "function MF_FixRateFormula() {")
+        if old_fn is None:
+            report["p1_fixrate_gate"] = "error: anchor not found"
+            return new_js, True
+    if not has_guard:
+        brace_pos = old_fn.find("{")
+        guard = ('\n    // [P1-FIXRATE-GATE-V1] P1 接管时跳过宏内速率修正（Python 侧负责）'
+                 '\n    if (typeof MF_IsP1Takeover === "function" && MF_IsP1Takeover()) '
+                 'return "P1 接管：跳过宏内速率修正";')
+        new_fn = old_fn[:brace_pos + 1] + guard + old_fn[brace_pos + 1:]
+        new_js = new_js.replace(old_fn, new_fn, 1)
+    report["p1_fixrate_gate"] = "patched"
+    return new_js, False

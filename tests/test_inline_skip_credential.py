@@ -214,12 +214,132 @@ def test_pytest_all_skip_with_inline_credential_is_skipped(tmp_path, monkeypatch
 
 
 def test_pytest_all_skip_when_some_tests_ran_is_not_skipped(tmp_path, monkeypatch) -> None:
-    """executed>0 ⇒ 绿就是绿，输出里那句 `1 skipped` 不能把它拖成 SKIPPED。"""
+    """executed>0 且**没有** skip ⇒ 绿就是绿，不会被输出里的别的行拖成 SKIPPED。"""
     run = _run_suite(tmp_path, monkeypatch,
-                     _script(["3 passed, 1 skipped in 0.01s", CRED_LINE], 0))
+                     _script(["4 passed in 0.01s", CRED_LINE], 0))
     ok, detail, status = run()
     assert status == "PASS" and ok is True, detail
     assert rat._INLINE_SKIP_DECLARED == {}, detail
+
+
+def test_pytest_partial_skip_without_per_skip_lines_cannot_be_verified(tmp_path, monkeypatch) -> None:
+    """【A-37 · WP-05 · 行为变更】`3 passed, 1 skipped` 但输出里没有逐条 skip 摘要 ⇒ 红。
+
+    此前这条是绿的（只要有一条执行就算过，skip 只留一句「非全绿」）。现在部分跳过要
+    逐条核对凭据，取不到就判红：「无法核对」不是「没问题」。整文件用的
+    `SKIP_CREDENTIAL:` 行救不了部分跳过——它说的是「为什么一条都没跑」，
+    不是某一条用例的凭据。
+    """
+    run = _run_suite(tmp_path, monkeypatch,
+                     _script(["3 passed, 1 skipped in 0.01s", CRED_LINE], 0))
+    ok, detail, status = run()
+    assert status == "FAIL" and ok is False, detail
+    assert "部分跳过" in detail and "无法核对" in detail, detail
+    assert rat._INLINE_SKIP_DECLARED == {}, detail
+
+
+# --------------------------------------------------------------------------- #
+# ⑦【A-37 · WP-05】部分跳过：每条 skip 文案都要有凭据（内联四要素或登记过的文案前缀）
+# --------------------------------------------------------------------------- #
+_SUMMARY_HEAD = "=========== short test summary info ==========="
+_INLINE4 = ("【环境跳过】WPS COM 不可用 | 四要素：原因=runner 以 SYSTEM 账户运行；"
+            "责任人=改动 WPS 拉起路径的引入者；补跑=在有 WPS 的开发机上跑本套件；"
+            "复核=每轮发版 Go/No-Go 核对")
+_REL = "tests/fake_suite.py"
+
+
+def test_pytest_partial_skip_with_inline_credentials_passes_but_says_not_all_green(
+        tmp_path, monkeypatch) -> None:
+    run = _run_suite(tmp_path, monkeypatch, _script([
+        _SUMMARY_HEAD, "SKIPPED [2] fake_suite.py:12: " + _INLINE4,
+        "3 passed, 2 skipped in 0.01s"], 0))
+    ok, detail, status = run()
+    assert status == "PASS" and ok is True, detail
+    assert "非全绿：3 passed / 2 skipped（跳过逐条有凭据）" in detail, detail
+
+
+def test_pytest_partial_skip_without_credentials_is_red_and_names_the_skip(
+        tmp_path, monkeypatch) -> None:
+    run = _run_suite(tmp_path, monkeypatch, _script([
+        _SUMMARY_HEAD,
+        "SKIPPED [1] fake_suite.py:12: 模板被外部进程长期占用，无法快照（未验证，非通过）",
+        "3 passed, 1 skipped in 0.01s"], 0))
+    ok, detail, status = run()
+    assert status == "FAIL" and ok is False, detail
+    assert "部分跳过 1 条无凭据" in detail and "模板被外部进程长期占用" in detail, detail
+    assert "四要素" in detail, detail  # 红因要给出修法，不是只说「红了」
+
+
+def test_pytest_partial_skip_counts_mismatch_is_red(tmp_path, monkeypatch) -> None:
+    """摘要只有 1 条、口径说跳了 2 条 ⇒ 对不上就红（不拿残缺的摘要当核对过）。"""
+    run = _run_suite(tmp_path, monkeypatch, _script([
+        _SUMMARY_HEAD, "SKIPPED [1] fake_suite.py:12: " + _INLINE4,
+        "3 passed, 2 skipped in 0.01s"], 0))
+    ok, detail, status = run()
+    assert status == "FAIL" and ok is False, detail
+    assert "无法核对" in detail, detail
+
+
+def test_partial_skip_parser_ignores_other_files_and_accepts_windows_paths() -> None:
+    """摘要行按**本套件文件**归属：别的文件（嵌套 pytest 的产物）不算，反斜杠 / 绝对路径都认。"""
+    out = "\n".join([
+        _SUMMARY_HEAD,
+        "SKIPPED [1] other\\test_x.py:9: 没有四要素的文案",      # 别的文件：不归本套件管
+        "SKIPPED [1] C:\\repo\\tests\\fake_suite.py:12: " + _INLINE4,  # 绝对路径 + 反斜杠：算
+        "3 passed, 1 skipped in 0.01s",
+    ])
+    assert rat._partial_skip_uncredentialed(_REL, out, 1) == []
+    assert rat._partial_skip_uncredentialed(_REL, out, 2) != []  # 条数对不上 ⇒ 无法核对
+    stripped = out.replace("复核=", "再核=")  # 去掉四要素里的一个 ⇒ 这条 skip 就没有凭据
+    bad = rat._partial_skip_uncredentialed(_REL, stripped, 1)
+    assert len(bad) == 1 and bad[0][0] == 1, bad
+
+
+def test_skip_site_verdict_registered_parametrized_expired_and_prefix() -> None:
+    """`skip_site_verdict` 的三条放行路与三条判红路。"""
+    groups = dict(sd.SKIP_SITE_GROUPS, G={
+        "reason": "缺夹具", "who": "维护者", "compensation": "补跑", "when": "2099-01-01"})
+    sites = {"tests/test_a.py::test_known": ("G",)}
+    now = datetime.date(2027, 1, 1)
+
+    def verdict(name, reason, grp=groups):
+        return sd.skip_site_verdict("tests/test_a.py", name, reason, now=now,
+                                    groups=grp, sites=sites)[0]
+
+    assert verdict("test_known", "生产模板不在场") == "SKIPPED"            # 登记在册
+    assert verdict("test_known[p1]", "生产模板不在场") == "SKIPPED"         # 参数化后缀按 `[` 前匹配
+    assert verdict("test_unknown", "生产模板不在场") == "RED"              # 未登记：登记不是整文件通行证
+    assert verdict(None, "生产模板不在场") == "RED"                         # 本地通道拿不到用例名 ⇒ 不查表
+    assert verdict("test_known", "原因=x；责任人=y；补跑=z；复核=w") == "SKIPPED"  # 内联四要素优先
+    expired = dict(groups, G=dict(groups["G"], when="2026-01-01"))
+    assert verdict("test_known", "生产模板不在场", expired) == "RED"        # 到期作废
+    assert verdict("test_any", "无法在 127.0.0.1 起回环服务器：10048") == "SKIPPED"  # 文案前缀兜底
+
+
+def test_skip_site_registry_points_at_real_tests() -> None:
+    """登记表不得陈旧：每个 `文件::用例名` 都指向仓内真实存在的测试函数，组都有四要素。
+
+    这条是登记表的**反向校验**（与整文件凭据的「登记了却其实执行了」同构）：
+    用例改名 / 删除后旧条目留在表里不会害人，但它会让「这张表 = 真实的跳过面」失真。
+    """
+    import ast
+
+    missing = []
+    for key, grp in sd.SKIP_SITES.items():
+        rel, name = key.split("::", 1)
+        path = _ROOT / rel
+        if not path.is_file():
+            missing.append("%s（文件不存在）" % key)
+            continue
+        names = {n.name for n in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+                 if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        if name not in names:
+            missing.append("%s（用例已改名或删除）" % key)
+        if not grp or any(g not in sd.SKIP_SITE_GROUPS for g in grp):
+            missing.append("%s（组未定义）" % key)
+    assert not missing, "SKIP_SITES 陈旧条目：\n  " + "\n  ".join(missing)
+    for gid, entry in sd.SKIP_SITE_GROUPS.items():
+        assert all(str(entry.get(k, "")).strip() for k in sd.SKIP_FIELDS), gid
 
 
 # --------------------------------------------------------------------------- #
@@ -312,7 +432,7 @@ def test_weather_suite_skip_emits_a_credential_the_harness_accepts(capsys) -> No
     assert fields["reason"].startswith("天气上游"), fields
     assert fields["who"] == wl._WHO and fields["when"] == wl._WHEN, fields
     # 反向对照：值里混进分隔符 ⇒ 这条凭据**作废**（宁可判红，不许错读出字段）
-    rc2 = wl.skip_with_credential("上游不通；顺手写了第二个原因", "补跑")
+    wl.skip_with_credential("上游不通；顺手写了第二个原因", "补跑")
     out2 = capsys.readouterr().out
     assert sd.parse_inline_skip_credential(out2) == {}, "分隔符没被拒 ⇒ 凭据可以被静默改写"
 

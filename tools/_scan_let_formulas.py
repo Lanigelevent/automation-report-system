@@ -29,8 +29,8 @@ import argparse
 import collections
 import os
 import re
-from pathlib import Path
 import sys
+from pathlib import Path
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)

@@ -61,6 +61,7 @@ from release import (  # noqa: E402  （同一份实现 ⇒ 守卫与发版脚�
     update_readme,
 )
 
+
 #: 合成一份**最小可解析**的 release/README.md（供自检用；零磁盘）。
 def _synthetic_readme(label: str, full: str) -> str:
     """造一份含顶部那行 + 现行产物行 + 历史表的合成 README。"""

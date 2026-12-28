@@ -25,6 +25,12 @@
 #       形态由三个**可确定性提取**的特征决定：selftest（该步跑 --selftest）/
 #       exit1（显式 exit 1）/ artifact（读 CI 产物）⇒ 最多 8 种组合。
 #   selftest    —— 是否带 `--selftest` 判别力自检（**能力**，不等于"CI 里跑了它"）
+#   grade       —— 【A-37 · WP-08（2026-12-28）】local 守卫分级（仅 scope="local" 需要）：
+#     A = 真机 / 产物 / 外部环境依赖（本地、发版前或夜间；CI 自托管 runner 不常驻跑）
+#     B = 一次性判别力实证（注入/变异/恢复演练，改对应判据时手跑；不进日常门禁）
+#     C = 业务数据 / 模板对账（依赖 data/ 或真产物；模板变更时手跑）
+#     D = 开发期钩子 / 外部工具与取证（pre-commit、自举、安全取证/同步器）
+#     逐条依据见 docs/TESTING.md「本地守卫分级」。
 #   local_consumer —— 是否进 `tests/test_ci_only_guards_locally.py` 的**那张表**。
 #     ⚠ 那张表要求守卫**本体 rc=0** ⇒ 只有「纯静态、本地就能判」的守卫能进；
 #       **需要产物才能判**的守卫（如要读 CI 覆盖率产物的）另写**专用用例**
@@ -37,6 +43,7 @@ purpose = "P1 写入计划对账（2026-11-09 §290 建立 / §291 归因纠正�
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "C"
 
 [[guard]]
 id = "_verify_fix_rate"
@@ -45,6 +52,7 @@ purpose = "MF_FixRateFormula 规则对账（2026-11-08 §285）：把宏第三�
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "C"
 
 [[guard]]
 id = "_verify_fill_plan"
@@ -53,6 +61,7 @@ purpose = "预填/滚动计划的判别力自检（2026-11-08 §283）：把宏 
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "B"
 
 [[guard]]
 id = "_verify_formula_eval"
@@ -61,6 +70,7 @@ purpose = "公式复算判据：用受限求值器（_formula_eval.py，支持�
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "C"
 
 [[guard]]
 id = "_verify_data_selfcheck"
@@ -78,6 +88,7 @@ purpose = "生成值复算器（只读）：自检 4 条（种子可复现 / 换
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "C"
 
 [[guard]]
 id = "_verify_derived_delta"
@@ -86,6 +97,7 @@ purpose = "派生量逐值对账：解析模板各表第 2 行的变化量（=(X
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "C"
 
 [[guard]]
 id = "_verify_alert_limits"
@@ -94,6 +106,7 @@ purpose = "报警阈值基线对账：解析模板各表第 2 行的 IF(AND(x>=l
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "C"
 
 [[guard]]
 id = "_verify_weather_tables_sync"
@@ -102,6 +115,7 @@ purpose = "天气码表对账：src/monitor_tool/core/weather_text.py 的 WMO_CN
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "C"
 
 [[guard]]
 id = "_verify_sheet_profile"
@@ -110,6 +124,7 @@ purpose = "表结构画像纯函数探针：--selftest 14 格（日期归一 / �
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "C"
 
 [[guard]]
 id = "_verify_refactor_equivalence"
@@ -118,6 +133,7 @@ purpose = "需 --before <重构前 worktree>（git worktree add --detach 造）�
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "B"
 
 # 【2026-10-17 全面审查轮 P0-5 复盘新增】守"钉版声明 == 实装版本"。
 # 背景：venv 以 --system-site-packages 创建，openpyxl/pywin32/PyInstaller 由
@@ -166,6 +182,7 @@ purpose = "模板体检（幻影 UsedRange：WPS UsedRange 列数 vs openpyxl �
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "A"
 
 # 2026-10-17 Q4：入口不可达守卫（卡死 state）。纯静态、秒级，由 dev.py guards 与 CI 跑；
 # 也可随时手跑：py -3 tools/_verify_dead_entries.py --selftest
@@ -229,7 +246,7 @@ id = "_verify_cov_thresholds_locked"
 path = "tools/_verify_cov_thresholds_locked.py"
 purpose = "由 CI「统一测试门禁」job 执行（读 ci.yml 里的覆盖率阈值，与登记下限比对）；判别力自检（注入下调/删scope/新增低阈值）：py -3 tools/_verify_cov_thresholds_locked.py --selftest"
 scope = "static"
-ci_form = "selftest_artifact_exit1"
+ci_form = "selftest"
 selftest = true
 local_consumer = false
 
@@ -240,6 +257,7 @@ purpose = "需 dist/*.exe；发版流水线第 5 步手跑：py -3 tools/_verify
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 # 2026-09-16 新增（结构整理）：.spec 移入 packaging/ 后的路径守卫 —— 校验入口脚本、
 # pathex、runtime_hooks、hiddenimports、版本产物路径全部指向真实位置。
@@ -278,13 +296,13 @@ ci_form = "plain"
 selftest = false
 local_consumer = false
 
-# 2026-10-15 新增（S18）：安装器 .iss 兜底版本 vs 版本单一源。纯静态、秒级。
-# 建守卫时实测兜底落后单一源 19 天且无人察觉；已入 CI 阻断（见 ci.yml）。
+# 2026-10-15 新增（S18）；2026-12-28 A-37 · WP-12 重写口径：删除兜底版本，改为
+# 「漏传 /DAppVersion 即 #error 失败」+ 无写死版本 + [Setup] 引用 {#AppVersion}。纯静态、秒级。
 [[guard]]
 id = "_verify_installer_version"
-label = "安装器兜底版本与单一源一致"
+label = "安装器版本必须显式传参（无兜底版本）"
 path = "tools/_verify_installer_version.py"
-purpose = "安装器兜底版本单一源守卫（无需 exe/WPS，秒级）：py -3 tools/_verify_installer_version.py"
+purpose = "安装器版本口径守卫（A-37 · WP-12 重写；无需 exe/WPS/ISCC，秒级）：installer.iss 不得写死 AppVersion 兜底，必须有 #ifndef AppVersion + #error 段且 [Setup] 用 {#AppVersion}；--selftest 四类注入必红。py -3 tools/_verify_installer_version.py [--selftest]"
 scope = "static"
 ci_form = "selftest"
 selftest = true
@@ -312,6 +330,7 @@ purpose = "S10 上传名分配判别力独立复核（注入去 O_EXCL，ast.par
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "B"
 
 [[guard]]
 id = "_verify_settings_test_discriminates"
@@ -320,6 +339,7 @@ purpose = "Settings.tsx 测试判别力（逐个注入缺陷→vitest 判红→�
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "B"
 
 # 【2026-10-16 P0-3 新增登记】套件数「非守卫语法的漂移」的端到端判别力验证。
 # 为什么不并进 --selftest：selftest 的探针是**合成模板**，能被正则命中 ≠ 真实文案能被命中
@@ -335,6 +355,7 @@ purpose = "P0-3 套件数漂移端到端判别力：把磁盘真实行改回陈�
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "B"
 
 # 同上，P0-1 版本指针三个轴（开发版 / 已发版 / 手册自洽）的端到端验证。
 # 它已真实拉出一个缺陷：docs/用户手册.md 与 docs/故障排查Runbook.md 的版本指针本身漂移，
@@ -346,6 +367,7 @@ purpose = "P0-1 版本指针三轴端到端判别力：改坏真实行后守卫�
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "B"
 
 # 【2026-10-16 P1-5 新增登记】前端覆盖率的两道口径守卫：
 # scope   —— src/types.ts 是纯类型模块（35 interface + 6 type alias，转译后只剩
@@ -392,6 +414,7 @@ purpose = "证明前端覆盖率阈值真的会阻断（注入抬到 99 → vite
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "B"
 
 # 【2026-10-16 P1-2 新增登记】反「假观测」守卫。治理静默异常族时实测到：
 # exe 形态 console=False → sys.stdout is None → desktop_shell 再把两流指向
@@ -496,7 +519,7 @@ id = "_verify_frozen_layer_coverage"
 path = "tools/_verify_frozen_layer_coverage.py"
 purpose = "真机段/冻结层逐文件覆盖率下限（读 CI 产物 coverage-main.json；产物缺失 ⇒ 显式 SKIP）；判别力自检（合成产物，注入 文件缺失/实测不足/下限抬高）：py -3 tools/_verify_frozen_layer_coverage.py --selftest"
 scope = "static"
-ci_form = "selftest_artifact_exit1"
+ci_form = "selftest_artifact"
 selftest = true
 local_consumer = false
 
@@ -510,6 +533,7 @@ purpose = "UAT-E，需 tkinter GUI 真机跑（验主题切换运行时生效）
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 # 2026-09-17 新增（v2 视觉层级）：守"方框表单已消除 + 类型阶梯档差 ≥2pt + 主色竖条 + 区块节奏"。
 # 起因是用户反馈"实际与设计相差非常大"——颜色换对了但视觉语言没改，这类"改了一半"
@@ -522,6 +546,7 @@ purpose = "UAT-F，需 tkinter GUI 真机跑（验视觉层级落地）"
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 # 2026-09-29 新增（产品评估 R4）：守「文档里写的主套件数/完整门禁数 == 实际值」。
 # 起因：这两个数字散落在 README / docs 索引 / ci.yml 共 6~11 处、一直靠人工同步，
@@ -596,7 +621,7 @@ local_consumer = false
 [[guard]]
 id = "_verify_doc_links"
 path = "tools/_verify_doc_links.py"
-purpose = "文档链接完整性（ADR-5「全仓 .md/.html 相对链接断链 = 0」的一次性结论持续化）：文件级断链 + 换机即断（本机存在但未入库且不在产物根）+ 占位符链接 + 锚点失配（同文件与跨文件）+ 豁免陈旧 + 围栏不配对；剥离代码区（围栏 + CommonMark 逐对配对的行内码）配三道防恒真闸（围栏奇偶 / ]( 出现数与抽取数对账 / 文件与链接数下限）+ 剥离面计数 n_in_code 打印不静默。纯静态秒级、无需 exe/WPS。--selftest 做判别力自检（二十项注入均须符合预期，含孤儿反引号不错位误报 ⇄ 不吞行外真链接成对两侧）。手跑：py -3 tools/_verify_doc_links.py --selftest"
+purpose = "文档链接完整性（ADR-5「全仓 .md/.html 相对链接断链 = 0」的一次性结论持续化）：文件级断链 + 换机即断（本机存在但未入库且不在产物根）+ 占位符链接 + 锚点失配（同文件与跨文件）+ 豁免陈旧 + 围栏不配对 + 路径引用（2026-12-27 · R3-1：活文档里反引号 / 纯文本的 .md 指针必须存在且已入库，裸文件名按任一同名，迁移对照表与逐条豁免不判，豁免陈旧判红）；剥离代码区（围栏 + CommonMark 逐对配对的行内码）配三道防恒真闸（围栏奇偶 / ]( 出现数与抽取数对账 / 文件与链接数下限）+ 剥离面计数 n_in_code 打印不静默。纯静态秒级、无需 exe/WPS。--selftest 做判别力自检（二十八项注入均须符合预期，含路径引用的失效 ⇄ 合法写法不误报，含孤儿反引号不错位误报 ⇄ 不吞行外真链接成对两侧）。手跑：py -3 tools/_verify_doc_links.py --selftest"
 scope = "static"
 ci_form = "selftest"
 selftest = true
@@ -786,6 +811,7 @@ purpose = "docstring 增量守卫（本次暂存新增的函数/类按 CONTRIBUT
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "D"
 
 # 2026-10-06 补登记（tech-writer 交付时漏登，致主门禁持续 REFUSE(2) 挡住全队）：
 # 该文件已入库但既不在 SUITES 也无 NOT_IN_SUITES 标记 → 孤儿闸门必然拒绝。
@@ -817,6 +843,7 @@ purpose = "A2 外壳 exe 验收，需 dist/监测数据自动添加工具.exe（
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 # 2026-09-17 新增（面板 UI 审计）：Web 侧此前**没有任何可访问性守卫**（Tkinter 侧有
 # test_gui_a11y.py），实测出 5 类对比度不达 AA。本脚本用与 exe 相同的渲染路径
@@ -830,6 +857,7 @@ purpose = "Web 面板 UI 门禁（布局溢出/可访问名/真渲染/引擎徽�
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 # 2026-09-17 新增（B1 逐轮/PDF 真机取证）：走 **HTTP API** 建任务验证
 # 「日报表 + K=3 + 导出 PDF」在 Web 这条链路上真的可用。
@@ -847,6 +875,7 @@ purpose = "Web 侧真机逐轮+PDF 端到端（需后端 --wps com + 真机 WPS�
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 # 2026-09-18 新增（分辨率 × 比例矩阵）：用户要求「确认软件可以在各个分辨率和比例下都能
 # 正确运行和显示」。**不能用 pywebview 开真实窗口** —— 真实窗口会被物理屏幕钳制
@@ -862,6 +891,7 @@ purpose = "分辨率×比例矩阵门禁（29 档，需先起后端 + 本机 Edg
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 # 2026-09-18 新增（每表参数 · 真机 COM 写回）：项目里**所有自动流程**验的都是
 # MONITOR_RANDOM_BACKEND=openpyxl 回退后端；写回默认走的 WPS COM 路径从没被自动验过。
@@ -875,6 +905,7 @@ purpose = "每表参数真机 COM 写回闸门（需真机 WPS，约 10s）"
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 # 2026-09-18 新增（功能覆盖度对账 / 双向验证）：项目有 49 套件 + 多道 UI/分辨率/真机闸门，
 # 但**没有一条闸门做过「FR ↔ 实现 ↔ 守卫」三方对账** —— 于是"某条 FR 只在文档里被引用、
@@ -904,6 +935,7 @@ purpose = "双轨等价闸 CLI（T2 阶段 0）：比较两条产出路径的产
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 # 2026-09-18 新增（验收补验 · 5 条真机项）：规格里 A4/A5/A6/A11/A12 长期挂着"待验证：需真机 WPS"，
 # 逐条查证后确认**不是台账过期**（A4 只被"PDF 页数"这种粗粒度断言覆盖，A6/A11/A12 无对应断言）。
@@ -917,6 +949,7 @@ purpose = "验收补验 5 条真机项（A4/A5/A6/A11/A12，需真机 WPS，约 
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 # 2026-09-18 新增（UAT 方向①：并发与边界）：补上一轮 UAT 明确留下的两个未覆盖项 ——
 # 并发多任务 / 大文件 / 超长文件名。这几处最容易出「看起来没事、实际串号/丢单」。
@@ -928,6 +961,7 @@ purpose = "并发与边界 UAT（并发建任务/上传、大文件、超长名�
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 # 2026-09-18 新增（UAT 方向②：界面真点击）：`_verify_ui_web.py` 验的是**静态**的
 # 「元素在不在、够不够大、对比度够不够」；本闸门验**交互的因果** ——
@@ -941,6 +975,7 @@ purpose = "界面真点击走查（11 段交互因果，需后端 + venv 解释�
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 # 2026-09-18 新增（UAT 补齐其余方面）：失败模式（网络异常下的界面）+ 校验三规则正反例 +
 # 任务取消三级语义 + 模板备份/恢复/撤销的防误触 + 只读能力面。
@@ -953,6 +988,7 @@ purpose = "失败模式与剩余能力面（A 段需 pywebview，约 30s）"
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 # 2026-09-18 新增（UAT 最后一批未覆盖项）：SSE 断线续传（验证文档声称的「不丢事件、不重复」）·
 # 键盘可达性与可见焦点 · 拖拽上传 · 20 万行大文件 · 并发策略（含 com 路径串行保护读码判定）。
@@ -964,6 +1000,7 @@ purpose = "最后一批未覆盖项 G1-G5（需 venv 解释器 + 后端，约 45
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 # 2026-09-18 新增（图标门禁）：**spec 写了 icon= 不等于 exe 里就有** —— 图标可能没被读到、
 # 或被 PyInstaller 默认图标顶掉，而构建日志照样 Build complete。本门禁**读产物**做字节级比对：
@@ -990,6 +1027,7 @@ purpose = "图标对比度门禁（WCAG 2.1，需隔离 venv 的 Pillow）"
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 # 2026-09-17 新增：**外壳链路**的真机端到端。它补的是别的闸门都覆盖不到的集成面 ——
 # 界面点「生成报表」→ POST /api/tasks → 任务线程 → engine._run_com → run_core → WPS。
@@ -1004,6 +1042,7 @@ purpose = "A2 外壳→真机 WPS 端到端（外壳链路，需 --wps com 起�
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 # 【2026-10-25 · §112 轮 A1 根治②】发版 README **顶部那行**的守卫。
 # 背景（TODO §1.1b R1-8）：`tools/release.py::parse_current_version_block()` 靠正则从
@@ -1066,7 +1105,7 @@ local_consumer = false
 
 [[guard]]
 # 【§128 轮 · 台账 N6】发版流水线**唯一权威表**守卫（防"三处维护点必然漂"长回来）。
-#   背景（§126 轮实跑撞上）：`docs/项目总览.md` §五 与 `docs/维护者指南.md` §5.2 各抄了
+#   背景（§126 轮实跑撞上）：`records/archive-2026-12-03-doc-restructure/项目总览.md` §五 与 `records/archive-2026-12-03-doc-restructure/维护者指南.md` §5.2 各抄了
 #   一份"九步速查行" ⇒ 与 `release/README.md` 的权威表构成**三个维护点**，实测漂过一轮
 #   （两份速查行把安装器排在打包之后，而 ⑦ 的四件套白名单含安装器、`tools/release.py`
 #   前置校验查不到即中止 ⇒ 照抄必卡死在第 ⑦ 步，且卡在最后一步才暴露）。
@@ -1089,7 +1128,7 @@ selftest = true
 local_consumer = false
 
 # §129 轮 D4（路线 1.2）：开发日志**分卷**守卫（台账 D4 授权的第三项）。
-# 案情：docs/开发日志.md 单文件 839 KB / 11,127 行 ⇒ 全仓唯一 >2000 行的文档，
+# 案情：开发日志单文件 839 KB（当时在 docs/ 下） / 11,127 行 ⇒ 全仓唯一 >2000 行的文档，
 #   每次读它都要付整篇代价；分成 6 卷 + 主文件留最近 5 轮后，「分卷」这件事本身
 #   变成一个新的可漂移面（卷被删 / 标题被改 / 某轮被挪卷 / 跳转表与磁盘脱钩）。
 # 判据（四方对账，全部**数据级**：先把标题解析成序列再比，不做整句字面断言 ⇒ 合 ADR-6）：
@@ -1213,6 +1252,7 @@ purpose = "视觉回归 runner（W1-5）：Playwright + 系统 Edge 截图 5 场
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "A"
 
 [[guard]]
 # 【W1-5 · 2026-10-30】**入库视觉基线的元数据守卫**（纯 stdlib，CI 可跑）。
@@ -1289,6 +1329,7 @@ purpose = "CI 基准夹具镜像的显式同步器（§159，dev.py sync-fixture
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "D"
 
 # 【W3-6 · 2026-11-05 §213】入库文件里的**具名凭证**扫描进门禁（密钥基线守卫）。
 #   起因：W3-6 要「把密钥扫描进门禁」，而此前只有 bandit（看写法不看凭据形状）+「不提交密钥」
@@ -1314,7 +1355,7 @@ local_consumer = false
 #   ⚠ 诚实边界：关掉通用高熵 ⇒ **不覆盖**「无具名格式的不透明随机串」；只扫当前工作树，
 #   不扫 git 历史；`data/` 不在扫描面内（本就不入库）。
 #   判别力：`--selftest` 十一格（S1~S8 注入 + S6b 输出形态 + S9 编码 A/B + S10 逐行豁免出口，#   全部在临时 git 仓库里做
-#   ⇒ 不往真仓塞坏文件）‖ 真树变异：往 `docs/签名与根证书部署.md` 追加一枚假 GitHub token ⇒
+#   ⇒ 不往真仓塞坏文件）‖ 真树变异：往 `records/archive-2026-12-03-doc-restructure/签名与根证书部署.md` 追加一枚假 GitHub token ⇒
 #   判红（现命中 5 ‖ 基线 4 ‖ 新命中 1）⇒ 整份字节还原（sha256 与动手前一致）⇒ 复绿。
 #   环境缺失 ⇒ rc=2 显式 SKIP（不是通过）。⚠ 不进本地消费者表：它要扫 961 个文件（分钟级），
 #   不满足那张表「秒级」的纳入标准 ⇒ 本地通道是 `dev.py guards`（无参调用同一份判定）。
@@ -1382,6 +1423,19 @@ template = '''
 '''
 
 [[ci_forms]]
+id = "selftest_artifact"
+requires = ["selftest", "artifact"]
+template = '''
+      - name: <守卫中文名>
+        shell: bash
+        run: |
+          cd "$GITHUB_WORKSPACE/repo"
+          PYEXE="$GITHUB_WORKSPACE/repo/web/backend/.venv/Scripts/python.exe"
+          "$PYEXE" tools/<守卫脚本名>.py --selftest
+          "$PYEXE" tools/<守卫脚本名>.py --coverage-json coverage-main.json
+'''
+
+[[ci_forms]]
 id = "artifact_exit1"
 requires = ["artifact", "exit1"]
 template = '''
@@ -1411,21 +1465,6 @@ template = '''
           fi
 '''
 
-[[ci_forms]]
-id = "selftest_artifact_exit1"
-requires = ["selftest", "artifact", "exit1"]
-template = '''
-      - name: <守卫中文名>
-        shell: bash
-        run: |
-          cd "$GITHUB_WORKSPACE/repo"
-          PYEXE="$GITHUB_WORKSPACE/repo/web/backend/.venv/Scripts/python.exe"
-          "$PYEXE" tools/<守卫脚本名>.py --selftest
-          if ! "$PYEXE" tools/<守卫脚本名>.py --coverage-json coverage-main.json; then
-            echo "::error::<守卫中文名> 判红"
-            exit 1
-          fi
-'''
 # 【§178 A-7 / A-13（2026-11-03）】HTTP 出口单源 + 安全策略声明⇄实现对账 ——
 # 为什么立它：AGENTS「HTTP 出口统一走 netguard」这条铁律此前**没有机器判据**（§177 五视角审查
 # H2/M8），全仓唯一的强制是 bandit 且只扫两个目录 ⇒ 新增裸出口没人拦、例外只存在于口头；
@@ -1458,6 +1497,7 @@ purpose = "真机批次判红时的第一步取证 + 「上游恢复了没有」
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "D"
 
 [[guard]]
 id = "_verify_evidence_reconciliation"
@@ -1499,6 +1539,7 @@ purpose = "前端跨页交互 E2E（W3-1 ‖ §216 加 J4）：自起后端（--
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "A"
 
 [[guard]]
 # 【W3-3 第①半 · 2026-11-04 §205】文档「目录 ⇄ 二级标题」双向对账（纯静态、CI 阻断）。
@@ -1573,6 +1614,7 @@ purpose = "路线图 S8 / 手册 T05（§370 建立）：把『PDF 与人工导�
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "A"
 
 [[guard]]
 id = "_bootstrap_external_tools"
@@ -1582,15 +1624,17 @@ purpose = "§372 修 §371 查出的『目录曾经在过』病根：把 gitleak
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "D"
 
 [[guard]]
 id = "_verify_gitleaks"
 label = "gitleaks 密钥扫描补盲"
 path = "tools/_verify_gitleaks.py"
-purpose = "路线图 S7 / 手册 T08（§372 建立）：补 detect-secrets 关掉两个高熵插件后的『无具名格式不透明串』盲区。工具经 _bootstrap_external_tools.ensure() 现取（缺失或哈希不符 ⇒ rc=2 SKIP，绝不把没扫算成干净）；只扫 origin/master..HEAD 的新提交，JSON 报告落临时目录不污染 logs/ 凭据链。三态判定：rc=0 且空 findings ⇒ PASS；rc=1 有 findings ⇒ FAIL 逐条点名规则/文件/行；rc>1 ⇒ FAIL 并标明调用失败（不许读成 gitleaks 泄漏）；报告形状不对 ⇒ 拒解读为通过。--selftest 用合成 rc/payload 跑真判定链，并注入 runner 走真工具在场路径。两组字节级变异实证：干净报告恒红 / rc 闸失效，均判红并还原复绿。误报只准进 .gitleaksignore 并附理由，不许改阈值。scope=local：无 CI 二进制依赖，按需手跑。"
+purpose = "路线图 S7 / 手册 T08（§372 建立）：补 detect-secrets 当初关掉两个高熵插件时留下的『无具名格式不透明串』盲区（§511 起高熵插件已开启，本工具作为第二道引擎保留）。工具经 _bootstrap_external_tools.ensure() 现取（缺失或哈希不符 ⇒ rc=2 SKIP，绝不把没扫算成干净）；只扫 origin/master..HEAD 的新提交，JSON 报告落临时目录不污染 logs/ 凭据链。三态判定：rc=0 且空 findings ⇒ PASS；rc=1 有 findings ⇒ FAIL 逐条点名规则/文件/行；rc>1 ⇒ FAIL 并标明调用失败（不许读成 gitleaks 泄漏）；报告形状不对 ⇒ 拒解读为通过。--selftest 用合成 rc/payload 跑真判定链，并注入 runner 走真工具在场路径。两组字节级变异实证：干净报告恒红 / rc 闸失效，均判红并还原复绿。误报只准进 .gitleaksignore 并附理由，不许改阈值。scope=local：无 CI 二进制依赖，按需手跑。"
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "D"
 
 [[guard]]
 id = "_verify_osv"
@@ -1600,6 +1644,7 @@ purpose = "路线图 S6 / 手册 T06（§373 建立）：完全离线扫依赖�
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "D"
 
 [[guard]]
 id = "_probe_job_object"
@@ -1609,6 +1654,7 @@ purpose = "§374 把『win32job KILL_ON_JOB_CLOSE 能否杀整棵 WPS 树』做�
 scope = "local"
 selftest = true
 local_consumer = false
+grade = "D"
 
 [[guard]]
 id = "_verify_m1a_live"
@@ -1618,6 +1664,7 @@ purpose = "§375 真机闭环：独占 WPS 下验证超时清场能秒级 kill W
 scope = "local"
 selftest = false
 local_consumer = false
+grade = "A"
 
 [[guard]]
 id = "_verify_flag_state"

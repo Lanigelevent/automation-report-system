@@ -56,9 +56,8 @@ for _p in (_ROOT, os.path.join(_ROOT, "src"), _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from _wps_quiesce import quiesce_wps  # noqa: E402
-
 import _e2e_fixture as fx  # noqa: E402
+from _wps_quiesce import quiesce_wps  # noqa: E402
 
 # 列号→列字母：§128 · N2 收敛到 `core/column_ref.py`（单一事实源，本文件只转发）。
 # 名字保持 `_col_letter` ⇒ 别名指向**同一个对象**，不是第二份实现。
@@ -73,6 +72,8 @@ EVIDENCE = os.path.join(_ROOT, "logs", "_verify_sampling_wiring.json")
 # 不是第二处定义 ⇒ 真机对照的口径与生产**永远同步**（此前是两个裸字面量）。
 from monitor_tool.core.sampling_wiring import (  # noqa: E402
     DATE_SERIAL_MAX as _SERIAL_HI,
+)
+from monitor_tool.core.sampling_wiring import (
     DATE_SERIAL_MIN as _SERIAL_LO,
 )
 
@@ -874,7 +875,7 @@ def _selftest() -> int:
             _judge_gray(g_plan, g_insp, GRAY), want_red=False)
     # 名单外的表**也有计划** ⇒ 灰度没限流
     _expect("灰度-名单外的表也有计划（限流失效）",
-            _judge_gray(both_plan := (g_plan + _fake_plan("水平位移", target=5,
+            _judge_gray((g_plan + _fake_plan("水平位移", target=5,
                                                              values=(1.5, 2.5))),
                         g_insp, GRAY), want_red=True)
     # 名单内的表没接管

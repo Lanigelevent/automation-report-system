@@ -51,6 +51,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # netguard 是纯 stdlib 模块，以顶层模块名导入（不触发 app/__init__ 的 Flask 装载）。
 sys.path.insert(0, os.path.join(ROOT, "web", "backend", "app"))
 from netguard import open_guarded  # noqa: E402
+
 PASS, FAIL, DETAIL = 0, 0, []
 BASE = ""
 

@@ -22,7 +22,7 @@ from flask import request, send_file
 
 from .. import audit, config
 from .blueprint import bp
-from .common import _ctx, _err, _json_body, _ok
+from .common import _ctx, _err, _inside_upload_dir, _json_body, _ok
 from .crash import collect_crash_dumps
 
 
@@ -93,6 +93,22 @@ def maintenance_audit():
     except (TypeError, ValueError):
         limit = 100
     return _ok({"events": audit.recent(limit)})
+
+
+def _sanitize_structure(value: Any, sanitize) -> Any:
+    """递归脱敏结构化数据里的每个字符串值（设置 / 备注里的路径）。
+
+    不能只对 ``json.dumps`` 之后的文本跑 ``sanitize_path``：JSON 里 Windows 路径的
+    反斜杠被转义成双反斜杠（``C:\\\\Users\\\\…``），主目录正则（按单反斜杠写）匹配不到
+    ⇒ 设置里的用户名会随诊断包离开本机。先按结构逐字段脱敏再序列化，语义不变。
+    """
+    if isinstance(value, str):
+        return sanitize(value)
+    if isinstance(value, list):
+        return [_sanitize_structure(v, sanitize) for v in value]
+    if isinstance(value, dict):
+        return {k: _sanitize_structure(v, sanitize) for k, v in value.items()}
+    return value
 
 
 @bp.get("/maintenance/diagnose")
@@ -201,7 +217,8 @@ def maintenance_diagnose():
     # —— ④ 设置（原样导出；本工具的设置里没有密钥，路径类字段已脱敏）——
     try:
         settings = store.settings()
-        settings_text = sanitize_path(_json.dumps(settings, ensure_ascii=False, indent=2))
+        settings_text = _json.dumps(_sanitize_structure(settings, sanitize_path),
+                                    ensure_ascii=False, indent=2)
     except Exception as exc:
         settings_text = '{"error": "%s"}' % type(exc).__name__
 
@@ -229,7 +246,7 @@ def maintenance_diagnose():
     except Exception as exc:
         tasks_text = '{"error": "%s -> %s"}' % (type(exc).__name__, sanitize_path(str(exc)))
 
-    manifest["notes"] = notes
+    manifest["notes"] = _sanitize_structure(notes, sanitize_path)
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("manifest.json",
                     _json.dumps(manifest, ensure_ascii=False, indent=2))
@@ -247,7 +264,7 @@ def maintenance_diagnose():
     audit.record("diagnose_export", actor=audit.actor_from_request(request),
                  detail={"crashFiles": len(crash_files),
                          "logBytes": len(log_tail),
-                         "tasks": len(manifest.get("counts", {}).get("tasks") or [])})
+                         "tasks": int(manifest.get("counts", {}).get("tasks") or 0)})
     resp = send_file(buf, mimetype="application/zip", as_attachment=True,
                      download_name="诊断包_%s.zip" % stamp)
     return resp
@@ -266,11 +283,19 @@ def maintenance_store_restore():
     if body.get("confirm") is not True:
         return _err("恢复会用备份覆盖当前主库，需显式确认（confirm=true）")
     name = str(body.get("name") or "").strip()
-    res = _ctx()["store"].restore_backup(name)
+    store = _ctx()["store"]
+    res = store.restore_backup(name)
     if not res.get("ok"):
         return _err(str(res.get("error") or "恢复失败"), 400)
+    # 与启动收敛同一实现：旧快照可能含 queued/running 任务，而进程内没有对应 runtime
+    # （= 执行被中断）⇒ 不收敛会让它们永久占位（真机模式后续全部 409），重启后也会被改判。
+    # ADR-3-lazy: `_converge_orphan_tasks` 定义在 app/__init__.py 且晚于 api 导入 ⇒ 模块级导入会成环。
+    from .. import _converge_orphan_tasks
+    converged = _converge_orphan_tasks(store)
+    res["convergedTasks"] = converged
     audit.record("store_restore", actor=audit.actor_from_request(request),
-                 detail={"restoredFrom": res.get("restoredFrom")})
+                 detail={"restoredFrom": res.get("restoredFrom"),
+                         "convergedTasks": converged})
     return _ok(res)
 
 
@@ -361,7 +386,7 @@ def maintenance_uploads_prune():
             continue
         checked += 1
         p = Path(str(ds.get("storedPath") or ""))
-        if str(ds.get("storedPath") or "") and p.is_file() and config.UPLOAD_DIR in p.parents:
+        if str(ds.get("storedPath") or "") and p.is_file() and _inside_upload_dir(p):
             try:
                 size = p.stat().st_size
                 p.unlink()

@@ -11,8 +11,9 @@
 --------
 * 界面上的「删除」不再当场抹掉记录，而是先排一次延迟执行（默认 5 秒），
   窗口内用户可以点 toast 上的「撤销」把整批取消。
-* 这是**服务端**契约：换页/刷新不会让窗口消失或提前执行；进程退出则待执行
-  条目随内存一起消失（安全默认：不在无人看见时删数据，见 ``app/undo.py``）。
+* 这是**服务端**契约：换页/刷新不会让窗口消失或提前执行；排程状态持久化在
+  store 同目录 ``pending_deletes.json``（``app/undo.py``）——进程重启后未到期项
+  按剩余时间恢复计时（原 token 仍可撤销），已过期项立即补执行。
 * 单条 ``DELETE /datasets/<id>`` 仍保留（内部/联调与既有契约在用），界面主路径
   改走本端点 ⇒「删除类操作都有 undo」是界面口径，而不是把旧能力删掉。
 * **删不掉的上传件必须留痕**（§151）：真实删除发生在 Timer 线程里、``_expire`` 丢弃返回值
@@ -28,9 +29,8 @@ import secrets
 import sys
 from pathlib import Path
 
-from .. import config
 from .blueprint import bp
-from .common import _ctx, _err, _json_body, _ok
+from .common import _ctx, _err, _inside_upload_dir, _json_body, _ok
 
 #: 一次批量删除的条数上限：防止误勾全库后一个请求把撤销窗口变成"大批量待删"
 _MAX_BATCH_DELETE = 200
@@ -73,7 +73,7 @@ def _purge_datasets_now(store, ids: list[str]) -> dict:
         sp = str(ds.get("storedPath") or "")
         try:
             p = Path(sp)
-            if sp and p.is_file() and config.UPLOAD_DIR in p.parents:
+            if sp and p.is_file() and _inside_upload_dir(p):
                 p.unlink()
                 files_removed += 1
         except OSError as exc:

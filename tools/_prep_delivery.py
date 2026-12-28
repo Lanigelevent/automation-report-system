@@ -21,8 +21,8 @@ except Exception:  # noqa: BLE001 — 启动期兜底，失败不影响脚本本
     pass
 
 import os
-import sys
 import shutil
+import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _DIST = os.path.join(os.path.dirname(_HERE), "dist")

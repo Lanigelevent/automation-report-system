@@ -97,6 +97,10 @@ class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: N802 - 覆写 urllib 接口
         _validate(newurl, self._allow_hosts)
+        # 不跟随 https → http 降级：初始地址已是 HTTPS 的调用方（如自动更新清单）被 302
+        # 引到同主机的明文地址 ⇒ 中间人可改写清单内容（签名指纹只护安装包本体）。
+        if urlsplit(req.full_url).scheme == "https" and urlsplit(newurl).scheme == "http":
+            raise ValueError("netguard: 拒绝 https → http 降级重定向（url=%r）" % (newurl,))
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 

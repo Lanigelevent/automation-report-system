@@ -117,6 +117,12 @@ EXPECTED_LAZY_PACKAGES = [
     ("webview", 30, "桌面外壳 pywebview（缺包 → 静默降级，版式不再一致）"),
     ("flask", 15, "本地 Web 服务（缺包 → 整个界面起不来）"),
     ("clr", 1, "pythonnet：WebView2 的 .NET 桥（缺它 → WebView2 渲染层不可用）"),
+    # 【2026-12-27 · A-37 WP-04】openpyxl 的实体加固是**条件导入**（`if DEFUSEDXML is True:`
+    # 里才 import defusedxml）⇒ 构建环境里没有它，exe 就**静默**走标准库回落：外部实体仍拒，
+    # 但内部实体会被展开（`tests/test_xml_entity_hardening.py` 量过）。此前它进包只因 dev
+    # 传递依赖「碰巧在场」；`requirements.txt` 显式声明后，这里把「进包」钉成产物级判据。
+    # 实测（2026-12-27 交付 exe v2026.12.27.1641）：10 个模块；下限取一半。
+    ("defusedxml", 5, "openpyxl 的 XML 实体加固（条件导入；缺它 → 静默回落标准库）"),
 ]
 
 # 这些**不应该**在包里：零引用却被打进来只会让 exe 变大。

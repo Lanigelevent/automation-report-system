@@ -66,7 +66,6 @@ from _wps_quiesce import quiesce_wps  # noqa: E402
 
 from monitor_tool.core.run_core import RunConfig, run_core  # noqa: E402
 
-
 BASE = os.path.join(_ROOT, "data")
 SRC_TPL = os.path.join(BASE, "汇总表.xlsm")
 SRC_DAILY = os.path.join(BASE, "日报表.xlsm")

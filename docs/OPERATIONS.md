@@ -15,7 +15,7 @@
 | Node.js | `^20.19.0 \|\| >=22.12.0`；产物**不入库** | 本机 node 可能不在 PATH（便携目录，`tools/dev.py` 自动定位）；Node 26 内置 Web Storage 会遮蔽 jsdom，`dev.py fe` 已自动注入 `--no-experimental-webstorage` |
 | WPS | 已安装且启用宏 | JSA 宏为 WPS 专有；仅真机 E2E / UAT 需要，默认门禁（纯 CPU）不需要 |
 | `data/` | 基准夹具目录，**不入库** | 全新 clone 缺失时相关套件会判红——环境缺失，不是代码缺陷；CI 由 ci.yml 注入 |
-| 外部安全工具 | gitleaks / osv-scanner / OSV 快照不在仓里，但版本与 sha256 在 `tools/external_tools.json` | `py -3 tools/_bootstrap_external_tools.py --check / --apply` 可重建 |
+| 外部安全工具 | gitleaks / osv-scanner / OSV 快照不在仓里，但版本与 sha256 在 `tools/external_tools.json`；同表还钉着测试专用的参照解析器 `lxml-ref`（只进测试子进程的 `sys.path`，**不进 venv、不进产品**） | `py -3 tools/_bootstrap_external_tools.py --check / --apply` 可重建；只修参照解析器：`--apply --only lxml-ref` |
 
 **版本号现取**：`py -3 --version`、`node --version`、`git log --oneline -1`。本页刻意不抄具体版本（会漂）。
 
@@ -127,8 +127,9 @@ cd web/frontend; npm run dev            # Vite 5173，代理 /api → 8770
 | `MONITOR_BOOTSTRAP_DEADLINE` | 不设（不过期）；外壳签发时设 `now+60s` | 注入 `web/desktop_shell.py` ‖ 校验 `web/backend/app/__init__.py` | 引导令牌绝对到期时刻（epoch 秒）；时标读不出来 = 当作过期（fail-closed） |
 | `MONITOR_BOOTSTRAP_LOOPBACK_ONLY` | 不设；外壳签发时设 `1` | 注入 `web/desktop_shell.py` ‖ 校验 `web/backend/app/__init__.py` | `1` = 引导令牌只接受本机回环兑换 |
 | `MONITOR_TRUSTED_HOSTS` | 逗号分隔主机名（默认只信回环） | `web/backend/app/api/__init__.py` | 允许局域网另一台机器访问时显式放行 |
+| `MONITOR_DEV_CORS` | 关（默认）/ `1` 打开 | `web/backend/app/api/origin.py` | 本地前端开发（Vite 5173 / 预览 4173）跨源联调 API 时显式打开；交付形态不需要 |
 | `MONITOR_MAX_UPLOAD_MB` | `50` | `web/backend/app/config.py` | 现场要传更大原始数据时（超限入口即拒，不落盘） |
-| `MONITOR_TASK_HEARTBEAT` | `5.0` 秒 | `web/backend/app/engine.py` | 任务心跳间隔 |
+| `MONITOR_TASK_HEARTBEAT` | `5.0` 秒 | `web/backend/app/engine.py` | 任务心跳间隔（四个 `MONITOR_TASK_*` 超时变量非正/非有限一律回落默认值） |
 | `MONITOR_TASK_IDLE_TIMEOUT` | `1800.0` 秒 | `web/backend/app/engine.py` | 无心跳即判死；机器很慢、任务被误判时调 |
 | `MONITOR_TASK_TIMEOUT_FLOOR` | `14400.0` 秒 | `web/backend/app/engine.py` | 任务级总超时下限 |
 | `MONITOR_TASK_TIMEOUT_CAP` | `86400.0` 秒 | `web/backend/app/engine.py` | 任务级总超时上限 |
@@ -165,6 +166,7 @@ cd web/frontend; npm run dev            # Vite 5173，代理 /api → 8770
 
 - 备份双池（每次写盘前 / 每次运行前，各自轮转，见 USAGE §11）；「模板体检 / 自动补全」**写前备份失败 ⇒ 拒绝写入**。
 - 一切落盘走 `utils/log.py::_disk_log`（自动脱敏 + 8MB 轮转）；日志路径可用 `WB_RUN_LOG` 改，不可写时永久降级到默认路径。
+- 桌面应用日志统一经 `utils/applog.py::app_logger`（stdlib `logging`）输出：处理器在 emit 时取**当前** `sys.stdout/stderr`，兼容桌面 `_StampedRedirector`（时间戳+GUI 队列+落盘）与 Web `_TeeRouter`（SSE+落盘）的动态接管；`monitor_tool.app` 设 `propagate=False` 防 root 桥重复落盘。新增桌面代码不得直接 `print`（`_verify_observability_reachable` 硬门禁）。
 - 崩溃兜底：顶层异常写 `<程序目录>/监测数据自动添加工具_崩溃日志.txt`（唯一要求用户回传的文件，写前脱敏）；致命信号转储 `logs/crash-<pid>.log`。
 - 目录整体外发前跑 `py -3 tools/_privacy_scan.py` 确认交付面干净；`data/`、`logs/`、`dist/`、`build/` 均不入库。
 
@@ -217,7 +219,7 @@ cd web/frontend; npm run dev            # Vite 5173，代理 /api → 8770
 }
 ```
 
-逐字段判据：`schema` 必须 1；版本格式 `年.月.日[.HHMM]`（数值逐段比较，缺段补 0）；`notesUrl` 必填；`installer.url` host ∈ 清单主机 ∪ `MONITOR_UPDATE_HOSTS`；`size` 正整数 ≤ 512 MB（下载逐块核对且最终相等）；`sha256` 64 位十六进制；`signature` 给了但不是对象 ⇒ 502。上限：清单 ≤ 256 KB、拉取超时 20 s、下载连续 60 s 无数据才超时。
+逐字段判据：`schema` 必须 1；版本格式 `年.月.日[.HHMM]`（数值逐段比较，缺段补 0）；`notesUrl` 与 `installer.url` 的 host 均须 ∈ 清单主机 ∪ `MONITOR_UPDATE_HOSTS`；`size` 正整数 ≤ 512 MB（下载逐块核对且最终相等）；`sha256` 64 位十六进制；`signature` 给了但不是对象 ⇒ 502。上限：清单 ≤ 256 KB、拉取超时 20 s、下载连续 60 s 无数据才超时。
 
 **界面语义（检查 ≠ 下载 ≠ 安装）**：下载前端窗口 10 分钟；「退出时安装」body 必须 `{"confirm": true}`，服务端置真前再复核（存在/大小/SHA256/签名）；取消先删标记再删安装包；坏记录（`broken`）与文件被清理都禁用安装并显示原因。
 
@@ -240,7 +242,7 @@ py -3 tools/_gen_release_artifacts.py --update-manifest \
 
 ⚠ **静默安装必须带 `/FORCECLOSEAPPLICATIONS`**：缺它时安装器对"无法自动关闭占用程序"默认 Abort、**退出码仍 0**、什么都没装（2026-10-31 真机升级轮实测）。此开关会结束**任何**占用目标文件的进程。
 
-⚠ **仍未真跑的边界**：① 以 `.1716` 或后续版为 `latest` 的那一轮整链；② 非管理员、多用户共享机器；③ 叶证书到期/吊销后已下载未安装的旧包复验。三条只能发版时顺带补（TODO A-4）。
+⚠ **仍未真跑的边界**：① 以 `.1716` 或后续版为 `latest` 的那一轮整链；② 非管理员、多用户共享机器；③ 叶证书到期/吊销后已下载未安装的旧包复验。三条属发版窗口才能补验的边界（不是工程待办）。
 
 排障表见 [TROUBLESHOOTING.md](TROUBLESHOOTING.md) §5。
 
@@ -252,11 +254,80 @@ py -3 tools/_gen_release_artifacts.py --update-manifest \
 - 本机签名：`py -3 tools/dev.py build --sign` 或 `dev.py sign`（叶证书在 `CurrentUser\My` 时自动走 `/sha1`，argv 无口令）；`--verify-only` 只核对；退出码 fail-closed。
 - 完整操作手册（材料/接线/runner 前置/本地发版/客户端部署/轮换/排障/三步逐步执行清单）：`records/archive-2026-12-03-doc-restructure/签名与根证书部署.md`（历史快照）。
 
+### 10.1 签名材料与灾难恢复（A-37 · WP-10，2026-12-28）
+
+> 审查 R2-9：开发机 = self-hosted runner = 签名机 = 真机测试台（单机集中），而私钥备份 / 灾难恢复 / 换机迁移没有成文指引。
+> 本节是**现行运维口径**（命令与判据以 `tools/make_signing_cert.py` / `tools/sign_dist.py` 为准；历史细节见上条归档手册）。
+
+**① 材料清单（全部不入库；`.gitignore` 已兜底，但兜底不是许可）**
+
+| 材料 | 是什么 | 在用位置 / 通道 | 丢失后果 |
+|---|---|---|---|
+| `ca.key` | 根 CA 私钥（RSA 3072） | `%USERPROFILE%\monitor-signing\`（**离线保管**） | 无法再签新叶证书 / 无法轮换同根；泄漏 = 可冒充发布者 |
+| `ca.cer` | 根 CA 公钥证书 | 同目录；客户端/runner 部署信任用 | 新机无法部署根信任 |
+| `signing.key` / `signing.csr` | 叶证书私钥 / 请求 | 同目录 | 只需重生成叶证书（CA 在即可） |
+| `signing.cer` | 叶证书（EKU=codeSigning） | 同目录 | 同上 |
+| `signing.pfx` | 叶证书 + 私钥 + 链（密码保护） | 同目录；**CI 用**经 base64 存 Gitea Secret `SIGN_CERT_BASE64` | CI 签名步失败（fail-closed） |
+| PFX 口令 | 保护 PFX / Secret 的口令 | 只走环境变量 / 密码保管处（**绝不进 argv、日志、仓库**） | PFX 无法导入 |
+
+- 本机在用形态（2026-12-27 现场页）：叶证书在 `CurrentUser\My`，`SIGN_CRED_FORM=KEYSTORE`，口令在
+  `%USERPROFILE%\monitor-signing\`（**绝不打印/入库**）；叶证书 SHA1 指纹 `EA8E28D3FEB0374A0881E1C644D179B756A6E981`
+  （与 `ci.yml` 的 `SIGN_EXPECT_THUMBPRINT` 同源）至 2029-10-31。
+- 只读核对：`py -3 tools/make_signing_cert.py --out %USERPROFILE%\monitor-signing --check`（打印指纹，不打印口令）。
+
+**② 权威备份位置（现行要求）**
+
+- **至少两份离线副本**（不同物理介质/位置）：一份存 `ca.key` + 全部材料，另一份存 `ca.key` + `signing.pfx`；
+  **PFX 口令与备份介质分开保管**（如密码管理器），任何一份单独丢失不导致泄漏。
+- Gitea Secrets `SIGN_CERT_BASE64` / `SIGN_CERT_PASSWORD` 只是 **CI 的在用通道，不是备份**；
+  轮换后必须同批更新 Secrets 与离线副本。
+- 备份介质清单只记「介质编号 / 存放位置 / 最后核对日期 / 证书指纹」，**不记口令**；
+  备份本身按最小必要分发，不走仓库 / IM / 邮件明文传私钥。
+
+**③ 恢复步骤（换机 / 材料丢失 / 重装系统）**
+
+1. 从离线备份拷回 `monitor-signing/` 五件套（`ca.cer` / `signing.cer` / `signing.key` / `signing.csr` / `signing.pfx`；
+   若同时丢 `signing.*` 但 `ca.key` 在 ⇒ 用 `make_signing_cert.py --force` 重签叶证书，客户端**无需**重装根）。
+2. 只读核对：`py -3 tools/make_signing_cert.py --out <恢复目录> --check`（链校验 `: OK` + 指纹与发布说明登记一致）。
+3. 恢复本机签名凭据（二选一）：
+   - 导入 PFX 到 `CurrentUser\My`（默认走 `/sha1`，argv 无口令）后设 `SIGN_CERT_FILE` + `SIGN_EXPECT_THUMBPRINT`；
+   - 或直接 `set SIGN_CERT_PASSWORD=<口令>` + `dev.py sign --cert <...>\signing.pfx --expect-thumbprint <SHA1>`。
+4. 换机/新 runner 还必须：`LocalMachine\Root` 部署 `ca.cer`（管理员执行 `tools\install_internal_ca.ps1 -CertPath ca.cer`）；
+   Gitea Secrets 重填 `SIGN_CERT_BASE64` / `SIGN_CERT_PASSWORD`、变量 `SIGN_ENABLED=true`。
+5. 行为验收（不是看配置文件）：`py -3 tools/dev.py sign --verify-only` 对现有产物验签 rc=0；
+   真实发版后按 §8 做 **UAC 静默安装读回**（安装目录内 exe 的 `Get-AuthenticodeSignature` = Valid 且 sha 与 `dist/` 一致）。
+
+**④ 轮换与吊销**
+
+- 叶证书 3 年：到期前 60 天用**同一 CA** 重签并换 PFX/Secret；旧安装包带 RFC3161 时间戳仍有效。
+- 根 CA 10 年：换根 = 所有客户端重新部署根证书；非必要不换。
+- 私钥泄漏：① 立即删 Secrets、置 `SIGN_ENABLED=false` 停用 ② 生成新 CA/叶证书 ③ 客户端 `-Uninstall` 旧根并部署新根 ④ 发布说明写明指纹变更。
+  内部 CA 无 CRL/OCSP，**吊销 = 换根 + 通知**（方案 C 固有边界，B-4 维持内部 CA）。
+
+**⑤ 恢复演练留痕**
+
+- 2026-12-28（A-37 · WP-10）已在**隔离临时目录**完成一次「生成 → 模拟备份 → 删材料 → 从备份恢复 → `--check` 链校验 + 指纹比对」演练
+  （未触碰在用 `monitor-signing` 与证书库）；命令与读数记入 `records/开发日志.md` §535 与该日 `memory/会话日志/`。
+- 演练节奏：每次换机 / 轮换后跑一次；每 6 个月复核离线备份可读（记「最后核对日期」）。
+
+**⑥ 线下核对清单（维护者执行；2026-12-28 维护者拍板后补）**
+
+> 目的：把「真实离线备份介质与口令保管」从“未线下登记”变成可核对。清单不要求、也不允许把口令或私钥内容写进本文件、聊天或仓库。
+
+- [ ] 1. 在用材料只读核对：`py -3 tools/make_signing_cert.py --out %USERPROFILE%\monitor-signing --check`，确认链校验 `: OK` 与叶证书指纹 `EA8E28D3FEB0374A0881E1C644D179B756A6E981` 一致。
+- [ ] 2. 离线副本 A：复制 `ca.key` + 五件套（`ca.cer` / `signing.cer` / `signing.key` / `signing.csr` / `signing.pfx`）到加密/离线介质 A；记录介质编号与存放位置（**不记口令**）。
+- [ ] 3. 离线副本 B：复制 `ca.key` + `signing.pfx` 到第二份**不同物理介质/位置** B；记录介质编号与存放位置（**不记口令**）。
+- [ ] 4. 口令托管：确认 PFX 口令（与 `SIGN_CERT_PASSWORD` / Gitea Secret 同源）保存在与备份介质分离的密码保管处；不抄进介质、仓库、聊天或发布说明。
+- [ ] 5. 恢复抽验（推荐）：把副本 A、B 分别拷到**临时目录**，执行 `make_signing_cert.py --out <临时目录> --check` 核对链校验与指纹；完成后删除临时目录，不触碰在用证书库。
+- [ ] 6. 登记：只把「介质编号 / 存放位置 / 最后核对日期 / 证书指纹」写进维护者线下介质台账（不入库；**绝不写口令/私钥**）。
+- [ ] 7. 回执：完成后告知助手「已按清单完成」+ 介质 A/B 编号、最后核对日期、指纹是否一致；助手据实记入记录，未完成前保持“未线下登记”的诚实边界。
+
 ## 11. CI 编排（`.gitea/workflows/ci.yml`）
 
 - push 触发：`gate-test` / `gate-static` / `gate-frontend` / `quick-gate`（三者互相无 `needs`，同一 runner 上可能并发 ⇒ 墙钟类用例必须留余量）。
 - `release-gate`（构建 + 签名 + 真机 E2E + 打包校验）只在 `workflow_dispatch` 或夜间定时运行 ⇒ **push 的绿不等于签名/真机验过**。
 - runner 是**共享**的（还跑别的仓）；依赖墙钟的用例超时先查签名与同机并发，别直接当"我的改动炸了"。
+- `gate-test` 在统一测试门禁前经 `tools/ci_bootstrap_lxml.py` 自举外置参照解析器 `lxml-ref`（WP-04b，双哈希校验；失败即阻断）⇒ 外置 DTD 活性自证在 CI 上真跑。
 - runner 由 `GiteaRunnerGuard` 每 5 分钟守护重拉；只读诊断 `py -3 tools/runner_guard.py [--status]`。🔴 **不要 `taskkill /im gitea-runner.exe`**（本机两套注册共用映像名，会带走正在跑活的实例）。
 
 ## 12. 明确禁令

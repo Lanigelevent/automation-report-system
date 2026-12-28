@@ -27,11 +27,10 @@ for p in (_ROOT, os.path.join(_ROOT, "src"), os.path.join(_ROOT, "tests")):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-import openpyxl  # noqa: E402
-
 import _e2e_fixture as fx  # noqa: E402
-
+import openpyxl  # noqa: E402
 import verify_random_inject_equivalence as eq  # noqa: E402
+
 from monitor_tool.core import random_inject as ri  # noqa: E402
 
 FAILS = []

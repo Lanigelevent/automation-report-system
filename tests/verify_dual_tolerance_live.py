@@ -54,7 +54,6 @@ from _wps_quiesce import quiesce_wps  # noqa: E402
 
 from monitor_tool.core.run_core import RunConfig, run_core  # noqa: E402
 
-
 TPL = os.path.join(_ROOT, "data", "templates", "模板.xlsm")
 DAILY = os.path.join(_ROOT, "data", "日报表.xlsm")
 SHEET = "地表垂直位移"
@@ -169,6 +168,7 @@ def check_structure(tpl: str) -> list[str]:
     bad: list[str] = []
     try:
         import openpyxl
+
         from monitor_tool.core.random_inject import template_dimensions
     except Exception as exc:  # noqa: BLE001 - 环境缺失要如实报，不得静默放行
         return ["结构层判定不可用（%s: %s）" % (type(exc).__name__, exc)]

@@ -359,7 +359,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--file", default=DEFAULT, help="A 臂（默认取已跑过工具的样本表）")
     ap.add_argument("--compare", default=None, help="B 臂；给出则做两臂逐格对照（P1 验收）")
+    ap.add_argument("--min-cells", type=int, default=MIN_CELLS,
+                    help="覆盖下限（默认 %d；小模板夹具可显式下调）" % MIN_CELLS)
     args = ap.parse_args(argv)
+    min_cells = args.min_cells
 
     if args.selftest:
         rc = _selftest()
@@ -403,8 +406,8 @@ def main(argv: list[str] | None = None) -> int:
             _lib.bad(d)
         if diffs:
             _lib.bad("两臂公式形态不一致 ⇒ P1 写入与宏不等价")
-        elif len(sa) < MIN_CELLS:
-            _lib.bad("签名格数太少（%d ⇒ 下限 %d）⇒ 对照形同虚设" % (len(sa), MIN_CELLS))
+        elif len(sa) < min_cells:
+            _lib.bad("签名格数太少（%d ⇒ 下限 %d）⇒ 对照形同虚设" % (len(sa), min_cells))
         else:
             _lib.ok("两臂公式形态逐格一致（%d 格）" % len(sa))
         return _lib.rc()
@@ -422,8 +425,8 @@ def main(argv: list[str] | None = None) -> int:
         _lib.bad(s)
     if diffs:
         _lib.bad("共 %d 处公式形态与 MF_FixRateFormula 的规则不一致" % diffs)
-    elif cells < MIN_CELLS:
-        _lib.bad("只核到 %d 格（下限 %d）⇒ 本判据形同虚设" % (cells, MIN_CELLS))
+    elif cells < min_cells:
+        _lib.bad("只核到 %d 格（下限 %d）⇒ 本判据形同虚设" % (cells, min_cells))
     elif sheets_ok < MIN_SHEETS:
         _lib.bad("只有 %d 张表反解成功（下限 %d）⇒ 覆盖太窄" % (sheets_ok, MIN_SHEETS))
     else:

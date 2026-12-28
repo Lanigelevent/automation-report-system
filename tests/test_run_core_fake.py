@@ -113,19 +113,21 @@ import pytest  # noqa: E402
 from _win32_stub import install_inert_win32, restore_inert_win32  # noqa: E402
 
 import monitor_tool.core.run_core as _rc  # noqa: E402  （阶段锚点用：monkeypatch 外部副作用点）
-    # 【§99 行数债轮 · 2026-10-24】T1 平移链已搬到 core/run_shift.py。
-    #   ⚠ **打桩目标是「名字被解析的那个模块的命名空间」**，不是「函数定义在哪」。
-    # 【§101 行数债轮 · 2026-10-24】单趟执行链已搬到 core/run_single.py ⇒
-    #     · `_run_single`（`_prefill_na_before_macro` 的**调用点**）与 `_drain_alerts`
-    #       （`_try_handle_wps_alert` 的**调用点**）现在都在 **run_single** 的命名空间里
-    #       解析 ⇒ 这两个打桩点必须打在 `_rs`；打在 `_rc` 上是**空转**（射针不响 ⇒
-    #       用例"看着绿、实际没被打桩"）。
-    #   ⇒ `_rc` / `_shift` 上的旧打桩**仍保留**：将来若改写调用方式，打桩不失效。
-import monitor_tool.core.run_shift as _shift  # noqa: E402  （【§99】平移链的生产模块：链内调用在这里解析）
-import monitor_tool.core.run_single as _rs  # noqa: E402  （【§101】单趟执行链：链内调用在这里解析）
+
 # 【§103 行数债轮 · 2026-10-24】会话生命周期搬到 core/run_session.py ⇒ 开簿链
 #   （`_file_is_locked` / `check_scale_budget` 等）在**它**的命名空间里解析 ⇒ 打桩打这里。
 import monitor_tool.core.run_session as _rsn  # noqa: E402  （【§103】会话生命周期：链内调用在这里解析）
+
+# 【§99 行数债轮 · 2026-10-24】T1 平移链已搬到 core/run_shift.py。
+#   ⚠ **打桩目标是「名字被解析的那个模块的命名空间」**，不是「函数定义在哪」。
+# 【§101 行数债轮 · 2026-10-24】单趟执行链已搬到 core/run_single.py ⇒
+#     · `_run_single`（`_prefill_na_before_macro` 的**调用点**）与 `_drain_alerts`
+#       （`_try_handle_wps_alert` 的**调用点**）现在都在 **run_single** 的命名空间里
+#       解析 ⇒ 这两个打桩点必须打在 `_rs`；打在 `_rc` 上是**空转**（射针不响 ⇒
+#       用例"看着绿、实际没被打桩"）。
+#   ⇒ `_rc` / `_shift` 上的旧打桩**仍保留**：将来若改写调用方式，打桩不失效。
+import monitor_tool.core.run_shift as _shift  # noqa: E402  （【§99】平移链的生产模块：链内调用在这里解析）
+import monitor_tool.core.run_single as _rs  # noqa: E402  （【§101】单趟执行链：链内调用在这里解析）
 
 # T1「宏期 MANUAL + 预平移」自 2026-10-20 起**生产默认开启**（前置与证据见
 # run_core.T1_MACRO_MANUAL_ENABLED 注释）。本套件**不修改**这个全局：启用态用例直接
@@ -935,6 +937,7 @@ def test_s0b_unpatched_macro_rejected_before_start_app(tmp_path):
     # 故不要求锚点完好。
     backups_dir = os.path.join(root, "data", "backups")
     from _macro_prepatch_fixture import describe_rejections, pick_prepatch_backup
+
     from monitor_tool.core import template_patch as _tp_sel
     pick = pick_prepatch_backup(backups_dir, _tp_sel, require_repatchable=False)
     src = pick["path"]
@@ -3582,3 +3585,69 @@ def test_run_record_ok_reflects_fatal_error_not_just_result_presence(tmp_path, m
     assert records, "致命失败路径也要写运行记录（否则审计缺一段）"
     assert records[-1]["ok"] is False, (
         "致命失败不得被记成 ok=True；实际=%r" % (records[-1],))
+
+
+# ================ 2026-12-25 审查轮：启动清理与开簿前写盘保护 ================
+def test_startup_exception_after_start_app_still_winds_down(tmp_path, monkeypatch):
+    """start_app 之后、主执行块之前的装配异常也必须走 _wind_down 收尾。
+
+    判别力：去掉启动装配段的 try/except ⇒ `_wind_down` 不会被调用（WPS 残留/看门狗泄漏）。
+    """
+    from monitor_tool.core import run_core as rc
+
+    tpl, _daily = _make_files(tmp_path)
+    hooks = FakeHooks()
+    winds = []
+    monkeypatch.setattr(rc, "_wind_down",
+                        lambda app, result, stop_all, watch_all: winds.append(app))
+
+    def _boom(app, paths):
+        raise RuntimeError("模拟句柄探查失败")
+
+    monkeypatch.setattr(rc, "_get_wps_pids", _boom)
+    err, _hooks, _out = _run_quiet(
+        template_path=tpl, macro="MF_AppendNextDateColumn",
+        config_values={}, sheet_values={}, config_label_map={},
+        daily_path=None, export_pdf=False, rounds=1, hooks=hooks)
+    assert isinstance(err, RuntimeError) and "模拟句柄探查失败" in str(err), err
+    assert winds == [hooks.app], "启动段异常必须调用 _wind_down 收尾（实际 %r）" % (winds,)
+
+
+def test_autofill_skipped_when_template_open_in_wps(tmp_path, monkeypatch):
+    """模板已在 WPS 实例打开 ⇒ 跳过开簿前模块自动补全（避免被 wb.Save 旧态覆盖）。"""
+    from monitor_tool.core import run_core as rc
+
+    tpl, _daily = _make_files(tmp_path)
+    hooks = FakeHooks()
+    monkeypatch.setattr(rc, "_find_open_workbook", lambda app, path: object())
+    called = []
+    monkeypatch.setattr(rc, "_autofill_modules",
+                        lambda *a, **k: called.append(1) or {})
+    err, _hooks, _out, res = _run_quiet_res(
+        template_path=tpl, macro="MF_AppendNextDateColumn",
+        config_values={}, sheet_values={}, config_label_map={},
+        daily_path=None, export_pdf=False, rounds=1, hooks=hooks)
+    _no_exception(err)
+    assert not called, "已在 WPS 打开的模板不得在开簿前写盘补全"
+    assert any("模块自动补全" in w for w in res.template_warnings), res.template_warnings
+
+
+def test_macro_repatch_skipped_when_template_locked(tmp_path, monkeypatch):
+    """模板被占用/已在 WPS 打开 ⇒ 跳过开簿前宏自动重打并把原因挂进结果。"""
+    from monitor_tool.core import run_core as rc
+    from monitor_tool.core import template_patch as tp
+
+    tpl, _daily = _make_files(tmp_path)
+    hooks = FakeHooks()
+    monkeypatch.setattr(rc, "check_macro_current", lambda path: "缺少补丁标记")
+    monkeypatch.setattr(rc, "_file_is_locked", lambda path: True)
+    called = []
+    monkeypatch.setattr(tp, "patch_template", lambda path: called.append(1) or {})
+    err, _hooks, _out, res = _run_quiet_res(
+        template_path=tpl, macro="MF_AppendNextDateColumn",
+        config_values={}, sheet_values={}, config_label_map={},
+        daily_path=None, export_pdf=False, rounds=1, hooks=hooks)
+    _no_exception(err)
+    assert not called, "被占用的模板不得在开簿前写盘打补丁"
+    assert res.macro_repatch_done is False
+    assert "跳过" in (res.macro_repatch_error or ""), res.macro_repatch_error

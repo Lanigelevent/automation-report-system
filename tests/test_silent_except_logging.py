@@ -271,7 +271,7 @@ def _boom(exc):
 
 # ---------- 0. 夹具自检：重定向本身必须生效（否则下面全是假绿） ----------
 
-def test_disk_log_capture_redirects_to_tmp(disk_log_capture):
+def test_disk_log_capture_redirects_to_tmp(disk_log_capture):  # noqa: F811  # pytest 夹具：形参按名注入，与上面的夹具函数同名是有意的
     """``_disk_log`` 必须写到夹具指定的那个文件，且 ``clear()`` 之后只看得到新写入。
 
     这是**元守卫**：若生产侧改了 ``run_log_path()`` 的解析口径（不再读
@@ -293,7 +293,7 @@ def test_disk_log_capture_redirects_to_tmp(disk_log_capture):
 
 # ---------- 1. [设置] core：偏好路径脱敏失败 = 账号名无声泄漏 ----------
 
-def test_settings_collapse_user_failure_reaches_disk_log(disk_log_capture, monkeypatch):
+def test_settings_collapse_user_failure_reaches_disk_log(disk_log_capture, monkeypatch):  # noqa: F811  # pytest 夹具：形参按名注入，与上面的夹具函数同名是有意的
     """``_collapse_user`` 的路径折叠抛错 → 绝对路径（含 ``C:\\Users\\<用户名>``）
     原样写进 ``settings.json``；该文件会随 bug 报告外发 / 云同步，静默即无声泄漏。
 
@@ -321,7 +321,7 @@ def test_settings_collapse_user_failure_reaches_disk_log(disk_log_capture, monke
 # ---------- 2. [设置] core：损坏偏好文件留档失败 ----------
 
 def test_settings_corrupt_backup_failure_reaches_disk_log(
-        disk_log_capture, monkeypatch, tmp_path):
+        disk_log_capture, monkeypatch, tmp_path):  # noqa: F811  # pytest 夹具：形参按名注入，与上面的夹具函数同名是有意的
     """``settings.json`` 损坏 → 读失败 → ``.corrupt`` 留档**也失败**（源文件仍在）。
 
     代表：core 层「故障已发生、但留档这一层也失败」——用户事后无从判断
@@ -342,7 +342,7 @@ def test_settings_corrupt_backup_failure_reaches_disk_log(
 
 # ---------- 3. [识别] core：openpyxl 取表对象失败 = 对账假绿（头号红线） ----------
 
-def test_recog_iter_sheets_openpyxl_failure_reaches_disk_log(disk_log_capture):
+def test_recog_iter_sheets_openpyxl_failure_reaches_disk_log(disk_log_capture):  # noqa: F811  # pytest 夹具：形参按名注入，与上面的夹具函数同名是有意的
     """``template_recog._iter_sheets`` 取不到工作表对象 → 该表不参与识别与对账。
 
     代表：core 识别层「表清单是下游的权威集合」。少一张表 → 对账少核一张 →
@@ -371,7 +371,7 @@ def test_recog_iter_sheets_openpyxl_failure_reaches_disk_log(disk_log_capture):
 
 # ---------- 4. [识别] core：COM 取表失败 / 取表名失败（两处） ----------
 
-def test_recog_iter_sheets_com_failure_reaches_disk_log(disk_log_capture):
+def test_recog_iter_sheets_com_failure_reaches_disk_log(disk_log_capture):  # noqa: F811  # pytest 夹具：形参按名注入，与上面的夹具函数同名是有意的
     """同一函数的 COM 分支两处留痕：逐表查询抛错、取表名抛错。
 
     ⚠ 这是**纯内存替身**（一个带 ``Worksheets.Count`` 与 ``__call__`` 的假对象），
@@ -409,7 +409,7 @@ def test_recog_iter_sheets_com_failure_reaches_disk_log(disk_log_capture):
 
 # ---------- 5. [保全] core：宏部件抽取失败 = 用无宏文件覆盖原文件 ----------
 
-def test_macro_parts_extract_failure_reaches_disk_log(disk_log_capture):
+def test_macro_parts_extract_failure_reaches_disk_log(disk_log_capture):  # noqa: F811  # pytest 夹具：形参按名注入，与上面的夹具函数同名是有意的
     """``_capture_wps_macro_parts`` 整包读不出来 → parts 为空 → 回注函数直接 return，
     而调用方末尾照样 ``os.replace(tmp, path)`` —— **用无宏文件覆盖掉原文件**。
 
@@ -427,7 +427,7 @@ def test_macro_parts_extract_failure_reaches_disk_log(disk_log_capture):
 
 # ---------- 6. [pdf] wps：导出目录列不出来 -> 排障被指向 WPS（误导） ----------
 
-def test_pdf_scan_dir_failure_reaches_disk_log(disk_log_capture, tmp_path):
+def test_pdf_scan_dir_failure_reaches_disk_log(disk_log_capture, tmp_path):  # noqa: F811  # pytest 夹具：形参按名注入，与上面的夹具函数同名是有意的
     """``_scan_dir_for_new_pdf`` 的 ``os.listdir`` 失败 → 返回 None，上层报成
     「导出后未找到有效的 PDF」——把用户指向 WPS，而真因可能是目录压根列不出来。
 
@@ -445,7 +445,7 @@ def test_pdf_scan_dir_failure_reaches_disk_log(disk_log_capture, tmp_path):
 
 # ---------- 7. [窗口] wps：顶层窗口枚举失败 = 看门狗作用域被静默缩小 ----------
 
-def test_get_wps_pids_enum_failure_reaches_disk_log(disk_log_capture, monkeypatch):
+def test_get_wps_pids_enum_failure_reaches_disk_log(disk_log_capture, monkeypatch):  # noqa: F811  # pytest 夹具：形参按名注入，与上面的夹具函数同名是有意的
     """``_get_wps_pids`` 里 ``EnumWindows`` 失败 ⇒ pids 只剩 COM 实例自己的 pid，
     外壳进程 wps.exe 承载的弹窗**全部漏收** —— 正是 K11 要根治的 app.Run 永久阻塞，
     且与「本次只匹配到一个 WPS 窗口」在返回值上不可区分。
@@ -467,7 +467,7 @@ def test_get_wps_pids_enum_failure_reaches_disk_log(disk_log_capture, monkeypatc
 
 # ---------- 8. [窗口] wps：限频留痕本身是值得钉住的行为 ----------
 
-def test_warn_throttled_logs_once_per_window(disk_log_capture, monkeypatch):
+def test_warn_throttled_logs_once_per_window(disk_log_capture, monkeypatch):  # noqa: F811  # pytest 夹具：形参按名注入，与上面的夹具函数同名是有意的
     """看门狗每 0.1s 扫一遍全部顶层窗口 —— 不限频的话一次句柄批量失效就会刷出
     上千行，把真正的告警淹掉。故按 key 限频：**只落第一行**。
 
@@ -499,7 +499,7 @@ def test_warn_throttled_logs_once_per_window(disk_log_capture, monkeypatch):
 # ---------- 9. [pdf] wps：限频按 key，且跨模块互不牵连 ----------
 
 def test_warn_throttled_keys_are_independent_across_modules(
-        disk_log_capture, monkeypatch):
+        disk_log_capture, monkeypatch):  # noqa: F811  # pytest 夹具：形参按名注入，与上面的夹具函数同名是有意的
     """``wps_pdf`` 直接从 ``wps_window`` 导入 ``_warn_throttled``（跨模块共用同一张
     限频表）。导出对话框在 0.3~0.5s 的轮询里被反复枚举，看门狗也每 0.1s 扫一遍 ——
     两者都是热路径，**必须按 key 各限各的**：共用一个 key 会让其中一方彻底静默。
@@ -535,7 +535,7 @@ def test_warn_throttled_keys_are_independent_across_modules(
 
 # ---------- 10. [拖放] ui：拖放启用失败（自引入起从未生效的那类） ----------
 
-def test_drop_target_failure_reaches_disk_log(disk_log_capture):
+def test_drop_target_failure_reaches_disk_log(disk_log_capture):  # noqa: F811  # pytest 夹具：形参按名注入，与上面的夹具函数同名是有意的
     """``_enable_drop_target`` 失败 ⇒ 该控件无拖放，用户却以为「拖进来就行」。
 
     修复前的形态是「try: print(...) except: pass」：print 在交付形态下不可达
@@ -604,7 +604,7 @@ def _load_shell():
 
 
 def test_stdio_guard_reconfigure_failure_reaches_disk_log(
-        disk_log_capture, monkeypatch):
+        disk_log_capture, monkeypatch):  # noqa: F811  # pytest 夹具：形参按名注入，与上面的夹具函数同名是有意的
     """``_install_stdio_guard`` 的 ``stream.reconfigure(errors="replace")`` 失败。
 
     该防护的点名后果正是：控制台打印 ``⚠`` 这类 GBK 不可编码字符时抛
@@ -631,7 +631,7 @@ def test_stdio_guard_reconfigure_failure_reaches_disk_log(
 
 
 def test_stdio_guard_blackhole_failure_reaches_disk_log(
-        disk_log_capture, monkeypatch):
+        disk_log_capture, monkeypatch):  # noqa: F811  # pytest 夹具：形参按名注入，与上面的夹具函数同名是有意的
     """同一函数的另一条 A 类分支：``sys.stdout is None``（console=False 形态）
     且 ``open(os.devnull)`` 也失败 → 黑洞流建不出来，后续 print 必抛异常。
 

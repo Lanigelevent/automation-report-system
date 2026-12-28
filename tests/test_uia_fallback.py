@@ -546,7 +546,7 @@ def test_via_uia_clicks_when_button_is_findable(monkeypatch):
     name = wp.GENERATE_BUTTON_NAMES[0]
     button = FakeCtrl(name=name)
     dlg = FakeCtrl(name="dlg", ctype=FakeAuto.ControlType.WindowControl, children=[button])
-    env = _pdf_env(monkeypatch, auto=FakeAuto())
+    _pdf_env(monkeypatch, auto=FakeAuto())
     assert wp._click_export_button_via_uia(dlg) is True
     assert button.clicks == 1
 
@@ -636,7 +636,7 @@ def test_via_uia_reports_failure_instead_of_pretending(monkeypatch):
 
     dlg = FakeCtrl(name="dlg", hwnd=50, children=[])
     auto = FakeAuto(by_handle={50: dlg})
-    env = _pdf_env(monkeypatch, auto=auto)
+    _pdf_env(monkeypatch, auto=auto)
     called = []
     monkeypatch.setattr(wp, "_click_export_button_fallback",
                         lambda hwnd, a: called.append(hwnd) or True)
@@ -648,7 +648,7 @@ def test_via_uia_reports_failure_instead_of_pretending(monkeypatch):
     assert wp._click_export_button_via_uia(dlg, timeout=1) is False
 
 
-def test_dismiss_via_uia_only_touches_in_scope_windows(monkeypatch):
+def test_dismiss_via_uia_only_touches_in_scope_windows(monkeypatch, capsys):
     """关闭弹窗：只认 `WindowControl`、标题命中、且**在作用域内**的窗口。
 
     ⚠ 判错后果（SEC-01 那一族）：`except`/`ctype`/关键字任一反转 ⇒ 要么关不掉真弹窗，
@@ -665,13 +665,13 @@ def test_dismiss_via_uia_only_touches_in_scope_windows(monkeypatch):
     assert wp._dismiss_dialog_via_uia(["完成"], pid_set={1234}) is True
     assert btn.clicks == 1
 
-    # 不在作用域内 ⇒ 绝不点，且要留痕
+    # 不在作用域内 ⇒ 绝不点，且要留痕（C-1 起经 monitor_tool.app logger 输出到当前 stdout）
     btn.clicks = 0
-    out = []
-    monkeypatch.setattr("builtins.print", lambda *a, **k: out.append(" ".join(map(str, a))))
+    capsys.readouterr()
     assert wp._dismiss_dialog_via_uia(["完成"], pid_set={999}) is False
     assert btn.clicks == 0, "跨会话窗口绝不能被关"
-    assert any("跳过非本次会话" in line for line in out), out
+    out = capsys.readouterr().out
+    assert "跳过非本次会话" in out, out
     env
 
 
@@ -916,7 +916,7 @@ def test_fallback_does_not_refresh_control_without_handle(monkeypatch):
     desktop = FakeCtrl(name="desktop", children=[FakeCtrl(name=wp.GENERATE_BUTTON_NAMES[0])])
     stale = FakeCtrl(name="stale", hwnd=0, children=[])
     auto = FakeAuto(by_handle={0: desktop})
-    env = _pdf_env(monkeypatch, auto=auto)
+    _pdf_env(monkeypatch, auto=auto)
     monkeypatch.setattr(wp, "_click_export_button_fallback",
                         lambda hwnd, a: False)
     assert wp._click_export_button_via_uia(stale, timeout=0.01) is False

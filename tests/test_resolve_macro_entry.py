@@ -26,8 +26,8 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-from monitor_tool.core import template_recog as tr  # noqa: E402
 from monitor_tool.core import template_patch as tm  # noqa: E402
+from monitor_tool.core import template_recog as tr  # noqa: E402
 from monitor_tool.core.constants import MACRO_DEFAULT  # noqa: E402
 
 

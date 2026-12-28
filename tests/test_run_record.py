@@ -207,8 +207,9 @@ def test_record_write_failure_does_not_break_the_run(tmp_path, monkeypatch) -> N
     ⚠ 失败必须**留痕**：断言的是 ``_disk_log`` 通道（exe 内 print 不可见，
     那是守卫 ``_verify_observability_reachable`` 管的"空洞诊断留痕"）。
     """
-    from monitor_tool.core import run_core as _rc_mod
     from test_run_core_fake import _no_exception, _rich_setup, _run_quiet_res
+
+    from monitor_tool.core import run_core as _rc_mod
 
     tpl, _daily, _cfg, hooks = _rich_setup(tmp_path)
     logs: list[str] = []

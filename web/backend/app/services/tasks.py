@@ -27,9 +27,10 @@ import os
 import threading
 
 from .. import config, pathguard
-from ..engine_modes import ENGINE_SIMULATED, busy_message, is_simulated, max_concurrent
+from ..engine_modes import ENGINE_COM, ENGINE_SIMULATED, busy_message, is_simulated, max_concurrent
 from ..params import BadRandomParams, _clean_run_params
 from ..status_labels import is_running
+from ..store import now_iso
 
 # 任务创建闸门（2026-10-04 R1 竞态根治）：「查忙 → create_task → 登记运行时」必须
 # 在同一临界区内完成。原先查忙与创建之间无锁，两个几乎同时的 POST /tasks 可各自
@@ -56,13 +57,8 @@ class TaskCreateError(Exception):
         self.status = status
 
 
-def create_task(ctx: dict, body: dict) -> dict:
-    """校验 + 受理一次任务的创建，返回**已落库**的任务记录（路由回 202）。
-
-    参数 ``ctx`` 是 ``app.extensions['monitor']``（store / registry / engine），
-    ``body`` 是已解析的 JSON 请求体。失败抛 ``TaskCreateError``。
-    """
-    store = ctx["store"]
+def _resolve_dataset_and_template_id(store, body) -> tuple[dict, str]:
+    """解析 datasetId（给了就必须存在）并返回 (ds, template_id)；无批次时 ds 为 {}。"""
     ds_id = (body.get("datasetId") or "").strip()
     ds = store.dataset(ds_id) if ds_id else None
     if ds_id and not ds:
@@ -76,13 +72,22 @@ def create_task(ctx: dict, body: dict) -> dict:
         # ⇒ 落地用户手册 §一·二 的主线："已有汇总表+日报表，只想追加一期并出 PDF"。
         ds = {}
     template_id = body.get("templateId") or ""
-    engine = ctx["engine"]
+    return ds, template_id
+
+
+def _resolve_engine(store, engine):
+    """演练模式（preferSimulation）：即使检测到真实 WPS 也降级为沙箱模拟。"""
     # 演练模式（客户评审 P1-7）：设置页开启后，即便检测到真实 WPS 也按沙箱模拟执行。
     # 引擎对象相应降级，使 TaskRuntime / 任务记录 / 串行化判定全线一致。
     if bool(store.settings().get("preferSimulation")) and not is_simulated(engine.mode):
         engine = dataclasses.replace(
             engine, mode=ENGINE_SIMULATED, available=False,
             reason="已开启演练模式（设置页）：不驱动真实 WPS、不写真实汇总表")
+    return engine
+
+
+def _validate_template_targets(ds, template_id, engine) -> None:
+    """模板/批次至少选一、模板存在、真机模式必须选模板（失败抛 TaskCreateError）。"""
     if template_id and not config.resolve_template(template_id):
         raise TaskCreateError(f"templateId 不存在：{template_id}", 404)
     if not is_simulated(engine.mode) and not template_id:
@@ -91,6 +96,10 @@ def create_task(ctx: dict, body: dict) -> dict:
         # 【2026-10-23 · U3】数据批次与汇总表模板**至少要有一个**：
         # 两者都没给 ⇒ 这不是"仅模板任务"，而是**什么都没选** ⇒ 明确拒绝。
         raise TaskCreateError("需要选择数据批次或汇总表模板（至少其一）")
+
+
+def _clean_task_params(body) -> tuple[dict, list]:
+    """归一运行参数并返回 (params, dropped)；每表参数形状非法 → 400。"""
     # 【2026-10-06】值级丢弃的留痕：随任务记录持久化，界面从 `GET /api/tasks/<id>`
     # 就能读到并提示"参数已调整"。**不阻断**其它表（值级不该中断整体）。
     dropped: list = []
@@ -100,6 +109,11 @@ def create_task(ctx: dict, body: dict) -> dict:
         # 【2026-10-06】每表参数形状非法 → 400。路由层转出，因为 _clean_run_params
         # 是纯函数、不该知道 HTTP；异常类型即契约，路由只负责映射状态码。
         raise TaskCreateError(str(exc), 400) from exc
+    return params, dropped
+
+
+def _validate_rerun_round(params, template_id) -> None:
+    """「重跑某一期」：期次必须是正整数、须选模板、且计划必须可行才受理。"""
     # 【2026-10-24 · §96】「重跑某一期」：期次必须合法，且**计划必须可行**才受理。
     # ⚠ 早失败好过"跑到一半才发现快照没了"（那时汇总表已经被恢复到一半的状态）。
     _rr = params.get("rerunRound")
@@ -119,6 +133,10 @@ def create_task(ctx: dict, body: dict) -> dict:
                                   source=params.get("rerunSource"))
         if not _plan.get("ok"):
             raise TaskCreateError("无法重跑：%s" % (_plan.get("reason") or "原因不明"), 400)
+
+
+def _validate_and_normalize_paths(store, params) -> None:
+    """路径校验：类型白名单（400）→ 存在性（404）→ 允许根（400）+ 归一化回写。"""
     # 【P0-4 修复】路径**类型**白名单先于存在性检查（刻意不做目录白名单，理由见下）。
     # 类型错误比"文件不存在"更可操作，故放前面。
     if params["dailyPath"]:
@@ -153,23 +171,83 @@ def create_task(ctx: dict, body: dict) -> dict:
     # ⇒ 本守卫**不会**挡住用户能选出来的任何一个日报表（不是"偷偷加限制"）。
     _roots_settings = store.settings()
     if params["dailyPath"]:
+        _in_roots = pathguard.input_roots(_roots_settings)
         _allowed, _why = pathguard.check_within(
-            params["dailyPath"], pathguard.input_roots(_roots_settings), label="日报表")
+            params["dailyPath"], _in_roots, label="日报表")
         if not _allowed:
             raise TaskCreateError(_why, 400)
+        # 【2026-12-25 审查轮】持久化**归一化后**的路径（resolve 解引用符号链接/..），
+        # 执行侧据此打开/删除，不再拿原始字符串（消除"校验的路径"与"使用的路径"分叉）。
+        _resolved = pathguard.resolve_within(params["dailyPath"], _in_roots)
+        if _resolved is not None:
+            params["dailyPath"] = str(_resolved)
     if params["pdfPath"]:
+        _out_roots = pathguard.output_roots(_roots_settings)
         _allowed, _why = pathguard.check_within(
-            params["pdfPath"], pathguard.output_roots(_roots_settings), label="PDF 输出路径")
+            params["pdfPath"], _out_roots, label="PDF 输出路径")
         if not _allowed:
             raise TaskCreateError(_why, 400)
+        _resolved = pathguard.resolve_within(params["pdfPath"], _out_roots)
+        if _resolved is not None:
+            params["pdfPath"] = str(_resolved)
 
+
+
+def _task_still_running(registry, t: dict) -> bool:
+    # 【R0-3 修复 2026-10-19】**先查 runtime，再看 status**（原顺序反了）。
+    #
+    # 为什么必须反：store 里的 status 是**持久化快照**，而**超时路径会先把
+    # status 写成超时态**（engine.py 的巡检线程写的 `timeout_pending`，
+    # 见 engine.py:666-703 与 app/status_labels.py:89 的 RUNNING_STATUSES）——
+    # **此时任务线程仍阻塞在 COM 里**（宏卡在未关闭的对话框上，正是超时
+    # 判据针对的场景）。原实现第一行就 `is_running(status)`，
+    # 而超时态**不在** ("queued","running") 里 ⇒ 直接 return False
+    # ⇒ **该任务不被算作占位** ⇒ `POST /api/tasks` 被放行
+    # ⇒ **第二个任务开始驱动同一份汇总表** ——
+    # 这正是本仓红线「勿并发驱动 WPS」（两个并发会得到 -2147418111，
+    # 且会污染夹具）。而超时恰恰是最可能卡住的那条路径。
+    #
+    # ⚠ **2026-07-20 架构评审订正**：本段原写「超时路径会先把 status 写成
+    #   `failed`」并锚点 `engine.py:613-618` —— 那是**修复前的世界**：
+    #   超时现已落 `timeout_pending`（不是 `failed`），`engine.py:613-618`
+    #   现在是心跳锁块。照旧注释会让人以为"runtime-first 判据多余"，
+    #   进而可能动到「勿并发驱动 WPS」这条红线。⇒ 锚点与措辞按现状重写。
+    #
+    # 判据"谁更真"：runtime 是**活的对象**（`rt.finished` 由 _run 的
+    # finally 置位 ⇒ 线程真正退出才为 True），status 是**快照** ——
+    # 快照会撒谎，活对象不会。原顺序把快照放在活对象前面，是反的。
+    #
+    # ⚠ 不改变的行为：runtime 缺失（服务重启后的孤儿 queued）仍算占用 ——
+    #   它要么正在被收敛、要么需要用户处理，放行会叠加更多不确定性；
+    #   此时才回落到 status 判据（单源仍是 app.status_labels.is_running）。
+    rt = registry.get(t.get("id") or "")
+    if rt is not None:
+        return not rt.finished
+    return is_running(t.get("status") or "")
+
+
+def _enqueue_task(ctx, store, engine, params, dropped, body, ds, template_id) -> dict:
+    """在 _CREATE_GATE 临界区内：查忙（COM 卡死守卫 + 并发上限）→ 落库 queued → 建 runtime 并启动。"""
     # 2026-09-25 审查 🟡#5：真实 WPS 模式同一时间只允许一个任务。实测并发受理两个
     # 任务会并发驱动 WPS（违反项目红线「勿并发驱动 WPS」，桌面版有单实例纪律）。
     # 沙箱模拟不碰 WPS，不受限。
     # 2026-10-04 R1 竞态根治：忙检查原先在闸门外——两个几乎同时的 POST 可各自通过
     # 检查后并发驱动 WPS。现把「查忙 + create_task（写入 queued，即可被他人查到）」
-    # 收敛进 _CREATE_GATE 同一临界区；rt.start() 在闸门外（真正执行无需串行化）。
+    # 收敛进 _CREATE_GATE 同一临界区；rt.start() 也在闸门内（启动失败要回滚占位）。
     with _CREATE_GATE:
+        # 【2026-12-25 审查轮】上一次任务 COM 超时放弃的 worker 线程若仍存活，它可能仍
+        # 卡在 WPS 调用里；此时新任务线程（未 wedged）会与它并发驱动同一 WPS/工作簿。
+        # 只查真机模式：模拟模式不触达 WPS，不受这条守卫约束。
+        if engine.mode == ENGINE_COM:
+            # ADR-3-lazy: 仅真机建任务闸门需要；延迟导入避免模块加载期牵入 wps 链。
+            from monitor_tool.wps import com_guard
+            if com_guard.has_stuck_worker():
+                ops = "、".join(com_guard.stuck_workers()[:3])
+                raise TaskCreateError(
+                    "上一个任务的 WPS 调用超时后仍未返回（卡在：%s）。"
+                    "为避免与它并发驱动同一 WPS 导致数据损坏，请先保存并关闭 WPS"
+                    "（必要时在任务管理器中结束 et.exe），重启本工具后再试。"
+                    % (ops or "未知操作"), 409)
         # 【P1-3 修复 2026-10-11】模拟模式**同样设上限**：原先只有 `mode == "com"` 才查忙，
         # 于是 `--wps simulated`（演练模式，也是 demo/CI 形态）下 POST /api/tasks
         # 可无界并发 —— 每个任务起一个 threading.Thread + 一个事件分片文件。
@@ -183,39 +261,7 @@ def create_task(ctx: dict, body: dict) -> dict:
         # 而它其实早已不占线程、也不占分片句柄。
         registry = ctx["registry"]
 
-        def _still_running(t: dict) -> bool:
-            # 【R0-3 修复 2026-10-19】**先查 runtime，再看 status**（原顺序反了）。
-            #
-            # 为什么必须反：store 里的 status 是**持久化快照**，而**超时路径会先把
-            # status 写成超时态**（engine.py 的巡检线程写的 `timeout_pending`，
-            # 见 engine.py:666-703 与 app/status_labels.py:89 的 RUNNING_STATUSES）——
-            # **此时任务线程仍阻塞在 COM 里**（宏卡在未关闭的对话框上，正是超时
-            # 判据针对的场景）。原实现第一行就 `is_running(status)`，
-            # 而超时态**不在** ("queued","running") 里 ⇒ 直接 return False
-            # ⇒ **该任务不被算作占位** ⇒ `POST /api/tasks` 被放行
-            # ⇒ **第二个任务开始驱动同一份汇总表** ——
-            # 这正是本仓红线「勿并发驱动 WPS」（两个并发会得到 -2147418111，
-            # 且会污染夹具）。而超时恰恰是最可能卡住的那条路径。
-            #
-            # ⚠ **2026-07-20 架构评审订正**：本段原写「超时路径会先把 status 写成
-            #   `failed`」并锚点 `engine.py:613-618` —— 那是**修复前的世界**：
-            #   超时现已落 `timeout_pending`（不是 `failed`），`engine.py:613-618`
-            #   现在是心跳锁块。照旧注释会让人以为"runtime-first 判据多余"，
-            #   进而可能动到「勿并发驱动 WPS」这条红线。⇒ 锚点与措辞按现状重写。
-            #
-            # 判据"谁更真"：runtime 是**活的对象**（`rt.finished` 由 _run 的
-            # finally 置位 ⇒ 线程真正退出才为 True），status 是**快照** ——
-            # 快照会撒谎，活对象不会。原顺序把快照放在活对象前面，是反的。
-            #
-            # ⚠ 不改变的行为：runtime 缺失（服务重启后的孤儿 queued）仍算占用 ——
-            #   它要么正在被收敛、要么需要用户处理，放行会叠加更多不确定性；
-            #   此时才回落到 status 判据（单源仍是 app.status_labels.is_running）。
-            rt = registry.get(t.get("id") or "")
-            if rt is not None:
-                return not rt.finished
-            return is_running(t.get("status") or "")
-
-        busy = [t for t in store.tasks() if _still_running(t)]
+        busy = [t for t in store.tasks() if _task_still_running(registry, t)]
         if len(busy) >= limit:
             busy_label = busy[0].get("title") or busy[0].get("id") or ""
             # 文案模板同样来自注册表（避免各调用点自造说法而漂移）
@@ -245,7 +291,41 @@ def create_task(ctx: dict, body: dict) -> dict:
             simulated=is_simulated(engine.mode),
             status="queued",
         )
-    rt = ctx["registry"].create(store, task, engine)
-    rt.start()
+        # 【2026-12-25 审查轮】runtime 登记与线程启动也放进创建闸门，且失败必须回滚：
+        # 原实现 rt.start() 在闸门外；线程启动失败会在 store 留下 queued 无 runtime 任务
+        # ⇒ 忙判据回退 status 恒占位（真机模式后续全 409，只能重启收敛）。
+        try:
+            rt = registry.create(store, task, engine)
+            rt.start()
+        except Exception as exc:  # noqa: BLE001 - 启动失败须回滚占位并响亮报错
+            _msg = "任务线程启动失败，未进入排队：%r" % (exc,)
+            try:
+                store.update_task(task["id"], {
+                    "status": "failed", "finishedAt": now_iso(),
+                    "result": {"outcome": "warn", "fatalErr": _msg, "summary": [_msg]},
+                }, force=True)
+            except Exception:  # noqa: BLE001 - 回滚失败不得盖住原始启动错误
+                pass
+            try:
+                registry.drop(task["id"])
+            except Exception:  # noqa: BLE001 - 同上
+                pass
+            raise TaskCreateError(_msg, 500) from exc
     # 202 semantics：回「受理时」的资源快照（queued），不回已经被后台线程推进过的状态
     return task
+
+
+def create_task(ctx: dict, body: dict) -> dict:
+    """校验 + 受理一次任务的创建，返回**已落库**的任务记录（路由回 202）。
+
+    参数 ``ctx`` 是 ``app.extensions['monitor']``（store / registry / engine），
+    ``body`` 是已解析的 JSON 请求体。失败抛 ``TaskCreateError``。
+    """
+    store = ctx["store"]
+    ds, template_id = _resolve_dataset_and_template_id(store, body)
+    engine = _resolve_engine(store, ctx["engine"])
+    _validate_template_targets(ds, template_id, engine)
+    params, dropped = _clean_task_params(body)
+    _validate_rerun_round(params, template_id)
+    _validate_and_normalize_paths(store, params)
+    return _enqueue_task(ctx, store, engine, params, dropped, body, ds, template_id)

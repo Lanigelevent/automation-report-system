@@ -30,13 +30,10 @@ _ROW_RE = re.compile(r"^\|\s*([A-Z]{1,3}-?\d+|W\d+-\d*|S\d+|OPT-\d+|B\d+|M\d+-[a
 def _check(path: pathlib.Path) -> list[str]:
     """返回问题描述列表；空 = PASS。"""
     bad: list[str] = []
-    in_table = False
     for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if line.startswith("#### ") or line.startswith("### ") or line.startswith("## "):
-            in_table = False
             continue
         if line.startswith("|"):
-            in_table = True
             m = _ROW_RE.match(line)
             if not m:
                 continue

@@ -57,6 +57,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # SSRF 收口（§125 轮）：HTTP 出口统一走 netguard（scheme/host 白名单）。
 sys.path.insert(0, os.path.join(ROOT, "web", "backend", "app"))
 from netguard import open_guarded  # noqa: E402
+
 PASS, FAIL, DETAIL = 0, 0, []
 BASE = ""
 

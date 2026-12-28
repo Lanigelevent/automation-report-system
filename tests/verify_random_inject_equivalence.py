@@ -37,9 +37,9 @@ except Exception:  # noqa: BLE001 - 启动期兜底，失败不影响脚本本�
     pass
 
 import os
-import sys
 import shutil
 import subprocess
+import sys
 import tempfile
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,11 +54,12 @@ import _e2e_fixture as fx  # noqa: E402
 # 2026-09-17：绕过本机损坏/不兼容的 gen_py 早绑定缓存（否则 DispatchEx 报
 # CLSIDToClassMap 缺失）。幂等；干净机器上 no-op。必须在首次 Dispatch 前执行。
 from monitor_tool.core.com_support import ensure_late_binding  # noqa: E402
+
 ensure_late_binding()
 
 from monitor_tool.core import random_inject as ri  # noqa: E402
-from monitor_tool.core.template_recog import detect_data_sheets  # noqa: E402
 from monitor_tool.core.constants import _KIND_PARAMS  # noqa: E402
+from monitor_tool.core.template_recog import detect_data_sheets  # noqa: E402
 
 FIXTURE = os.path.join(_ROOT, "data", "fixtures", "_测试基准", "随机注入等价夹具.xlsm")
 BUILDER = os.path.join(_ROOT, "tools", "build_random_inject_fixture.py")

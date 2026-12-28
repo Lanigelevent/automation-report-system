@@ -77,7 +77,6 @@ def main():
     visible_title = None
     waited = 0.0
     snapshot = []
-    out_buf = []
     try:
         while waited < wait:
             time.sleep(1.0)

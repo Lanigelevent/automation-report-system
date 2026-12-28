@@ -112,28 +112,8 @@ PERSISTENT_LOG_SOURCES = ["run_log_path", "_default_run_log_path", "_LOG_BASE"]
 #   单趟执行链从 ``run_core.py`` 搬到新模块 ``core/run_single.py``（纯搬移），
 #   其中 8 处「空洞 print」随之换文件 ⇒ 基线 37 → 29 + 8（**总量 37 不变**）。
 HOLLOW_PRINT_BASELINE = {
-    "src/monitor_tool/app_window.py": 2,
-    "src/monitor_tool/core/com_support.py": 1,
-    "src/monitor_tool/core/config_io.py": 1,
-    "src/monitor_tool/core/run_core.py": 3,
-    # 【§101 行数债轮 · 2026-10-24】单趟执行链搬到 run_single.py ⇒ 8 处空洞 print
-    #   随之换文件（run_core 37 → 29、run_single 0 → 8；**总量 37 不变**，不是新增）。
-    "src/monitor_tool/core/run_single.py": 8,
-    # 【§102 行数债轮 · 2026-10-24】逐轮执行链搬到 run_rounds.py ⇒ 9 处随之换文件
-    #   （run_core 29 → 20、run_rounds 0 → 9；**总量 29 不变**，不是新增）。
-    "src/monitor_tool/core/run_rounds.py": 9,
-    # 【§103 行数债轮 · 2026-10-24】会话生命周期搬到 run_session.py ⇒ 17 处随之换文件
-    #   （run_core 20 → 3、run_session 0 → 17；**总量 20 不变**，不是新增）。
-    "src/monitor_tool/core/run_session.py": 17,
-    "src/monitor_tool/core/run_shift.py": 6,
-    "src/monitor_tool/core/settings.py": 2,
-    "src/monitor_tool/core/sheet_sync.py": 8,
-    "src/monitor_tool/core/template_patch.py": 1,
-    "src/monitor_tool/utils/log.py": 3,
-    "src/monitor_tool/utils/paths.py": 1,
-    "src/monitor_tool/wps/wps_com.py": 1,
-    "src/monitor_tool/wps/wps_pdf.py": 9,
-    "src/monitor_tool/wps/wps_window.py": 8,
+    # 2026-12-26 C-1 桌面端日志收敛：src/monitor_tool 的裸 print 已清零并经
+    # app_logger→动态 stdout 处理器走 stdlib logging；下列为 Web/外壳侧存量。
     "web/backend/app/audit.py": 1,
     "web/backend/app/engine.py": 2,
     "web/backend/app/store.py": 3,

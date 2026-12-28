@@ -116,6 +116,7 @@ def _weather_cities(path: str) -> list[tuple[str, str]]:
     """
     import re as _re
     import zipfile
+
     from monitor_tool.core.module_autofill import _row_texts
 
     try:
@@ -251,8 +252,9 @@ def test_default_weather_city_is_nanjing():
 # --------------------------------------------------------------------------- #
 def test_autofill_writes_nanjing_into_geo_cache(tmp_path):
     """补全时写进地理缓存表的城市必须是南京（**跑补全看产物**，非字面断言）。"""
-    from monitor_tool.core.module_autofill import autofill
     import zipfile
+
+    from monitor_tool.core.module_autofill import autofill
 
     tpl = str(tmp_path / "汇总表.xlsm")
     _make_weather_book(tpl)
@@ -334,6 +336,7 @@ _MONITOR_SHEETS = ("B1-地表垂直位移", "B1-支撑轴力")
 def test_rename_variant_fixture_has_usable_date_columns():
     """改名变体夹具的监测表行1 必须有**可被宏识别的日期列**（Excel 序列号形态）。"""
     import zipfile
+
     from monitor_tool.core.module_autofill import _row_texts
 
     path = os.path.join(_ROOT, "data", "fixtures", "_测试基准", "改名变体_RECOG.xlsm")

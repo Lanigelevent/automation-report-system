@@ -17,7 +17,9 @@ vi.mock('./theme', () => ({
   useReducedMotion: () => reducedRef.current,
 }))
 
-import { useAsync, useCountUp, useStagger } from './hooks'
+import {
+  navigate, registerNavGuard, useAsync, useCountUp, useHashRoute, useIdlePrefetch, useStagger,
+} from './hooks'
 
 afterEach(cleanup)
 
@@ -233,5 +235,103 @@ describe('useAsync 引用稳定性', () => {
     expect(asyncSeen.length).toBeGreaterThan(rendersBefore)
     expect(getByTestId('async-host').textContent).toBe('1')
     expect(asyncSeen[asyncSeen.length - 1]).toBe(refBefore)
+  })
+})
+
+
+// --------------------------------------------------------------------------- //
+// 应用内离页守卫 + 首次交互后空闲预取
+// --------------------------------------------------------------------------- //
+function HashHost() {
+  const [route, parts] = useHashRoute()
+  return <div data-testid="hash-route">{route}:{parts.slice(1).join('/')}</div>
+}
+
+describe('useHashRoute 应用内离页守卫', () => {
+  it('守卫拒绝时 navigate 不切页；确认后才切换', async () => {
+    window.history.replaceState(null, '', '/')
+    const { getByTestId, unmount } = render(<HashHost />)
+    expect(getByTestId('hash-route').textContent).toBe('home:')
+    let allow = false
+    const confirm = vi.fn(() => allow)
+    const off = registerNavGuard(() => confirm())
+    try {
+      act(() => { navigate('points') })
+      expect(confirm).toHaveBeenCalledTimes(1)
+      expect(getByTestId('hash-route').textContent).toBe('home:')
+      expect(window.location.hash).not.toBe('#/points')
+
+      allow = true
+      act(() => { navigate('points') })
+      await waitFor(() => expect(getByTestId('hash-route').textContent).toBe('points:'))
+      expect(window.location.hash).toBe('#/points')
+    } finally {
+      off()
+      unmount()
+      window.history.replaceState(null, '', '/')
+    }
+  })
+
+  it('浏览器 hashchange 被拒时恢复原地址且不切页面', async () => {
+    window.history.replaceState(null, '', '/#/points')
+    const { getByTestId, unmount } = render(<HashHost />)
+    expect(getByTestId('hash-route').textContent).toBe('points:')
+    const off = registerNavGuard(() => false)
+    try {
+      act(() => {
+        window.location.hash = '#/task'
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+      })
+      expect(getByTestId('hash-route').textContent).toBe('points:')
+      expect(window.location.hash).toBe('#/points')
+    } finally {
+      off()
+      unmount()
+      window.history.replaceState(null, '', '/')
+    }
+  })
+})
+
+function PrefetchHost({ loaders }: { loaders: Array<() => Promise<unknown>> }) {
+  useIdlePrefetch(loaders)
+  return <div />
+}
+
+describe('useIdlePrefetch', () => {
+  it('首次交互前不预取；交互后按空闲逐个加载，卸载取消待执行回调', async () => {
+    const realIdle = window.requestIdleCallback
+    const realCancel = window.cancelIdleCallback
+    const queued: IdleRequestCallback[] = []
+    const idleMock = vi.fn((cb: IdleRequestCallback) => { queued.push(cb); return queued.length })
+    const cancel = vi.fn()
+    window.requestIdleCallback = idleMock as typeof window.requestIdleCallback
+    window.cancelIdleCallback = cancel as typeof window.cancelIdleCallback
+    const l1 = vi.fn(() => Promise.resolve(1))
+    const l2 = vi.fn(() => Promise.resolve(2))
+    const { unmount } = render(<PrefetchHost loaders={[l1, l2]} />)
+    try {
+      expect(idleMock).not.toHaveBeenCalled()
+      expect(l1).not.toHaveBeenCalled()
+      act(() => { window.dispatchEvent(new Event('keydown')) })
+      expect(idleMock).toHaveBeenCalledTimes(1)
+      expect(l1).not.toHaveBeenCalled()
+
+      await act(async () => {
+        queued.shift()!({ didTimeout: false, timeRemaining: () => 50 })
+        await Promise.resolve()
+      })
+      await waitFor(() => expect(l1).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(idleMock).toHaveBeenCalledTimes(2))
+      await act(async () => {
+        queued.shift()!({ didTimeout: false, timeRemaining: () => 50 })
+        await Promise.resolve()
+      })
+      await waitFor(() => expect(l2).toHaveBeenCalledTimes(1))
+      unmount()
+      expect(cancel).toHaveBeenCalled()
+    } finally {
+      window.requestIdleCallback = realIdle
+      window.cancelIdleCallback = realCancel
+    }
   })
 })

@@ -40,13 +40,13 @@ for _p in (_ROOT, os.path.join(_ROOT, "src"), _HERE):
 import pytest  # noqa: E402
 
 import monitor_tool.core.random_inject as ri  # noqa: E402
+
 # 列号→列字母：§128 · N2 收敛到 `core/column_ref.py`（单一事实源，本文件只转发）。
 # ⚠ 反方向 `_addr_to_rc` **保持本地正则解析**（不引 `col_index`）⇒ fake 的
 #   「写地址 → 读地址」是**两套独立口径**：单源若把 27 写成 `AB`，正则解回 28
 #   ⇒ 本文件的 `cell()`/`iter_rows()`/`max_row` 当场错 ⇒ 测试转红（**交叉校验**，
 #   不是自我循环）⇒ 收敛不削减判别力。
 from monitor_tool.core.column_ref import col_letter as _col_letter  # noqa: E402
-
 
 # ===========================================================================
 # fake 工作表 / 工作簿
@@ -994,6 +994,7 @@ if __name__ == "__main__":
     # 「零收集」由 pytest 自己返回 5 ⇒ 结构上不再可能空转。
     import os as _os
     import sys as _sys
+
     import pytest as _pytest
     _sys.exit(_pytest.main([_os.path.abspath(__file__), "-q"]))
 

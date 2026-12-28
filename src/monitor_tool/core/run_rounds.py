@@ -54,6 +54,7 @@ from monitor_tool.core.weather_sync import (
     sync_weather_row,
     weather_failure_message,
 )
+from monitor_tool.utils.applog import app_logger
 from monitor_tool.utils.log import _disk_log
 from monitor_tool.wps.com_guard import ComCallTimeout
 from monitor_tool.wps.wps_com import _safe_com_op
@@ -112,7 +113,7 @@ def _round_append(ctx, idx: int, rounds: int, tmr) -> "tuple[bool, str | None, s
     """
     # 取消指令在轮间安全点生效：已追加的前 N 轮数据仍会在末尾保存块落盘
     if ctx._cancelled():
-        print("已收到停止指令：结束逐轮（第 %d 轮之前），"
+        app_logger.info("已收到停止指令：结束逐轮（第 %d 轮之前），"
               "已追加的 %d 轮数据将落盘。" % (idx, idx - 1))
         ctx.result.stop_reason = "cancelled"
         return False, None, None
@@ -120,7 +121,7 @@ def _round_append(ctx, idx: int, rounds: int, tmr) -> "tuple[bool, str | None, s
     # 【W0-3】Activate 也走护栏：WPS 忙时这一步同样会长时间不返回。
     _safe_com_op(ctx.wb.Activate, main_hwnd=ctx.main_hwnd, pid_set=ctx.pids)
     ctx.hooks.sleep(0.3)
-    print("【第 %d/%d 轮】追加下一期日期列（宏 %s）" % (idx, rounds, APPEND_NEXT_MACRO))
+    app_logger.info("【第 %d/%d 轮】追加下一期日期列（宏 %s）" % (idx, rounds, APPEND_NEXT_MACRO))
     # 【§96】留「第 N 轮之前」的快照（重跑某一期的回退点；失败只降级）。
     rerun_period.capture_round_snapshot(ctx, idx)
     # 【T2 A 层 · 2026-10-22】**宏前**快照：逐轮路径此前**完全没接** A 层
@@ -148,7 +149,7 @@ def _round_append(ctx, idx: int, rounds: int, tmr) -> "tuple[bool, str | None, s
         # 使前若干轮已写入内存的追加列未落盘即丢失。返回 fatal_err 交调用方延后上报。
         fatal_err = "无法执行宏 %s（第 %d 轮），已追加的前 %d 轮数据已保存。" \
                     % (APPEND_NEXT_MACRO, idx, idx - 1)
-        print("! " + fatal_err)
+        app_logger.info("! " + fatal_err)
         ctx.result.stop_reason = "macro_failed"
         return False, fatal_err, None
 
@@ -177,12 +178,12 @@ def _round_append(ctx, idx: int, rounds: int, tmr) -> "tuple[bool, str | None, s
         # 从而去改日期清单——排查方向彻底跑偏。
         ctx.result.zero_append = True
         if ctx.switch_entries > 0 and ctx.enabled_n == 0:
-            print("【第 %d/%d 轮】宏未追加任何日期：工作表开关区块 %d 项"
+            app_logger.info("【第 %d/%d 轮】宏未追加任何日期：工作表开关区块 %d 项"
                   "全部为关闭，宏按配置跳过了所有表。请在「执行开关」页"
                   "至少勾选一张表后重试。" % (idx, rounds, ctx.switch_entries))
             ctx.result.stop_reason = "all_switches_off"
         else:
-            print("【第 %d/%d 轮】宏未追加任何日期"
+            app_logger.info("【第 %d/%d 轮】宏未追加任何日期"
                   "（日期清单已耗尽或无可续日期），停止逐轮。" % (idx, rounds))
             ctx.result.stop_reason = "date_exhausted"
         return False, None, None
@@ -230,7 +231,7 @@ def _refresh_weather_for_round(ctx, date_str: str) -> None:
         if _al.get("attempted") and (_al.get("changed") or _al.get("already")):
             _sheet = str(_al.get("label") or "")
             if _al.get("changed"):
-                print("天气取数日期已对齐：%s → %s（改上游输入格 %s，日期格公式未动）。"
+                app_logger.info("天气取数日期已对齐：%s → %s（改上游输入格 %s，日期格公式未动）。"
                       % (_al.get("before"), _al.get("target"), _al.get("label")))
         else:
             _disk_log("! 天气日期对齐未接管：%s ⇒ 退回直接写日期格\n"
@@ -250,14 +251,14 @@ def _refresh_weather_for_round(ctx, date_str: str) -> None:
                           "（这张表不再跟随分析区递推）。要还原：把该格改回 %s\n"
                           % (_wd.get("overwrote_at"), _wd.get("overwrote_formula"),
                              _wd.get("overwrote_formula")))
-                print("⚠ 天气表日期格那条公式本工具认不出 ⇒ 已按本期日期直写（原公式与格子地址"
+                app_logger.info("⚠ 天气表日期格那条公式本工具认不出 ⇒ 已按本期日期直写（原公式与格子地址"
                       "已记进日志，需要时可原样填回）。")
             _sheet = _wd.get("sheet") or ""
         _ok = run_macro_robust(ctx.app, ctx.wb, ctx.template_path,
                                WEATHER_REFRESH_MACRO,
                                ctx.main_hwnd, ctx.pids, sleep=ctx.hooks.sleep)
         if _ok:
-            print("已刷新天气（%s 日期=%s）。" % (_sheet or "天气表", date_str))
+            app_logger.info("已刷新天气（%s 日期=%s）。" % (_sheet or "天气表", date_str))
         else:
             _disk_log("! 天气刷新宏（%s）未成功（不影响本轮数据）\n" % WEATHER_REFRESH_MACRO)
         _cleaned = prune_failed_weather_cache(
@@ -290,7 +291,7 @@ def _round_refresh_daily(ctx, idx: int, tmr) -> None:
             # 【W0-3】WPS 无响应 ⇒ 中止整轮链（后续轮次/保存都会短路）。
             raise
         except Exception as e:
-            print("! 第 %d 轮日报表刷新异常（保存时再判定）：%s" % (idx, e))
+            app_logger.info("! 第 %d 轮日报表刷新异常（保存时再判定）：%s" % (idx, e))
     tmr.mark("刷新")
 
 
@@ -308,21 +309,21 @@ def _round_export_pdf(ctx, idx: int, rounds: int, appended_date, exported: set[s
     # 由 summary_lines 透出（不允许"勾了导出却什么都没有、还报成功"）。
     if ctx.export_pdf and ctx.dwb is None and not ctx.result.pdf_skipped:
         ctx.result.pdf_skipped = "未提供日报表工作簿"
-        print("! 已请求导出 PDF，但没有日报表工作簿，逐轮 PDF 将全部跳过")
+        app_logger.info("! 已请求导出 PDF，但没有日报表工作簿，逐轮 PDF 将全部跳过")
     if not (ctx.export_pdf and ctx.dwb is not None):
         return
     try:
         _round_pdf, _date_ok = _round_pdf_name(
             ctx.pdf_path, ctx.daily_path, appended_date, idx)
         if appended_date and not _date_ok:
-            print(f"! 宏返回的日期「{appended_date}」不是合法日期格式，本轮 PDF 文件名"
+            app_logger.info(f"! 宏返回的日期「{appended_date}」不是合法日期格式，本轮 PDF 文件名"
                   "退化为轮次命名（数据追加不受影响）。")
-        print("【第 %d/%d 轮】导出日报表 PDF：%s" % (idx, rounds, _round_pdf))
+        app_logger.info("【第 %d/%d 轮】导出日报表 PDF：%s" % (idx, rounds, _round_pdf))
         # 逐轮名按「本轮追加的日期」生成，正常应逐轮不同。若**本次运行内**
         # 出现重名，说明宏没有推进日期（重试/日期清单有重复），此时覆盖会
         # 悄悄吞掉刚刚那一轮的成果——宁可中止并报警，也不静默覆盖。
         if _round_pdf in exported:
-            print("! 第 %d 轮导出 PDF 中止：本次运行已导出过同名文件「%s」，"
+            app_logger.info("! 第 %d 轮导出 PDF 中止：本次运行已导出过同名文件「%s」，"
                   "两轮不应落到同一文件——通常意味着宏未追加出新日期。"
                   "本轮不再覆盖，请检查日志。" % (idx, os.path.basename(_round_pdf)))
         else:
@@ -330,7 +331,7 @@ def _round_export_pdf(ctx, idx: int, rounds: int, appended_date, exported: set[s
             # 上次失败的运行，覆盖重生成是用户想要的；但若用户对旧 PDF
             # 做过人工批注，静默覆盖会丢改动——WARN 一行，让日志可追溯。
             if os.path.exists(_round_pdf):
-                print("  [覆盖] 目标已存在（上次运行残留），将重新生成覆盖："
+                app_logger.info("  [覆盖] 目标已存在（上次运行残留），将重新生成覆盖："
                       f"{os.path.basename(_round_pdf)}")
             ctx._pdf_export(ctx.app, ctx.main_hwnd, ctx.pids, _round_pdf, ctx.dwb)
             ctx.result.pdf_exported += 1
@@ -340,10 +341,10 @@ def _round_export_pdf(ctx, idx: int, rounds: int, appended_date, exported: set[s
             if os.path.exists(_round_pdf):
                 ctx.result.pdf_files.append(_round_pdf)
             else:
-                print("! 第 %d 轮导出调用已返回但文件不存在：%s" % (idx, _round_pdf))
+                app_logger.info("! 第 %d 轮导出调用已返回但文件不存在：%s" % (idx, _round_pdf))
     except Exception as e:
         ctx.result.pdf_failed = True
-        print("! 第 %d 轮导出 PDF 失败（不影响数据落盘）：%s" % (idx, e))
+        app_logger.info("! 第 %d 轮导出 PDF 失败（不影响数据落盘）：%s" % (idx, e))
 
 
 def _run_rounds(ctx):
@@ -363,8 +364,8 @@ def _run_rounds(ctx):
     # 【2026-10-17 类型标注】`add()` 已下沉进 `_round_export_pdf`，本函数只剩构造，
     # mypy 无法从使用处推断元素类型（拆分前 set()/add() 同函数内可推断）。显式标注。
     _exported: set[str] = set()
-    print("=" * 44)
-    print("逐轮模式：循环 %d 次『追加下一期 + 联动刷新 + 导出PDF』（宏 %s）。"
+    app_logger.info("=" * 44)
+    app_logger.info("逐轮模式：循环 %d 次『追加下一期 + 联动刷新 + 导出PDF』（宏 %s）。"
           % (rounds, APPEND_NEXT_MACRO))
     # 【2026-09-02 全检 P1-5 半项】首轮前另存 .预运行_ 快照：逐轮会多次写盘，
     # .自动备份_ 滚动池里全是运行中途的状态；预运行快照独立命名、独立轮转
@@ -372,74 +373,84 @@ def _run_rounds(ctx):
     # （写盘仍有 .自动备份_ 兜底），但必须响亮告警。
     _prerun_bk = _backup_template_prerun(ctx.template_path)
     if _prerun_bk:
-        print(f"预运行备份（独立于自动备份轮转池）：{_prerun_bk}")
+        app_logger.info(f"预运行备份（独立于自动备份轮转池）：{_prerun_bk}")
     else:
         # 【2026-12-11 · F1-5′】与单趟同口径：必须进用户可见通道（结果对象 ⇒ 摘要），
         # 不能只 print（console=False 的交付形态里 print 不进摘要）。
         _msg = "预运行备份创建失败（继续运行；写盘前仍有 .自动备份_ 兜底）"
-        print("! %s。" % _msg)          # 保留 stdout（Web 实时日志要能看到）
+        app_logger.info("! %s。" % _msg)          # 保留 stdout（Web 实时日志要能看到）
         _disk_log("! %s\n" % _msg)      # 落盘留痕
         if ctx.result is not None:
             ctx.result.backup_warnings.append(_msg)
     for _idx in range(1, rounds + 1):
-        _tmr = _StageTimer()
-        _go_on, _fatal, _date = _round_append(ctx, _idx, rounds, _tmr)
-        if not _go_on:
-            # 三种停止源（取消 / 宏失败 / 无可追加日期）都已各自置好 stop_reason，
-            # 宏失败额外带 fatal_err —— 交给末尾保存块把已有数据落盘后再上报。
-            if _fatal:
-                fatal_err = _fatal
-            break
-        # 【2026-10-22】时程图源行同步（**刷新日报表之前**）⇒ 紧接着导出的 PDF 里
-        # 曲线右端是新数据，而不是「插列复制」出来的重复点（平直线）。
         try:
-            _sr = apply_series_rows(ctx)
-            if _sr.get("written"):
-                print("时程图源行同步：补写 %d 格（曲线右端不再平直）。" % _sr["written"])
-            for _s in (_sr.get("errors") or [])[:3]:
-                _disk_log("! 时程图源行同步异常：%s\n" % _s)
-        except Exception as _e:  # noqa: BLE001 - 不得影响主流程
-            _disk_log("! 时程图源行同步阶段异常：%r（主流程不受影响）\n" % (_e,))
-        # 【2026-10-22】天气回写（**刷新日报表之前**）⇒ 报告上天气不再是空的
-        try:
-            _ws = sync_weather_row(ctx)
-            if _ws.get("written"):
-                print("天气回写：「%s」→ 用户表「%s」%d 格。"
-                      % (_ws.get("source"), _ws.get("target"), _ws["written"]))
-            # 【2026-10-23 · F1】逐轮同样接入天气判据（与单趟同一口径）。
-            if _ws.get("placeholders"):
-                ctx.result.weather_ok = False
-                ctx.result.weather_note = str(
-                    _ws.get("message") or weather_failure_message(
-                        str(_ws.get("reason") or ""), stale=bool(_ws.get("stale"))))
-                print("! " + ctx.result.weather_note)
-            elif _ws.get("checked"):
-                ctx.result.weather_ok = True
-            for _s in (_ws.get("skipped") or [])[:2]:
-                _disk_log("! 天气回写：%s\n" % _s)
-        except Exception as _e:  # noqa: BLE001 - 不得影响主流程
-            _disk_log("! 天气回写阶段异常：%r（主流程不受影响）\n" % (_e,))
-        _round_refresh_daily(ctx, _idx, _tmr)
-        _round_export_pdf(ctx, _idx, rounds, _date, _exported)
-        _tmr.mark("导出")
-        print("【第 %d/%d 轮】耗时：%s" % (_idx, rounds, _tmr.done()))
-        # 轮间清理可能残留的弹窗，避免干扰下一轮 COM 写盘
-        _drain_alerts(ctx.main_hwnd, ctx.pids, ctx.hooks.sleep, times=3)
-        ctx.hooks.sleep(0.5 * ctx.sleep_scale)
-        if ctx.progress_cb:
-            # 已完成的轮数 = 当前 _idx（本轮已结束）；total = rounds
+            _tmr = _StageTimer()
+            _go_on, _fatal, _date = _round_append(ctx, _idx, rounds, _tmr)
+            if not _go_on:
+                # 三种停止源（取消 / 宏失败 / 无可追加日期）都已各自置好 stop_reason，
+                # 宏失败额外带 fatal_err —— 交给末尾保存块把已有数据落盘后再上报。
+                if _fatal:
+                    fatal_err = _fatal
+                break
+            # 【2026-10-22】时程图源行同步（**刷新日报表之前**）⇒ 紧接着导出的 PDF 里
+            # 曲线右端是新数据，而不是「插列复制」出来的重复点（平直线）。
             try:
-                ctx.progress_cb(_idx, rounds, "第 %d/%d 轮完成" % (_idx, rounds))
-            except Exception as e:
-                print(f"! 进度回调失败（第 {_idx} 轮进度可能滞后，不影响执行结果）：{e!r}")
-        # 【2026-09-06 审查 P0-1】本轮完整走完（追加+刷新+导出）才计为完成轮
-        ctx.result.rounds_done = _idx
-        # 【2026-10-06 A1】周期性中间落盘：放在"计入完成轮"之后、progress_cb 之前，
-        # 使落盘轮数与完成轮数同源。此处**不 break、不改 stop_reason** ——
-        # 取消/宏失败的 break 路径与末尾保存块行为保持完全不变。
-        _maybe_intermediate_save(ctx)
+                _sr = apply_series_rows(ctx)
+                if _sr.get("written"):
+                    app_logger.info("时程图源行同步：补写 %d 格（曲线右端不再平直）。" % _sr["written"])
+                for _s in (_sr.get("errors") or [])[:3]:
+                    _disk_log("! 时程图源行同步异常：%s\n" % _s)
+            except Exception as _e:  # noqa: BLE001 - 不得影响主流程
+                _disk_log("! 时程图源行同步阶段异常：%r（主流程不受影响）\n" % (_e,))
+            # 【2026-10-22】天气回写（**刷新日报表之前**）⇒ 报告上天气不再是空的
+            try:
+                _ws = sync_weather_row(ctx)
+                if _ws.get("written"):
+                    app_logger.info("天气回写：「%s」→ 用户表「%s」%d 格。"
+                          % (_ws.get("source"), _ws.get("target"), _ws["written"]))
+                # 【2026-10-23 · F1】逐轮同样接入天气判据（与单趟同一口径）。
+                if _ws.get("placeholders"):
+                    ctx.result.weather_ok = False
+                    ctx.result.weather_note = str(
+                        _ws.get("message") or weather_failure_message(
+                            str(_ws.get("reason") or ""), stale=bool(_ws.get("stale"))))
+                    app_logger.info("! " + ctx.result.weather_note)
+                elif _ws.get("checked"):
+                    ctx.result.weather_ok = True
+                for _s in (_ws.get("skipped") or [])[:2]:
+                    _disk_log("! 天气回写：%s\n" % _s)
+            except Exception as _e:  # noqa: BLE001 - 不得影响主流程
+                _disk_log("! 天气回写阶段异常：%r（主流程不受影响）\n" % (_e,))
+            _round_refresh_daily(ctx, _idx, _tmr)
+            _round_export_pdf(ctx, _idx, rounds, _date, _exported)
+            _tmr.mark("导出")
+            app_logger.info("【第 %d/%d 轮】耗时：%s" % (_idx, rounds, _tmr.done()))
+            # 轮间清理可能残留的弹窗，避免干扰下一轮 COM 写盘
+            _drain_alerts(ctx.main_hwnd, ctx.pids, ctx.hooks.sleep, times=3)
+            ctx.hooks.sleep(0.5 * ctx.sleep_scale)
+            if ctx.progress_cb:
+                # 已完成的轮数 = 当前 _idx（本轮已结束）；total = rounds
+                try:
+                    ctx.progress_cb(_idx, rounds, "第 %d/%d 轮完成" % (_idx, rounds))
+                except Exception as e:
+                    app_logger.info(f"! 进度回调失败（第 {_idx} 轮进度可能滞后，不影响执行结果）：{e!r}")
+            # 【2026-09-06 审查 P0-1】本轮完整走完（追加+刷新+导出）才计为完成轮
+            ctx.result.rounds_done = _idx
+            # 【2026-10-06 A1】周期性中间落盘：放在"计入完成轮"之后、progress_cb 之前，
+            # 使落盘轮数与完成轮数同源。此处**不 break、不改 stop_reason** ——
+            # 取消/宏失败的 break 路径与末尾保存块行为保持完全不变。
+            _maybe_intermediate_save(ctx)
+        except ComCallTimeout:
+            raise
+        except Exception as _e:  # noqa: BLE001 - 非超时异常仍须走末尾保存块把已追加轮落盘
+            fatal_err = ("第 %d 轮执行异常（%s）：%s；已尝试保存此前已完成的数据。"
+                         % (_idx, type(_e).__name__, _e))
+            ctx.result.stop_reason = "round_error"
+            app_logger.info("! " + fatal_err)
+            _disk_log("! %s\n" % fatal_err)
+            break
     # 本分支从未改写配置表（续列由宏基于已有最大日期完成），无需还原。
-    print("逐轮追加完成（未改动模板日期生成配置）。")
+    app_logger.info("逐轮追加完成（未改动模板日期生成配置）。")
     return fatal_err
 
 
@@ -512,20 +523,39 @@ def _maybe_intermediate_save(ctx) -> bool:
     try:
         bk = _backup_template_before_write(ctx.template_path)
         if bk:
-            print("  [中间落盘] 写前自动备份：%s" % bk)
+            app_logger.info("  [中间落盘] 写前自动备份：%s" % bk)
         else:
             # 【2026-12-11 · F1-5′】与收尾保存同口径进结果对象；循环里每轮都会走到
             # ⇒ 必须去重（否则摘要里重复 N 条同一告警）。
             _msg = "写前自动备份失败（不影响本次落盘）"
-            print("  [中间落盘] %s" % _msg)    # 保留 stdout（Web 实时日志要能看到）
+            app_logger.info("  [中间落盘] %s" % _msg)    # 保留 stdout（Web 实时日志要能看到）
             _disk_log("! [中间落盘] %s\n" % _msg)
             if ctx.result is not None and _msg not in ctx.result.backup_warnings:
                 ctx.result.backup_warnings.append(_msg)
-        _safe_com_op(ctx.wb.Save, main_hwnd=ctx.main_hwnd, pid_set=ctx.pids)
+        # 【2026-12-25 审查轮】运行期 SILENT_MODE 被强制为 "true"；中间落盘会把 true
+        # 写进用户文件（崩溃/最终保存中止后用户后续手动运行也永久静默）。落盘前暂还原
+        # 用户原值（运行期补建的键整行置空），落盘后立刻恢复运行期 true（后续轮仍静默）。
+        _si_row = getattr(ctx, "_silent_row", None)
+        _si_orig = getattr(ctx, "_silent_orig", None)
+        _si_created = bool(getattr(ctx, "_silent_created", False))
+        if _si_row is not None:
+            if _si_created:
+                ctx.cfg_sheet.Cells(_si_row, 1).Value2 = ""
+                ctx.cfg_sheet.Cells(_si_row, 2).Value2 = ""
+            else:
+                ctx.cfg_sheet.Cells(_si_row, 2).Value2 = (
+                    _si_orig if _si_orig is not None else "")
+        try:
+            _safe_com_op(ctx.wb.Save, main_hwnd=ctx.main_hwnd, pid_set=ctx.pids)
+        finally:
+            if _si_row is not None:
+                if _si_created:
+                    ctx.cfg_sheet.Cells(_si_row, 1).Value2 = "SILENT_MODE"
+                ctx.cfg_sheet.Cells(_si_row, 2).Value2 = "true"
         ctx.rounds_saved = done
         ctx.last_save_at = time.time()
         _refresh_disk_baseline(ctx)
-        print("  [中间落盘] 已保存到第 %d 轮（共 %d 轮）；此前各轮数据已在磁盘上。"
+        app_logger.info("  [中间落盘] 已保存到第 %d 轮（共 %d 轮）；此前各轮数据已在磁盘上。"
               % (done, ctx.rounds))
         if ctx.progress_cb:
             # 把「真实落盘进度」透给界面：进度事件此前只反映内存进度，
@@ -535,12 +565,12 @@ def _maybe_intermediate_save(ctx) -> bool:
                                 "第 %d/%d 轮完成（已落盘至第 %d 轮）"
                                 % (done, ctx.rounds, done))
             except Exception as e:
-                print("! 进度回调失败（落盘信息可能未显示，不影响执行结果）：%r" % (e,))
+                app_logger.info("! 进度回调失败（落盘信息可能未显示，不影响执行结果）：%r" % (e,))
         return True
     except Exception as e:
         ctx.intermediate_save_off = True
-        print("! 中间落盘失败（已熔断本次运行后续的中间保存，末尾保存仍会执行）：%s" % e)
-        print("  若此刻 WPS 崩溃/断电，本轮之后的数据将无法恢复——建议先手动保存汇总表。")
+        app_logger.info("! 中间落盘失败（已熔断本次运行后续的中间保存，末尾保存仍会执行）：%s" % e)
+        app_logger.info("  若此刻 WPS 崩溃/断电，本轮之后的数据将无法恢复——建议先手动保存汇总表。")
         return False
 
 
@@ -557,5 +587,5 @@ def _refresh_disk_baseline(ctx) -> None:
         # 2026-10-15（S14 留痕）：原先静默 pass——基线刷新失败会让后续
         # 「保存前外部改动校验」拿陈旧/空基线比对，误判外部改动 → 中止保存；
         # 无留痕时该误判无法归因。print 后保持原有语义（基线维持旧值）。
-        print(f"! 磁盘基线刷新失败（{ctx.template_path}）：{exc!r}"
+        app_logger.info(f"! 磁盘基线刷新失败（{ctx.template_path}）：{exc!r}"
               f"——外部改动校验可能误判，请留意保存告警")

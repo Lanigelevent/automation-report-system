@@ -814,7 +814,8 @@ if __name__ == "__main__":
 def test_step30_three_states():
     """三态：未打 → patched / 已打 → already / 锚点缺失 → error（正文不动）。"""
     from monitor_tool.core.template_steps_prefill_rows import (
-        PREFILL_ROWS_VER, _step_30_prefill_rows,
+        PREFILL_ROWS_VER,
+        _step_30_prefill_rows,
     )
 
     fn = ("function _mfPrefillFromPreviousDate(ws, insCol) {\n"

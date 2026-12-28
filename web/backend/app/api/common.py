@@ -16,6 +16,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+from pathlib import Path
 from typing import Any
 
 from flask import Response, current_app, jsonify, request
@@ -63,6 +64,20 @@ def _mask_paths(text: str) -> str:
     out = _WIN_PATH.sub("（路径已略）", text)
     out = _POSIX_PATH.sub("（路径已略）", out)
     return out
+
+
+def _inside_upload_dir(p: Any) -> bool:
+    """路径解析后是否仍在本服务上传目录之内（删上传件前的唯一归属判据）。
+
+    【2026-12-25 审查轮】原判据 ``config.UPLOAD_DIR in p.parents`` 是纯词法比较：
+    storedPath 若含 ``..``（或目录联接）既可能命中父链比较、又实际指向外部文件。
+    统一 ``resolve()`` 后 ``is_relative_to``；解析失败/越界一律 False（宁可不删）。
+    """
+    try:
+        root = Path(config.UPLOAD_DIR).resolve()
+        return Path(p).resolve().is_relative_to(root)
+    except (OSError, RuntimeError, ValueError):
+        return False
 
 
 # 集合端点的可选分页上限（独立审查 M8）。不传 limit = 全量（兼容现有前端）；

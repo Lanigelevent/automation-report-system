@@ -142,7 +142,7 @@ def test_copy_name_differs_from_source_name(tmp_path: Path) -> None:
 
 def test_extension_is_preserved(tmp_path: Path) -> None:
     """扩展名必须保留（``.xlsm`` 改成别的 ⇒ 宏与格式行为都变了）。"""
-    src_tpl = _make_summary(tmp_path / "汇总表.xlsm")
+    _make_summary(tmp_path / "汇总表.xlsm")
     name = fx.unique_filename("汇总表.xlsm", "guard")
     assert name.endswith(".xlsm"), name
     assert fx.unique_filename("表.xlsx", "guard").endswith(".xlsx")

@@ -32,7 +32,9 @@ sys.path.insert(0, os.path.join(_ROOT, "src"))
 os.chdir(_ROOT)
 
 from monitor_tool.core.template_patch import (  # noqa: E402
-    _read_bin_js, is_patched, patch_macro_incr,
+    _read_bin_js,
+    is_patched,
+    patch_macro_incr,
 )
 
 BASELINE = os.path.join(_ROOT, "logs", "golden_patch_macro_baseline.json")

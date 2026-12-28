@@ -128,7 +128,12 @@ import sys
 #     回退，两种字族下布局溢出套件均 7/7 绿，替换后按原始字节还原（已核 sha）。
 #   ⇒ 评审结论：接受 +42，预算**顶格锁到实测 3151**（不留余量）。
 #   ⚠ 冻结层仍在「只保可开」水位；这是首屏信息密度调整，不是扩编。
-FROZEN_BUDGET_LINES = 3151   # J-1 补充：使用前须知可折叠（纯决策下沉 + 可达入口 + 布局结构保护）
+# 【2026-12-26 上调 3151 → 3152（+1）】理由（ADR-7 边界评审 · C-1 日志收敛）：
+#   全部 242 处桌面 print 迁到 stdlib logging 后，兜底层 `app_window.py` 只新增
+#   1 行 `from monitor_tool.utils.applog import app_logger`（实际日志调用为逐行替换，
+#   无新增逻辑/文案/分支）；属收敛既有输出通道的必要接线，不是扩编。
+#   守卫实测：app_window.py 2770 + app_helpers.py 382 = 合计 3152；预算顶格锁到实测。
+FROZEN_BUDGET_LINES = 3152   # C-1 日志收敛：app_window 仅加 1 行 app_logger 导入（顶格锁实测）
 
 FROZEN_FILES = (
     os.path.join("src", "monitor_tool", "app_window.py"),

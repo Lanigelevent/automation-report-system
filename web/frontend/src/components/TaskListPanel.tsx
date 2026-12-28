@@ -37,11 +37,13 @@ interface Props {
    */
   templates?: AppData['templates']
   onGenerateFromTemplate?: (templateId: string) => void
+  /** C-6：批量重跑选中的历史任务（每次新建任务，不覆盖历史记录）。 */
+  onBatchRerun?: (tasks: Task[]) => void | Promise<void>
 }
 
 export function TaskListPanel({
   items, loading, projects, onNavigate, onChanged, onReload,
-  templates = [], onGenerateFromTemplate,
+  templates = [], onGenerateFromTemplate, onBatchRerun,
 }: Props) {
   const toast = useToast()
   // 【W2-1】空态里的汇总表选择：与工作台同一个口径 —— 显式下拉，不替用户选第一个
@@ -66,6 +68,8 @@ export function TaskListPanel({
   // 页面级的任务列表可能是陈旧快照（此前实测把已交付任务警告成"执行中"），
   // 双向都会误导这个不可逆操作 —— 所以打开时与盘点一起重新拉一次任务列表。
   const [purgeRunningCount, setPurgeRunningCount] = useState(0)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [batchBusy, setBatchBusy] = useState(false)
 
   const refreshInv = useMemo(() => async () => {
     try {
@@ -88,6 +92,35 @@ export function TaskListPanel({
   const listRef = useStagger<HTMLDivElement>([pagedItems.length])
   useEffect(() => { setPage(0) }, [taskQuery])
   useEffect(() => { if (page !== safePage) setPage(safePage) }, [page, safePage])
+  useEffect(() => {
+    setSelected((prev) => {
+      if (!prev.size) return prev
+      const live = new Set(items.map((t) => t.id))
+      const next = new Set([...prev].filter((id) => live.has(id)))
+      return next.size === prev.size ? prev : next
+    })
+  }, [items])
+
+  const toggleSelect = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const runBatchRerun = async () => {
+    const chosen = items.filter((t) => selected.has(t.id))
+    if (!chosen.length || !onBatchRerun || batchBusy) return
+    setBatchBusy(true)
+    try {
+      await onBatchRerun(chosen)
+      setSelected(new Set())
+    } finally {
+      setBatchBusy(false)
+    }
+  }
 
   const openPurge = async () => {
     // 打开前刷新计数：确认框里的数字必须是当下的
@@ -170,6 +203,20 @@ export function TaskListPanel({
             </div>
           }
         />
+        {onBatchRerun && items.length ? (
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Button
+              disabled={!selected.size || batchBusy}
+              onClick={() => void runBatchRerun()}
+            >
+              {batchBusy ? '正在提交…' : `批量重跑${selected.size ? `（${selected.size}）` : ''}`}
+            </Button>
+            {selected.size ? (
+              <Button variant="quiet" onClick={() => setSelected(new Set())}>清空选择</Button>
+            ) : null}
+            <span className="t-caption text-muted">已选 {selected.size} 个任务</span>
+          </div>
+        ) : null}
         {loading && !items.length ? <RowSkeleton rows={2} /> : null}
         {!loading && !items.length ? (
           <StateBlock tone="empty" title="还没有任务"
@@ -229,6 +276,15 @@ export function TaskListPanel({
                   : Icons.clock
             return (
               <div key={t.id} className="row deferred-row">
+                {onBatchRerun ? (
+                  <input
+                    type="checkbox"
+                    className="h-6 w-6 shrink-0 accent-blue"
+                    aria-label={`选择任务：${t.title}`}
+                    checked={selected.has(t.id)}
+                    onChange={() => toggleSelect(t.id)}
+                  />
+                ) : null}
                 <span className={`row-status-icon is-${meta.tone}`} aria-hidden="true">
                   <StatusIcon className="h-5 w-5" />
                 </span>

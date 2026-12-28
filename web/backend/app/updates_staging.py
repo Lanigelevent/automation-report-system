@@ -29,6 +29,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import threading
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -114,17 +115,28 @@ def read_pending() -> dict[str, Any] | None:
     return data
 
 
+_WRITE_LOCK = threading.Lock()
+
+
 def write_pending(data: dict[str, Any]) -> None:
-    """原子写暂存标记（临时文件 + ``os.replace``），杜绝半截 JSON。
+    """原子写暂存标记（**唯一临时名** + 锁 + ``os.replace``），杜绝半截 JSON/并发互踩。
 
     ⚠ ``allow_nan=False`` 是硬要求（AGENTS 安全段：写盘一律不许 ``NaN/Infinity`` 落库）；
     装不进 JSON 的类型在这里就地抛，不留一条"看着写成功了"的记录。
+    ⚠ 【2026-12-25 审查轮】临时名带 pid+线程 ident 并串行化写：固定 ``pending.json.tmp``
+    在并发下载/确认写时会互相截断（与 store 事件分片的 P2-a 同族）。
     """
     directory = updates_dir()
-    tmp = directory / (PENDING_NAME + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False),
-                   encoding="utf-8")
-    os.replace(tmp, directory / PENDING_NAME)
+    text = json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False)
+    tmp = directory / ("%s.%d.%d.tmp" % (PENDING_NAME, os.getpid(), threading.get_ident()))
+    with _WRITE_LOCK:
+        try:
+            tmp.write_text(text, encoding="utf-8")
+            os.replace(tmp, directory / PENDING_NAME)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                tmp.unlink()
+            raise
 
 
 def safe_installer_name(name: Any) -> str:
@@ -140,15 +152,26 @@ def installer_path(data: dict[str, Any]) -> Path:
     return updates_dir() / safe_installer_name(data.get("installer"))
 
 
-def clear_staged() -> dict[str, Any]:
+def clear_staged(expected: dict[str, Any] | None = None) -> dict[str, Any]:
     """撤销暂存：**先删标记**（防止崩溃后仍指向已删文件），再删安装包。
 
     返回 ``{"cleared": 原来有没有标记}`` —— ``cleared=False`` 是「本来就没东西可清」，
     不是失败（界面对两者给的话不一样，别在这里合并）。
+
+    ``expected``：读时自愈场景传入"当时判定过期的那条记录"。盘上记录若已被并发下载
+    换成新的一条（version/installer 不同）⇒ 不删（防把刚写入的新暂存删掉）。
     """
+    data = read_pending()
+    if expected is not None:
+        if not isinstance(data, dict):
+            return {"cleared": False}
+        if data.get("broken"):
+            return {"cleared": False}
+        if (data.get("version"), data.get("installer")) != (
+                expected.get("version"), expected.get("installer")):
+            return {"cleared": False}
     marker = marker_path()
     existed = marker.is_file()
-    data = read_pending()
     with contextlib.suppress(OSError):
         marker.unlink()
     if data and not data.get("broken"):

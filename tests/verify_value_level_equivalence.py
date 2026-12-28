@@ -18,6 +18,8 @@
 
 跑法：`py -3 tests/verify_value_level_equivalence.py`（约 4~7 分钟，需真机 WPS，必须串行）
 """
+from __future__ import annotations
+
 NOT_IN_SUITES = ("诊断脚本：当前报 rc=2「判据失效」——把 block 表 RAND 字面量归零后，"
                  "同一夹具跑两遍仍有 ~5600 处差异，说明仍有未压住的随机源（LET 表噪声未对全部表生效）。"
                  "值级等价需要产品侧支持「确定性随机」，非测试可补；故不进门禁，仅作诊断工具。")
@@ -29,8 +31,6 @@ NOT_IN_SUITES = ("诊断脚本：当前报 rc=2「判据失效」——把 block
 # 复核三条出路，选一条并在此留痕：① 产品侧加「确定性随机」开关后收进 E2E_SUITES；
 # ② 结论已过时则删脚本；③ 结论仍成立则重签到期日并更新上面 NOT_IN_SUITES 的实测数字。
 _DIAG_REVIEW_BY = "2027-04-19"
-
-from __future__ import annotations
 
 # 控制台编码兜底（2026-10-20）：中文 Windows 控制台默认 cp936，
 # 打印 "⇒/✓/✗" 这类字符会 UnicodeEncodeError ⇒ 脚本**崩在打印上**
@@ -72,6 +72,7 @@ def _zero_rand_literal(path):
     """用 WPS 查找替换把 block 表的随机区间字面量归零（保留宏与公式结构）。"""
     import pythoncom
     import win32com.client
+
     from monitor_tool.core.com_support import ensure_late_binding
 
     ensure_late_binding()

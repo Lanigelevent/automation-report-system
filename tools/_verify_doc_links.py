@@ -77,6 +77,14 @@
 「刚写下、还没提交的坏链接」在**提交前**就染红，而不是等 CI。两把的链接正则**故意不合并**：
 合并意味着一个口径要同时满足两个判据，放宽一边就悄悄改了另一边的覆盖面。
 
+路径引用判据（2026-12-27 · 全面审查 R3-1 补齐的盲区）
+------------------------------------------------------
+上面整套判据只认 ``](目标)``。而接手链路里大量指针写在**反引号或纯文本**里
+（「见 docs/签名与根证书部署.md §3.3b」）。2026-12-03 文档重构把手册搬进 ``records/``
+之后，这类指针在 AGENTS.md / ci.yml 提示文案 / memory/ 接手页里失效了 50 多处，
+Markdown 链接却一条没断。:func:`collect_path_refs` 把「写出来的路径必须指得到东西」
+扩到这两类写法；扫描面、裸文件名、不判面与逐条豁免的口径见其上方说明。
+
 用法
 ----
   py -3 -X utf8 tools/_verify_doc_links.py              # 全量判定
@@ -115,7 +123,10 @@ DOC_EXTS = (".md", ".html")
 #: 交付副本按「源头侧同规则」跳过）；剥离代码区后**相对链接 441 条** —— 带路径 410 条 +
 #: 同文件锚点 31 条（其中 14 条真判锚点、17 条是归档 html 原型里的空 `href="#"`，计数不判）。
 #: 下限取**实测的八成**：正常增删文档不该触发，但扫描面被改坏 / 正则写错时一定跌破。
-FILE_FLOOR = 60
+#: 【A-37 · WP-13（2026-12-28）】旧 `.workbuddy/memory` 57 份归档到
+#: `records/archive-2026-12-03-doc-restructure/workbuddy-memory/` 后落入 `records/` 历史层豁免
+#: ⇒ 扫描面由 88 降至 **31** 份（31×0.8≈25）⇒ 下限 60→**25**；链接数下限 120 不动。
+FILE_FLOOR = 25
 LINK_FLOOR = 120
 
 #: 链接抽取。⚠ 三种形态都要抽到，漏一种就是"静默不检查"（闸 B 会把它抓成判红）：
@@ -491,9 +502,186 @@ def analyze(root: str = PROJECT_ROOT) -> dict:
                   and (n.replace("\\", "/") == "records/INDEX.md"
                        or not n.replace("\\", "/").startswith(history)))
     problems, stats = collect(root, docs, tracked=set(tracked_only), floors=True)
+    # 路径引用判据与链接判据同批跑（口径见 collect_path_refs 上方说明）：
+    # 只盯 `](…)` 的判据对「见 docs/xxx.md」这类指针是盲的。
+    pref_files = sorted(n for n in all_files if in_pathref_scan(n.replace("\\", "/")))
+    pref_problems, pref_stats = collect_path_refs(root, pref_files,
+                                                  tracked=set(tracked_only), floors=True)
+    problems.extend(pref_problems)
+    stats.update(pref_stats)
     stats["problems"] = problems
     stats["err"] = ""
     return stats
+
+
+# --------------------------------------------------------------------------- #
+# 路径引用判据（2026-12-27 · 全面审查 R3-1）：反引号 / 纯文本里的 `xxx.md` 指针
+# --------------------------------------------------------------------------- #
+# 口径刻意保守——宁可少判，也不制造误报（误报会训练人习惯性往豁免表里加东西）：
+#   · 扫描面 = PATHREF_SCAN 列出的**活文档**（现行手册 + 接手链路 + CI 提示文案）。
+#     历史层（records/、memory/会话日志/、.workbuddy/）保留原文不回改 ⇒ 不扫。
+#   · 带 `/` 的引用：先按「所在文件相对」解析，再按「仓根相对」；必须**存在且已入库**。
+#   · 不带 `/` 的裸文件名：仓内任一已入库文件同名即过（INDEX / DECISIONS 的表格按行标题
+#     给目录，逐条解析不了，不能因此误报）。
+#   · 不判：占位符 / 通配 / 外链 / 绝对路径 / 产物根（口径同链接判据）、围栏代码区里的
+#     示例、以及 Markdown 链接的文字与目标（那是链接判据的事，不在这里判第二遍）。
+#   · 逐条豁免登记在 EXEMPT_PATHREFS 且带理由；没命中任何失效的豁免 ⇒ 判红（陈旧豁免）。
+PATHREF_SCAN = (
+    "AGENTS.md", "README.md", "README.en.md", "CONTRIBUTING.md",
+    "docs/",                                   # 现行手册整层（平铺，无历史子目录）
+    "memory/README.md", "memory/工作现场.md", "memory/口径与偏好.md",
+    "release/README.md",                       # 发版流水线权威命令表
+    ".gitea/workflows/ci.yml",                 # 日志里给人看的提示文案
+)
+#: 整份不扫的文件与理由。迁移对照表的左列**就是**旧路径，按设计不存在。
+PATHREF_SKIP_FILES = {
+    "docs/MIGRATION-2026-12-03.md": "迁移对照表：旧路径列按设计不存在",
+}
+#: 逐条豁免 ``(文件, 引用原文, 理由)``。
+EXEMPT_PATHREFS: tuple[tuple[str, str, str], ...] = (
+    ("docs/INDEX.md", "docs/TODO.md", "INDEX 归档去向表的旧路径列，按设计不存在"),
+    ("docs/INDEX.md", "records/开发日志_卷1~卷29.md", "卷号区间速记，不是单一文件"),
+)
+PATHREF_FILE_FLOOR = 6      # 扫描面下限（真仓现量 18 份）
+PATHREF_REF_FLOOR = 100     # 已判引用下限（真仓现量 300 余条）
+PATHREF_BT_RE = re.compile(r"`([^`\n]+?\.md)(?::\d+(?:[-–]\d+)?|#[^`\n]*)?`")
+#: 纯文本写法：以仓内一级目录开头（可带 `../` 前缀）、以 `.md` 结尾的一整段路径。
+PATHREF_PLAIN_RE = re.compile(
+    r"(?<![A-Za-z0-9_./\\-])((?:\.{1,2}/)*"
+    r"(?:docs|records|memory|tools|tests|packaging|release|web|src)/"
+    r"[^`\s'\"()<>\[\]{}|*，。；：、（）【】]+?\.md)(?![A-Za-z0-9_/.\-])")
+
+
+def in_pathref_scan(rel: str) -> bool:
+    """`rel`（已归一成 `/`）是否在路径引用判据的扫描面内。"""
+    if rel in PATHREF_SKIP_FILES:
+        return False
+    return any(rel == p or (p.endswith("/") and rel.startswith(p)) for p in PATHREF_SCAN)
+
+
+def _blank_fences(text: str) -> str:
+    """把围栏代码区整行挖成空白（行号不变），围栏里的示例路径不参与判定。"""
+    out: list[str] = []
+    in_fence, mark = False, ""
+    for ln in text.splitlines():
+        m = FENCE_RE.match(ln)
+        if m:
+            head = m.group(1)[0] * 3
+            if not in_fence:
+                in_fence, mark = True, head
+            elif head == mark:
+                in_fence, mark = False, ""
+            out.append(_blank(ln))
+            continue
+        out.append(_blank(ln) if in_fence else ln)
+    return "\n".join(out)
+
+
+def iter_pathrefs(text: str) -> list[tuple[int, str, str]]:
+    """抽出一份文档里的路径引用：``(行号, 写法, 引用原文)``。
+
+    反引号写法先抽；纯文本写法在**挖掉反引号区间与链接（文字 + 目标）之后**再抽
+    ⇒ 同一处引用只报一次，链接标签里的旧路径也不当成指针。
+    """
+    out: list[tuple[int, str, str]] = []
+    for no, line in enumerate(_blank_fences(text).splitlines(), 1):
+        spans: list[tuple[int, int]] = []
+        labels: list[tuple[int, int]] = []
+        for m in MD_LINK_RE.finditer(line):
+            start = line.rfind("[", max(0, m.start() - 200), m.start())
+            if start >= 0:
+                labels.append((start, m.start()))
+            spans.append((m.start(), m.end()))
+        spans.extend(labels)
+        for m in PATHREF_BT_RE.finditer(line):
+            a, b = m.span()
+            if any(x <= a and b <= y for x, y in labels):
+                continue                      # 链接文字里的路径是标签，不是指针
+            out.append((no, "反引号", m.group(1)))
+            spans.append((a, b))
+        blanked = list(line)
+        for a, b in spans:
+            blanked[a:b] = " " * (b - a)
+        for m in PATHREF_PLAIN_RE.finditer("".join(blanked)):
+            out.append((no, "纯文本", m.group(1)))
+    return out
+
+
+def _pathref_skip(token: str) -> bool:
+    """不参与判定的引用（占位 / 通配 / 外链 / 绝对路径 / 产物根 / 含空白或括号）。"""
+    if any(ch in token for ch in PLACEHOLDER_MARKS) or any(ch in token for ch in "*{}%()（） "):
+        return True
+    return is_external(token) or is_artifact(token)
+
+
+def _pathref_judge(root: str, rel_doc: str, raw: str, tracked: set[str] | None,
+                   names: set[str]) -> str | None:
+    """判定一条路径引用；返回 ``None`` = 通过，否则是发现文案（不含反引号以外的排版）。"""
+    tok = raw.strip().strip('"').replace("\\", "/")
+    if "/" not in tok:
+        if tracked is None:
+            return None                      # 没有入库清单 ⇒ 裸名无从判，不猜
+        if tok in names:
+            return None
+        return "仓内没有同名文件（裸文件名按「任一已入库同名」判）"
+    cands = [resolve(posixpath.dirname(rel_doc), tok), resolve("", tok)]
+    for cand in cands:
+        if cand.startswith("../"):
+            continue                         # 指到仓库外 ⇒ 换机同样指不到，落到下面的「解析不到」
+        if os.path.exists(os.path.join(root, *cand.split("/"))):
+            if tracked is not None and cand not in tracked:
+                return "本机存在但未入库（换机即断，解析为 %s）" % cand
+            return None
+    return "解析不到（按 %s 相对与仓根相对都找不到）" % cands[0]
+
+
+def collect_path_refs(root: str, files: list[str], tracked: set[str] | None = None,
+                      floors: bool = False) -> tuple[list[str], dict]:
+    """路径引用判据的**唯一**判定实现（真仓 `analyze` 与 `--selftest` 都走这里）。
+
+    返回 ``(发现清单, 统计)``；`floors=True` 时扫描面或已判条数跌破下限也判红
+    （那时的「零失效」是假的）。
+    """
+    problems: list[str] = []
+    names = {posixpath.basename(n.replace("\\", "/")) for n in (tracked or ())}
+    stats = {"n_pathref_docs": len(files), "n_pathref": 0, "n_pathref_na": 0,
+             "pathref_bad": []}
+    if floors and len(files) < PATHREF_FILE_FLOOR:
+        problems.append("路径引用扫描面只有 %d 份（下限 %d）—— 判据没有发生"
+                        % (len(files), PATHREF_FILE_FLOOR))
+    hit: set[tuple[str, str]] = set()
+    for rel in files:
+        rel_n = rel.replace("\\", "/")
+        try:
+            with open(os.path.join(root, *rel_n.split("/")), encoding="utf-8") as fh:
+                text = fh.read()
+        except OSError as exc:
+            problems.append("%s 读不到（%s）—— 读不到不是通过" % (rel_n, exc))
+            continue
+        for no, form, raw in iter_pathrefs(text):
+            if _pathref_skip(raw):
+                stats["n_pathref_na"] += 1
+                continue
+            stats["n_pathref"] += 1
+            bad = _pathref_judge(root, rel_n, raw, tracked, names)
+            if bad is None:
+                continue
+            for ex_file, ex_tok, _why in EXEMPT_PATHREFS:
+                if ex_file == rel_n and ex_tok == raw:
+                    hit.add((ex_file, ex_tok))
+                    bad = None
+                    break
+            if bad:
+                problems.append("%s:%d 路径引用 `%s`（%s）%s" % (rel_n, no, raw, form, bad))
+    for ex_file, ex_tok, why in EXEMPT_PATHREFS:
+        if (ex_file, ex_tok) not in hit:
+            problems.append("豁免陈旧：%s 的 `%s` 本次没有命中任何失效引用（%s）"
+                            % (ex_file, ex_tok, why))
+    if floors and stats["n_pathref"] < PATHREF_REF_FLOOR:
+        problems.append("路径引用已判条数只有 %d（下限 %d）—— 不判面被写宽了？"
+                        % (stats["n_pathref"], PATHREF_REF_FLOOR))
+    stats["pathref_bad"] = [p for p in problems if "路径引用 `" in p]
+    return problems, stats
 
 
 # --------------------------------------------------------------------------- #
@@ -508,10 +696,10 @@ def _mk(root: str, rel: str, text: str) -> None:
 
 
 def _selftest() -> list[str]:
-    """二十项注入：每类既断言「坏形态判红」，也断言**判红来自哪条判据**，
+    """二十八项注入：每类既断言「坏形态判红」，也断言**判红来自哪条判据**，
     并配反向不误报（代码区示例 / 产物根 / 百分号编码 / 正确锚点）与**成对的正反两侧**
     （未入库副本不扫 ⇄ 同文档一旦入库必须照扫；同文件错锚 ⇄ 同文件正锚；
-    行内码配对不错位误报 ⇄ 孤儿反引号不吞行外真链接）。"""
+    行内码配对不错位误报 ⇄ 孤儿反引号不吞行外真链接；路径引用的失效 ⇄ 合法写法不误报）。"""
     problems: list[str] = []
     with tempfile.TemporaryDirectory(prefix="_s129_link_st_") as td:
         _mk(td, "docs/a.md", "# A\n\n## 目标标题\n\n见 [b](../x/b.md)\n"
@@ -629,6 +817,68 @@ def _selftest() -> list[str]:
             problems.append("自检「⑲ 剥离面计数」不对：期望代码区里 2 处链接形态，实际 %d"
                             "（e2.md 围栏 1 + 行内码 1；发现：%s）"
                             % (st["n_in_code"], "; ".join(_got[:2]) or "无"))
+
+        # ⑳～㉗ 路径引用判据（2026-12-27 · R3-1）：反引号 / 纯文本里的 `xxx.md` 指针必须指得到
+        #     东西；同时盯住它自己的假绿面（不判面写宽 / 豁免陈旧 / 链接标签不算指针 / 扫描面为空）。
+        #     ⚠ 全段在豁免表清空的前提下跑：真表里登记的两条 INDEX 豁免在合成小仓里必然
+        #       「没命中」，不清空的话 ⑳ 的失效集合就会被两条陈旧豁免污染。
+        _mk(td, "AGENTS.md",
+            "# 规则\n\n见 `docs/ok.md` 与 docs/ok.md §1、`x/b.md`；失效：`docs/gone.md`、`没有的.md`；"
+            "不判：[`docs/label.md`](docs/ok.md)、`docs/*.md`、`<占位>.md`、"
+            "`https://e.example/x.md`、`deliverables/草稿.md`。\n\n```\ndocs/in-fence.md\n```\n")
+        _mk(td, "memory/README.md",
+            "# 记忆\n\n规则在 `AGENTS.md`；相对本文件 `../docs/ok.md`；根相对 `docs/ok.md`。\n")
+        _mk(td, "memory/工作现场.md", "# 现场\n\n本机稿 `docs/local.md`；历史稿 `docs/gone2.md`。\n")
+        _mk(td, "docs/local.md", "# 只在本机\n")
+        _mk(td, "docs/ok.md", "# OK\n")
+        base_tracked = {"AGENTS.md", "memory/README.md", "memory/工作现场.md", "docs/ok.md",
+                        "x/b.md"}
+        global EXEMPT_PATHREFS
+        saved_pr = EXEMPT_PATHREFS
+        try:
+            EXEMPT_PATHREFS = ()
+            got, st = collect_path_refs(td, ["AGENTS.md", "memory/README.md"], tracked=base_tracked)
+            bad = {p.split("`")[1] for p in got}
+            if bad != {"docs/gone.md", "没有的.md"}:
+                problems.append("自检「⑳ 路径引用失效集合」不对：期望 docs/gone.md 与 没有的.md，"
+                                "实际 %s" % sorted(bad))
+            if (st["n_pathref"], st["n_pathref_na"]) != (8, 4):
+                problems.append("自检「㉑ 不判面计数」不对：期望已判 8 / 不判 4，实际 %d / %d"
+                                "—— 不判面被写宽了？" % (st["n_pathref"], st["n_pathref_na"]))
+            got, _st = collect_path_refs(td, ["memory/工作现场.md"], tracked=base_tracked)
+            if not (any("未入库" in p and "docs/local.md" in p for p in got)
+                    and any("解析不到" in p and "docs/gone2.md" in p for p in got)):
+                problems.append("自检「㉒ 未入库 / 解析不到」归因不对：%s"
+                                % ("; ".join(got[:3]) or "无发现"))
+            EXEMPT_PATHREFS = (("memory/工作现场.md", "docs/gone2.md", "自检用"),)
+            got, _st = collect_path_refs(td, ["memory/工作现场.md"], tracked=base_tracked)
+            if (any("gone2" in p for p in got) or not any("未入库" in p for p in got)
+                    or any("豁免陈旧" in p for p in got)):
+                problems.append("自检「㉓ 豁免接得上」失败：%s" % ("; ".join(got[:3]) or "无发现"))
+            EXEMPT_PATHREFS = (("memory/工作现场.md", "docs/never.md", "自检用"),)
+            got, _st = collect_path_refs(td, ["memory/工作现场.md"], tracked=base_tracked)
+            if not any("豁免陈旧" in p and "never" in p for p in got):
+                problems.append("自检「㉔ 豁免陈旧」未判红：%s" % ("; ".join(got[:3]) or "无发现"))
+        finally:
+            EXEMPT_PATHREFS = saved_pr
+        for rel, want in (("AGENTS.md", True), ("docs/USAGE.md", True),
+                          ("docs/MIGRATION-2026-12-03.md", False),
+                          ("memory/会话日志/2026-12-27.md", False),
+                          ("records/TODO.md", False), (".gitea/workflows/ci.yml", True)):
+            if in_pathref_scan(rel) is not want:
+                problems.append("自检「㉕ 扫描面」把 %s 判成了「%s」"
+                                % (rel, "扫" if want else "不扫"))
+        _mk(td, "records/old.md", "# 历史\n\n旧稿 `docs/never.md` 原文不回改。\n")
+        try:
+            EXEMPT_PATHREFS = ()           # 同上：真表里的 INDEX 豁免在合成小仓里必然「没命中」
+            got, _st = collect_path_refs(td, [], tracked=base_tracked)
+            if got:
+                problems.append("自检「㉖ 只扫给定清单」却判红了：%s" % ("; ".join(got[:2]) or "无发现"))
+            got, _st = collect_path_refs(td, ["AGENTS.md"], tracked=base_tracked, floors=True)
+            if not any("扫描面只有" in p for p in got):
+                problems.append("自检「㉗ 扫描面下限」未判红：%s" % ("; ".join(got[:2]) or "无发现"))
+        finally:
+            EXEMPT_PATHREFS = saved_pr
     return problems
 
 
@@ -649,12 +899,15 @@ def main(argv=None) -> int:
         if problems:
             print("----- 结果：FAIL（守卫不具备判别力）-----")
             return 1
-        print("  判别力自检：二十项注入全部符合预期 —— 真断链 / 代码区不误报 / 孤儿围栏（闸 A）/ "
+        print("  判别力自检：二十八项注入全部符合预期 —— 真断链 / 代码区不误报 / 孤儿围栏（闸 A）/ "
               "占位符 / 跨文件锚点失配与正确锚点不误报 / 同文件锚点失配与正确锚点不误报 / "
               "html href / 图片 / 产物根不误报 / 百分号编码不误报 / 未入库换机即断 / "
               "漏抽形态（闸 B）/ 空扫描集 / 扫描面下限（闸 C）/ 豁免陈旧 / 豁免接得上 / "
               "未入库的产物副本不扫（含入库后必须照扫）/ 孤儿反引号串不错位误报 / "
-              "孤儿反引号不吞行外真链接 / 剥离面计数不静默 ✓")
+              "孤儿反引号不吞行外真链接 / 剥离面计数不静默 / "
+              "路径引用失效与合法写法（含链接标签、围栏、通配、产物根不判）/ "
+              "未入库与解析不到的归因 / 路径豁免接得上 / 路径豁免陈旧 / "
+              "扫描面真值表 / 只扫给定清单 / 路径引用扫描面下限 ✓")
         print("----- 结果：PASS -----")
         return 0
 
@@ -680,6 +933,11 @@ def main(argv=None) -> int:
         print("      · 不判：%s" % x)
     if len(a["anchor_na"]) > 2:
         print("      ·（同一处原型文件，另有 %d 条）" % (len(a["anchor_na"]) - 2))
+    print("  路径引用（反引号 / 纯文本，扫描面 %d 份活文档）：已判 %d 条、不判 %d 条；"
+          "失效 %d 条；逐条豁免 %d 条%s"
+          % (a.get("n_pathref_docs", 0), a.get("n_pathref", 0), a.get("n_pathref_na", 0),
+             len(a.get("pathref_bad", [])), len(EXEMPT_PATHREFS),
+             "" if EXEMPT_PATHREFS else "（当前为空）"))
     if a["skipped_src"]:
         print("  未入库且落在产物根的文档 %d 份 ⇒ 不计入扫描面（CI 克隆里没有它们）：%s"
               % (len(a["skipped_src"]), " ".join(a["skipped_src"][:4])))

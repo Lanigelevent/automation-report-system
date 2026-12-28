@@ -250,3 +250,286 @@ def format_skip_credential(reason: str, who: str, compensation: str, when: str) 
     return "%s 原因=%s；责任人=%s；补跑=%s；复核=%s" % (
         SKIP_CREDENTIAL_MARK, reason, who, compensation, when)
 
+
+
+# --------------------------------------------------------------------------- #
+# 【2026-12-27 · A-37 WP-05】**部分跳过**的凭据：已知跳过点登记表
+# --------------------------------------------------------------------------- #
+# 缺口（全面审查 R2-20）：上面的凭据只管「整文件全跳过」。一个文件只要**有一条用例执行**，
+# 其余用例被 `skipif` 跳掉就是绿的 —— 新加一个 `skipif` 就能把一条用例永远静默跳过，
+# 而 CI 照绿。本表把「哪些用例允许跳、为什么、谁负责、何时复核」显式登记：
+#
+#   · **CI 通道**（`tools/_verify_ci_executed_count.py`）：junit 里每个被跳过的用例，
+#     文案内联四要素 **或** `文件::用例名` 在 `SKIP_SITES` 里且所在组未过期 ⇒ 放行；否则判红。
+#   · **本地通道**（`tests/run_all_tests.py::run_one`）只认**内联四要素**与 `SKIP_REASON_PREFIXES`
+#     —— pytest 的 `-rs` 摘要只给 `文件:行号`，拿不到用例名。这不对称是有意的：本机能看见、
+#     能当场修；登记表是给「CI 环境结构性缺失（data/ 不入库 / 无 Tk / 无 node…）」留的出口。
+#
+# 表从哪来：2026-12-27 对 `tests/` 与 `web/backend/tests/` 做 **AST 级盘点**得出
+# （97 个跳过点 / 46 个文件：测试函数内 69、夹具 11、助手函数 6、模块级 11）。
+# 模块级跳过（整文件）不进表 —— 那是上面 `SKIP_DECLARED` / 内联凭据的管辖面。
+# ⚠ 登记是**到期作废**的（`when`）：到复核日没人续期 ⇒ 跳过它的 CI 判红 ⇒ 逼人回头看一眼。
+# ⚠ 新增跳过点不在表里 ⇒ 判红；要放行就把它登记进来（写清归哪一组），或把四要素内联进文案。
+# 一个用例有多个跳过点、分属不同组时，值是多组元组（任一组有效即放行）。
+
+#: 跳过点分组：四要素（与 `SKIP_FIELDS` 同构）。`when` 是复核日期（过期即失效）。
+SKIP_SITE_GROUPS: dict[str, dict] = {
+    "IMPORT_MISSING": {
+        "reason": "运行环境缺可导入模块（tkinter / app_window / openpyxl / pywin32 / 桌面模块）",
+        "who": "维护者",
+        "compensation": "在带这些模块的解释器下跑该套件（系统 py -3 或带 Tk 的 venv）",
+        "when": "2027-06-30",
+    },
+    "TOOL_MISSING": {
+        "reason": "外部工具或 venv 不在当前环境（node / esbuild / openssl / signtool / bandit / 视觉回归脚本）",
+        "who": "维护者",
+        "compensation": "由对应门禁覆盖：dev.py fe（node）、CI gate-static（bandit）、发版列车签名套件",
+        "when": "2027-06-30",
+    },
+    "DATA_OR_FIXTURE": {
+        "reason": "夹具 / 模板 / 样本在 data/（用户业务数据，不入库）或未随环境提供",
+        "who": "维护者",
+        "compensation": "在有 data/ 的开发机上由主套件执行；CI 由 runner 注入夹具镜像（dev.py sync-fixtures）",
+        "when": "2027-06-30",
+    },
+    "NO_DIST": {
+        "reason": "本机未构建 dist 产物",
+        "who": "维护者",
+        "compensation": "发版列车的 PACK 套件与 release.py 产物对账",
+        "when": "2027-06-30",
+    },
+    "ENV_STATE": {
+        "reason": "环境状态不满足用例前提（模板被外部进程占用 / 根证书已部署 / 回环端口 / 夹具形态 / 更新模式）",
+        "who": "改动该用例的引入者",
+        "compensation": "前提满足后复跑该套件；到复核日仍未补齐则改为内联四要素或删掉跳过",
+        "when": "2027-06-30",
+    },
+    "PLATFORM": {
+        "reason": "只在非 Windows 平台跳过（CI runner 恒为 Windows，正常不触发）",
+        "who": "维护者",
+        "compensation": "无需补跑；触发即说明 runner 平台变了",
+        "when": "2027-06-30",
+    },
+}
+
+#: 已知跳过点：`"仓内相对路径::用例名"` → 所在组（参数化用例按 `用例名[` 之前的部分匹配）。
+SKIP_SITES: dict[str, tuple[str, ...]] = {
+    # tests/test_backup_behavior.py
+    "tests/test_backup_behavior.py::test_b4a_verb_undo_text": ("IMPORT_MISSING",),
+    "tests/test_backup_behavior.py::test_b4b_two_verbs_differ": ("IMPORT_MISSING",),
+    "tests/test_backup_behavior.py::test_b5_signature_has_verb": ("IMPORT_MISSING",),
+    "tests/test_backup_behavior.py::test_b6_message_is_honest_when_prebackup_failed": ("IMPORT_MISSING",),
+    "tests/test_backup_behavior.py::test_b7_message_claims_undoable_when_prebackup_ok": ("IMPORT_MISSING",),
+    # tests/test_ci_only_guards_locally.py
+    "tests/test_ci_only_guards_locally.py::test_bandit_medium_plus_clean_locally": ("TOOL_MISSING",),
+    "tests/test_ci_only_guards_locally.py::test_frozen_layer_coverage_guard_runs_locally": ("TOOL_MISSING",),
+    "tests/test_ci_only_guards_locally.py::test_visual_regression_api_coverage_selftest": ("TOOL_MISSING",),
+    # tests/test_daily_link_repoint.py
+    "tests/test_daily_link_repoint.py::test_workbook_sheet_names_reads_real_workbook": ("DATA_OR_FIXTURE",),
+    # tests/test_dev_exit_vocabulary.py
+    "tests/test_dev_exit_vocabulary.py::test_前提_tsc有类型错误时的退出码确实是二": ("TOOL_MISSING",),
+    # tests/test_e2e_fixture.py
+    "tests/test_e2e_fixture.py::test_real_prepare_returns_a_frozen_canonical_name": ("DATA_OR_FIXTURE",),
+    "tests/test_e2e_fixture.py::test_real_prepare_reverse_case_keeps_the_link_broken": ("DATA_OR_FIXTURE",),
+    # tests/test_gate_coverage.py
+    "tests/test_gate_coverage.py::test_g3_ci_command_matches_assumption": ("ENV_STATE",),
+    "tests/test_gate_coverage.py::test_g4_no_markdown_stars_rendered": ("ENV_STATE",),
+    # tests/test_gui_logic.py
+    "tests/test_gui_logic.py::test_close_path_cancels_timers_persists_settings_and_destroys": ("ENV_STATE",),
+    "tests/test_gui_logic.py::test_verify_patched": ("DATA_OR_FIXTURE",),
+    # tests/test_gui_random.py
+    "tests/test_gui_random.py::test_apply_random_values_writes_back": ("IMPORT_MISSING",),
+    "tests/test_gui_random.py::test_apply_reports_change_counts": ("IMPORT_MISSING",),
+    "tests/test_gui_random.py::test_macro_container_preserved": ("IMPORT_MISSING",),
+    "tests/test_gui_random.py::test_macro_patch_markers_present": ("IMPORT_MISSING",),
+    "tests/test_gui_random.py::test_multi_peak_h_formula_intact": ("IMPORT_MISSING",),
+    "tests/test_gui_random.py::test_read_random_values_block_params": ("IMPORT_MISSING",),
+    # tests/test_macro_com_batching.py
+    "tests/test_macro_com_batching.py::test_fixrate_js_is_syntactically_valid": ("TOOL_MISSING",),
+    # tests/test_macro_rel_guard.py
+    "tests/test_macro_rel_guard.py::test_ensure_relationship_injects_when_none": ("DATA_OR_FIXTURE",),
+    "tests/test_macro_rel_guard.py::test_ensure_relationship_is_idempotent_with_jdeext": ("DATA_OR_FIXTURE",),
+    "tests/test_macro_rel_guard.py::test_ensure_relationship_raises_when_file_busy": ('DATA_OR_FIXTURE', 'PLATFORM'),
+    "tests/test_macro_rel_guard.py::test_repair_does_not_lose_parts": ("DATA_OR_FIXTURE",),
+    "tests/test_macro_rel_guard.py::test_repair_fixes_rel_when_jdeext_missing_but_patched": ("DATA_OR_FIXTURE",),
+    "tests/test_macro_rel_guard.py::test_repair_fixes_rel_when_macro_already_patched": ("DATA_OR_FIXTURE",),
+    "tests/test_macro_rel_guard.py::test_verify_accepts_jde_extension_only": ("DATA_OR_FIXTURE",),
+    "tests/test_macro_rel_guard.py::test_verify_rejects_when_no_relationship_at_all": ("DATA_OR_FIXTURE",),
+    # tests/test_param_integrity.py
+    "tests/test_param_integrity.py::test_block_peak_is_gaussian_decay_not_growth": ("DATA_OR_FIXTURE",),
+    "tests/test_param_integrity.py::test_dimensions_block_table_has_both": ("DATA_OR_FIXTURE",),
+    "tests/test_param_integrity.py::test_dimensions_inline_tables_are_now_only": ("DATA_OR_FIXTURE",),
+    "tests/test_param_integrity.py::test_dimensions_let_excess_compares_both_limits": ("DATA_OR_FIXTURE",),
+    "tests/test_param_integrity.py::test_dimensions_let_tables_declare_and_consume_both": ("DATA_OR_FIXTURE",),
+    "tests/test_param_integrity.py::test_tm01a_detects_dead_params_in_equiv_fixture": ("DATA_OR_FIXTURE",),
+    "tests/test_param_integrity.py::test_tm01a_production_template_all_params_reachable": ("DATA_OR_FIXTURE",),
+    "tests/test_param_integrity.py::test_tm01b_legacy_fixture_hits_all_four_shapes": ("DATA_OR_FIXTURE",),
+    "tests/test_param_integrity.py::test_tm01b_production_template_has_no_half_parameterized_formula": ("DATA_OR_FIXTURE",),
+    "tests/test_param_integrity.py::test_tm19_zero_change_rerun_keeps_noise_zone": ("DATA_OR_FIXTURE",),
+    # tests/test_perf_budget.py
+    "tests/test_perf_budget.py::test_frontend_bundle_within_budget": ("ENV_STATE",),
+    # tests/test_random_inject_write_backend.py
+    "tests/test_random_inject_write_backend.py::test_params_with_locked_file_still_raises": ("IMPORT_MISSING",),
+    "tests/test_random_inject_write_backend.py::test_partial_switch_only_open_sheets_are_planned": ("DATA_OR_FIXTURE",),
+    "tests/test_random_inject_write_backend.py::test_switch_all_off_yields_empty_plan": ("DATA_OR_FIXTURE",),
+    "tests/test_random_inject_write_backend.py::test_switch_all_on_matches_no_switch": ("DATA_OR_FIXTURE",),
+    "tests/test_random_inject_write_backend.py::test_switch_closed_sheet_is_not_written": ("DATA_OR_FIXTURE",),
+    "tests/test_random_inject_write_backend.py::test_switch_unlisted_sheet_counts_as_on": ("DATA_OR_FIXTURE",),
+    "tests/test_random_inject_write_backend.py::test_zero_params_with_locked_file_returns_zero": ("IMPORT_MISSING",),
+    # tests/test_readback_summary.py
+    "tests/test_readback_summary.py::test_validation_messages": ("IMPORT_MISSING",),
+    # tests/test_recognition.py
+    "tests/test_recognition.py::test_detected_set_matches_expected_exactly": ("IMPORT_MISSING",),
+    "tests/test_recognition.py::test_sheet_kind_matches": ("IMPORT_MISSING",),
+    # tests/test_release_tool.py
+    "tests/test_release_tool.py::test_real_exe_version_agrees_with_source_numerically": ("NO_DIST",),
+    # tests/test_repair_donor_selection.py
+    "tests/test_repair_donor_selection.py::test_repair_macro_corrupt_package_raises_chinese_runtime_error": ("DATA_OR_FIXTURE",),
+    # tests/test_resolve_macro_entry.py
+    "tests/test_resolve_macro_entry.py::test_internal_api_is_not_returned_verbatim": ("DATA_OR_FIXTURE",),
+    "tests/test_resolve_macro_entry.py::test_is_runnable_rejects_internal_api": ("DATA_OR_FIXTURE",),
+    "tests/test_resolve_macro_entry.py::test_real_entry_is_returned": ("DATA_OR_FIXTURE",),
+    "tests/test_resolve_macro_entry.py::test_unknown_name_falls_back_to_zero_arg_entry": ("DATA_OR_FIXTURE",),
+    # tests/test_run_core_fake.py
+    "tests/test_run_core_fake.py::test_f2_stale_macro_is_autopatched_before_run": ("DATA_OR_FIXTURE",),
+    "tests/test_run_core_fake.py::test_s0b_unpatched_macro_rejected_before_start_app": ("DATA_OR_FIXTURE",),
+    # tests/test_run_snapshot.py
+    "tests/test_run_snapshot.py::test_rounds1_grid_writes_unchanged": ("ENV_STATE",),
+    "tests/test_run_snapshot.py::test_rounds3_behaviour_unchanged": ("ENV_STATE",),
+    "tests/test_run_snapshot.py::test_save_fail_behaviour_unchanged": ("ENV_STATE",),
+    "tests/test_run_snapshot.py::test_single_behaviour_unchanged": ("ENV_STATE",),
+    # tests/test_sampling.py
+    "tests/test_sampling.py::test_real_templates_shapes_are_all_known": ("DATA_OR_FIXTURE",),
+    # tests/test_sampling_plan.py
+    "tests/test_sampling_plan.py::test_real_template_plan_is_complete_and_matches_hand": ("DATA_OR_FIXTURE",),
+    # tests/test_save_config_preserves_macro.py
+    "tests/test_save_config_preserves_macro.py::test_m0_baseline_macro_intact": ("DATA_OR_FIXTURE",),
+    "tests/test_save_config_preserves_macro.py::test_m1_macro_container_preserved": ("DATA_OR_FIXTURE",),
+    "tests/test_save_config_preserves_macro.py::test_m2_config_written_and_readable": ("DATA_OR_FIXTURE",),
+    "tests/test_save_config_preserves_macro.py::test_m3_switches_written": ("DATA_OR_FIXTURE",),
+    "tests/test_save_config_preserves_macro.py::test_s1_bypass_is_detected": ("DATA_OR_FIXTURE",),
+    "tests/test_save_config_preserves_macro.py::test_save_full_config_callable": ("DATA_OR_FIXTURE",),
+    # tests/test_save_unify.py
+    "tests/test_save_unify.py::test_config_value_written_back": ("IMPORT_MISSING",),
+    "tests/test_save_unify.py::test_macro_preserved": ("IMPORT_MISSING",),
+    "tests/test_save_unify.py::test_plan_switch_writes_algorithm": ("IMPORT_MISSING",),
+    "tests/test_save_unify.py::test_random_params_written_back": ("IMPORT_MISSING",),
+    # tests/test_signing.py
+    "tests/test_signing.py::test_real_read_signature_matches_signer_and_trust_state": ("TOOL_MISSING",),
+    "tests/test_signing.py::test_real_unsigned_copy_is_rejected": ("TOOL_MISSING",),
+    "tests/test_signing.py::test_real_wrong_expected_thumbprint_fails": ("TOOL_MISSING",),
+    "tests/test_signing.py::test_sign_real_pe_and_read_back_structure": ("TOOL_MISSING",),
+    "tests/test_signing.py::test_strict_verify_matches_real_trust_state": ('ENV_STATE', 'TOOL_MISSING'),
+    "tests/test_signing.py::test_tamper_after_signing_is_detected": ("TOOL_MISSING",),
+    # tests/test_template_macro.py
+    "tests/test_template_macro.py::test_batch_structure_patch_keeps_macro_syntactically_valid": ("TOOL_MISSING",),
+    "tests/test_template_macro.py::test_batch_structure_wired_in_real_template": ("TOOL_MISSING",),
+    "tests/test_template_macro.py::test_prepatch_backup_selection_ignores_mtime_and_picks_anchor_complete": ("DATA_OR_FIXTURE",),
+    "tests/test_template_macro.py::test_weather_history_patch_keeps_macro_syntactically_valid": ("TOOL_MISSING",),
+    "tests/test_template_macro.py::test_zero_arg_weather_entry_keeps_macro_syntactically_valid": ("TOOL_MISSING",),
+    # tests/test_template_precheck.py
+    "tests/test_template_precheck.py::test_real_template_has_no_half_parameterized": ("DATA_OR_FIXTURE",),
+    "tests/test_template_precheck.py::test_real_template_nine_sheets_and_epsilon_kept": ("DATA_OR_FIXTURE",),
+    # tests/test_ui_layout_overflow.py
+    "tests/test_ui_layout_overflow.py::test_hint_collapse_is_reachable": ('ENV_STATE', 'IMPORT_MISSING'),
+    "tests/test_ui_layout_overflow.py::test_no_block_overflows": ('ENV_STATE', 'IMPORT_MISSING'),
+    "tests/test_ui_layout_overflow.py::test_no_overflow_after_probe_removed": ('ENV_STATE', 'IMPORT_MISSING'),
+    "tests/test_ui_layout_overflow.py::test_oversized_probe_is_detected": ('ENV_STATE', 'IMPORT_MISSING'),
+    "tests/test_ui_layout_overflow.py::test_tiers_really_resize": ('ENV_STATE', 'IMPORT_MISSING'),
+    # tests/test_weather_city_nanjing.py
+    "tests/test_weather_city_nanjing.py::test_build_script_does_not_rebuild_existing_fixture": ("DATA_OR_FIXTURE",),
+    "tests/test_weather_city_nanjing.py::test_built_variant_weather_city_is_nanjing": ('DATA_OR_FIXTURE', 'ENV_STATE'),
+    "tests/test_weather_city_nanjing.py::test_data_fixtures_weather_city_is_nanjing": ("DATA_OR_FIXTURE",),
+    "tests/test_weather_city_nanjing.py::test_rename_variant_fixture_has_usable_date_columns": ("DATA_OR_FIXTURE",),
+    # tests/test_weather_sync.py
+    "tests/test_weather_sync.py::test_format_row_matches_macro_written_fixtures": ('DATA_OR_FIXTURE', 'ENV_STATE'),
+    # tests/test_write_parts_preserved.py
+    "tests/test_write_parts_preserved.py::test_data_triad_replaced_together": ("DATA_OR_FIXTURE",),
+    "tests/test_write_parts_preserved.py::test_plain_still_writable": ("DATA_OR_FIXTURE",),
+    "tests/test_write_parts_preserved.py::test_registry_parts_not_overwritten": ("DATA_OR_FIXTURE",),
+    "tests/test_write_parts_preserved.py::test_rich_sample_no_part_loss": ("DATA_OR_FIXTURE",),
+    "tests/test_write_parts_preserved.py::test_save_preserve_macro_corrupt_package_raises_chinese_runtime_error": ("DATA_OR_FIXTURE",),
+    "tests/test_write_parts_preserved.py::test_sensitive_parts_preserved": ("DATA_OR_FIXTURE",),
+    "tests/test_write_parts_preserved.py::test_sheet_ref_ids_intact": ("DATA_OR_FIXTURE",),
+    # tests/test_write_path_guards.py
+    "tests/test_write_path_guards.py::test_save_full_config_locked_aborts": ("DATA_OR_FIXTURE",),
+    "tests/test_write_path_guards.py::test_save_full_config_locked_no_partial_write": ("DATA_OR_FIXTURE",),
+    # web/backend/tests/test_api_contract.py
+    "web/backend/tests/test_api_contract.py::test_frontend_run_params_contract_matches_backend": ("TOOL_MISSING",),
+    "web/backend/tests/test_api_contract.py::test_repair_macro_exclusively_locked_returns_409_not_500": ("PLATFORM",),
+    # web/backend/tests/test_engine_produced.py
+    "web/backend/tests/test_engine_produced.py::test_detect_engine_does_not_claim_missing_pywin32": ("TOOL_MISSING",),
+    "web/backend/tests/test_engine_produced.py::test_prog_id_registered_true_for_installed_wps": ("PLATFORM",),
+    # web/backend/tests/test_instancelock_race.py
+    "web/backend/tests/test_instancelock_race.py::test_concurrent_acquire_grants_exactly_one_holder": ("PLATFORM",),
+    # web/backend/tests/test_random_param_domain.py
+    "web/backend/tests/test_random_param_domain.py::test_matches_real_desktop_implementation": ("IMPORT_MISSING",),
+    # web/backend/tests/test_tplconfig_random_params.py
+    "web/backend/tests/test_tplconfig_random_params.py::test_single_dimension_template_marks_now_unavailable": ("DATA_OR_FIXTURE",),
+    # web/backend/tests/test_weather_equivalence.py
+    "web/backend/tests/test_weather_equivalence.py::test_archive_arm_keeps_macro_pop_uv": ("DATA_OR_FIXTURE",),
+    "web/backend/tests/test_weather_equivalence.py::test_two_arm_equivalence_against_macro_written_fixture": ("DATA_OR_FIXTURE",),
+}
+
+#: 按文案前缀兜底的跳过点：跨文件夹具（如契约套件的 conftest）的 skip 拿不到归属用例，
+#: 只能按文案认。前缀 → 所在组。
+SKIP_REASON_PREFIXES: dict[str, str] = {
+    "无法在 127.0.0.1 起回环服务器": "ENV_STATE",
+}
+
+
+def _when_problem(when: str, now=None) -> str:
+    """复核日期 / 发版号形态是否仍然有效；有效返回空串，否则返回原因。"""
+    when = str(when or "").strip()
+    if re.match(r"^\d{4}-\d{2}-\d{2}$", when):
+        y, m, d = (int(x) for x in when.split("-"))
+        if date(y, m, d) < (now or today()):
+            return "凭据已过期（when=%s）" % when
+        return ""
+    if re.match(r"^v?\d{4}\.\d+", when):
+        return ""
+    return "when 不是日期或发版号形态：%r" % when
+
+
+def skip_site_verdict(rel_path: str, test_name: str | None, reason: str,
+                      now=None, groups=None, sites=None) -> tuple[str, str]:
+    """判定一条**被跳过的用例**有没有凭据 ⇒ ``(verdict, why)``，verdict ∈ {"SKIPPED", "RED"}。
+
+    三条路，任一条成立即放行（顺序 = 凭据最具体优先）：
+      ① 文案内联四要素（:func:`skip_reason_verdict`）；
+      ② ``rel_path::test_name`` 在 ``sites`` 里，且所在**任一**组四要素齐、未过期；
+      ③ 文案以 ``SKIP_REASON_PREFIXES`` 的某个前缀开头，且其所在组有效。
+    ``test_name`` 传 None（本地通道拿不到用例名）⇒ 只走 ① ③。
+    ``groups`` / ``sites`` / ``now`` 可注入，供判别力自检与到期边界用例使用。
+    """
+    verdict, why = skip_reason_verdict(reason)
+    if verdict == "SKIPPED":
+        return verdict, why
+    table = SKIP_SITES if sites is None else sites
+    grp = groups if groups is not None else SKIP_SITE_GROUPS
+    candidates: list[str] = []
+    if test_name and rel_path:
+        key = "%s::%s" % (rel_path, test_name.split("[")[0])
+        candidates.extend(table.get(key, ()))
+    for prefix, gid in SKIP_REASON_PREFIXES.items():
+        if isinstance(reason, str) and reason.startswith(prefix):
+            candidates.append(gid)
+    checked: list[str] = []
+    for gid in candidates:
+        entry = grp.get(gid)
+        if not entry:
+            checked.append("组 %s 未定义" % gid)
+            continue
+        missing = [k for k in SKIP_FIELDS if not str(entry.get(k, "")).strip()]
+        if missing:
+            checked.append("组 %s 缺字段：%s" % (gid, "、".join(missing)))
+            continue
+        problem = _when_problem(entry["when"], now)
+        if problem:
+            checked.append("组 %s %s" % (gid, problem))
+            continue
+        return "SKIPPED", "登记在册的已知跳过点（%s：%s / 复核 %s）" % (
+            gid, str(entry["reason"])[:40], entry["when"])
+    if checked:
+        return "RED", "；".join(checked)
+    return "RED", "未登记的跳过点，文案里也没有四要素"

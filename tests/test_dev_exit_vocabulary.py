@@ -256,7 +256,7 @@ def test_build_签名那一格不许被翻译(monkeypatch, capsys) -> None:
     monkeypatch.setattr(dev, "_run", fake_run)
     monkeypatch.setattr(dev, "_sign_files", lambda files, report: dev.SKIP_RC)
     args = argparse.Namespace(sign=True, version="0000.00.00.0000")
-    rc = dev.cmd_build(args)
+    dev.cmd_build(args)
     captured = capsys.readouterr().out
     sign_line = [l for l in captured.splitlines() if l.strip().startswith("签名(exe)")]
     assert sign_line and "SKIP" in sign_line[0], \
@@ -287,7 +287,13 @@ def test_前提_tsc有类型错误时的退出码确实是二(tmp_path) -> None:
     node = dev._node()
     tsc = os.path.join(dev.FE, "node_modules", "typescript", "bin", "tsc")
     if not os.path.isfile(tsc):
-        pytest.skip("前端依赖未安装（缺 %s）⇒ 这一格没法问真工具，跳过不等于通过" % tsc)
+        # 四要素内联（A-37 · WP-05）：CI runner 没装前端依赖 ⇒ 这里是「部分跳过」，本地通道
+        # （run_all_tests.py::run_one 读 -rs 摘要）只认内联四要素与文案前缀，查不了登记表。
+        pytest.skip("前端依赖未安装（缺 %s）⇒ 这一格没法问真工具，跳过不等于通过"
+                    " | 四要素：原因=本机未装前端依赖（web/frontend/node_modules/typescript 缺失；"
+                    "CI runner 常态）；责任人=维护者；"
+                    "补跑=在装过 npm ci 的开发机上单跑本文件（或 dev.py fe）；"
+                    "复核=2027-06-30" % tsc)
     bad = tmp_path / "s229_bad.ts"
     bad.write_text('export const x: number = "not-a-number";\n', encoding="utf-8")
     proc = subprocess.run([node, tsc, "--noEmit", "--strict", bad.name],

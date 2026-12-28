@@ -18,7 +18,7 @@ from flask import request
 
 from .. import config
 from .blueprint import bp
-from .common import _err, _ok
+from .common import _err, _mask_paths, _ok
 
 # --------------------------------------------------------------------------- #
 # 测点台账文件导入
@@ -66,6 +66,10 @@ def _ledger_points_from_xlsx(raw: bytes) -> tuple[list[str], str]:
 
     points: list[str] = []
     note = ""
+    # ADR-3-lazy: 仅在导入台账 xlsx 时校验 zip 规模
+    from ..xlsx_limits import check_zip_limits
+
+    check_zip_limits(_io.BytesIO(raw))
     wb = openpyxl.load_workbook(_io.BytesIO(raw), read_only=True, data_only=True)
     try:
         ws = wb[wb.sheetnames[0]]
@@ -171,7 +175,7 @@ def settings_ledger_import():
         else:
             points, note = _ledger_points_from_text(raw, ext)
     except Exception as exc:
-        return _err(f"台账文件解析失败：{exc}", 400)
+        return _err(f"台账文件解析失败：{_mask_paths(str(exc))}", 400)
     seen: dict[str, None] = {}
     for x in points:
         if x:

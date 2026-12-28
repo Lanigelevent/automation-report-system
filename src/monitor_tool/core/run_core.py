@@ -138,6 +138,7 @@ from monitor_tool.core.template_recog import (  # noqa: E402
     is_runnable_macro,
     resolve_run_macro_from_file,
 )
+from monitor_tool.utils.applog import app_logger
 
 # 2026-10-17 P0-1：结构化日志上下文（utils 层叶模块，无反向依赖，符合 ADR-3）
 from monitor_tool.utils.log import _disk_log
@@ -197,12 +198,91 @@ T1_MACRO_MANUAL_ENABLED = True
 XL_CALC_MANUAL = -4135         # xlCalculationManual（【T1 · 2026-10-18】宏期计算模式治理）
 
 
-# 竞品表格软件的注册表探针（ProgID 存在于 HKCR 即视为已安装）。
-# 只**读取注册表**，不创建 COM 对象、不启动任何进程——副作用为零，可安全调用。
+# 竞品表格软件探针：Excel 核对真实 EXCEL.EXE 路径（防 WPS 抢注误报），
+# LibreOffice 按 ProgID 存在性；只读注册表，不创建 COM、不启动进程。
 _RIVAL_PROGIDS = {
     "excel": "Excel.Application",
     "libreoffice": "com.sun.star.ServiceManager",
 }
+
+# Excel 版本化 ProgID：Generic ProgID 可能被 WPS 抢注，但真实 Office 仍可能注册版本化项。
+_EXCEL_PROGID_CANDIDATES = (
+    _RIVAL_PROGIDS["excel"],
+    "Excel.Application.16",
+    "Excel.Application.15",
+    "Excel.Application.14",
+)
+
+
+def _registry_default_values(winreg_mod: Any, key_path: str) -> list[str]:
+    """从 HKCR 与 HKLM/HKCU 显式 Classes 视图读取默认值（HKCU 覆盖时仍见机器级注册）。"""
+    values: list[str] = []
+    candidates = (
+        (winreg_mod.HKEY_CLASSES_ROOT, key_path),
+        (winreg_mod.HKEY_LOCAL_MACHINE, "SOFTWARE\\Classes\\" + key_path),
+        (winreg_mod.HKEY_LOCAL_MACHINE, "SOFTWARE\\WOW6432Node\\Classes\\" + key_path),
+        (winreg_mod.HKEY_CURRENT_USER, "Software\\Classes\\" + key_path),
+    )
+    for root, path in candidates:
+        try:
+            key = winreg_mod.OpenKey(root, path)
+        except OSError:
+            continue
+        try:
+            value = winreg_mod.QueryValue(key, "")
+            value = str(value).strip() if value is not None else ""
+            if value and value not in values:
+                values.append(value)
+        except Exception:
+            # 单个视图读值异常（权限/类型/句柄）按该视图未注册处理，不阻断其余视图。
+            continue
+        finally:
+            with contextlib.suppress(Exception):
+                winreg_mod.CloseKey(key)
+    return values
+
+
+def _progid_exists(winreg_mod: Any, progid: str) -> bool:
+    """HKCR 下该 ProgID 是否存在（仅存在性，不启动任何进程）。"""
+    try:
+        key = winreg_mod.OpenKey(winreg_mod.HKEY_CLASSES_ROOT, progid)
+    except OSError:
+        return False
+    with contextlib.suppress(Exception):
+        winreg_mod.CloseKey(key)
+    return True
+
+
+def _exe_from_local_server_command(cmd: str) -> str:
+    """从 COM LocalServer32 命令行提取 exe 路径（支持引号包裹与附加参数）。"""
+    text = (cmd or "").strip()
+    if text.startswith('"'):
+        end = text.find('"', 1)
+        if end == -1:
+            return ""
+        return text[1:end].strip()
+    match = re.match(r"(?i)^(.+?\.exe)(?:\s|$)", text)
+    if match:
+        return match.group(1).strip()
+    parts = text.split()
+    return parts[0] if parts else ""
+
+
+def _is_real_excel_installed(winreg_mod: Any) -> bool:
+    """核对 Excel ProgID 的 LocalServer32 是否指向真实存在的 EXCEL.EXE。
+
+    WPS 会抢注 ``Excel.Application`` 并指向 ``et.exe``，仅看 ProgID 存在会把它
+    误报为 Microsoft Excel；这里要求 CLSID 服务路径的 basename 为 ``excel.exe``
+    且文件实际存在，才认定真 Excel 已安装（同时兼容带版本的 ProgID）。
+    """
+    for progid in _EXCEL_PROGID_CANDIDATES:
+        for clsid in _registry_default_values(winreg_mod, progid + "\\CLSID"):
+            for cmd in _registry_default_values(
+                    winreg_mod, "CLSID\\" + clsid + "\\LocalServer32"):
+                exe = _exe_from_local_server_command(cmd)
+                if os.path.basename(exe).lower() == "excel.exe" and os.path.isfile(exe):
+                    return True
+    return False
 
 
 # 便携版 / 未注册 ProgID 的 WPS 启动兜底探测（2026-09-05 加强）：
@@ -245,22 +325,18 @@ def detect_rival_spreadsheets() -> list[str]:
     【为什么竞品一定跑不了】本工具的核心流程依赖模板内嵌的 **WPS 专有 JSA 宏**
     （JavaScript，存于 ``xl/JDEData.bin``）：Excel 用 VBA、LibreOffice 用 UNO/Basic，
     均无法加载执行 JSA。这是脚本语言层面的硬阻断，与 COM 接口是否相似无关。
+    Excel 还须核对 ``CLSID\\LocalServer32`` 指向真实存在的 ``EXCEL.EXE``，
+    拒绝 WPS 抢注 ``Excel.Application`` 指向 ``et.exe`` 的兼容别名。
     """
     found: list[str] = []
     try:
         import winreg
     except Exception:
         return found  # 非 Windows（理论上不会走到）
-    for name, progid in _RIVAL_PROGIDS.items():
-        try:
-            key = winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, progid)
-        except OSError:
-            continue
-        # 句柄释放失败不影响探测结论（该 ProgID 已注册 → 加入 found），
-        # 且句柄在进程退出时由系统回收，不构成信息丢失，故无需留痕。
-        with contextlib.suppress(Exception):
-            winreg.CloseKey(key)
-        found.append(name)
+    if _is_real_excel_installed(winreg):
+        found.append("excel")
+    if _progid_exists(winreg, _RIVAL_PROGIDS["libreoffice"]):
+        found.append("libreoffice")
     return found
 
 
@@ -296,7 +372,7 @@ def _set_automation_security(app: Any, level: int | None) -> int | None:
             else:
                 app.AutomationSecurity = level
         except Exception as exc:
-            print(f"! 无法设置 AutomationSecurity={level}（{exc}）—— 打开第三方文件时"
+            app_logger.info(f"! 无法设置 AutomationSecurity={level}（{exc}）—— 打开第三方文件时"
                   "其宏/自动链接可能被执行；请勿对不可信文件运行本工具")
     return prev
 
@@ -590,16 +666,32 @@ def _autofill_modules_run(ctx) -> None:
     daily = getattr(ctx, "daily_path", None)
     if not tpl or not os.path.isfile(tpl):
         return
+    # 【2026-12-25 审查轮】模板若已在当前 WPS 实例打开（S1 将复用其含未保存修改的
+    # 内存态），开簿前 zip 写盘会被随后 wb.Save 用旧内存态覆盖 ⇒ 补全静默丢失。
+    # 此时跳过补全并如实留痕（不改磁盘），请用户关闭后重跑以应用补全。
+    _opened = None
+    try:
+        _opened = _find_open_workbook(getattr(ctx, "app", None), tpl)
+    except Exception:  # noqa: BLE001 - 探测失败按"未打开"走原路径（不阻断主线）
+        _opened = None
+    if _opened is not None:
+        _msg = ("模板已在 WPS 中打开，跳过开簿前模块自动补全"
+                "（避免磁盘写入被 WPS 内存旧态覆盖）；请关闭该文件后重试以应用补全")
+        app_logger.info("!" + _msg)
+        _disk_log("!" + _msg + "\n")
+        if getattr(ctx, "result", None) is not None:
+            ctx.result.template_warnings.append(_msg)
+        return
     try:
         res = _autofill_modules(tpl, daily if daily and os.path.isfile(daily) else None)
     except Exception as exc:  # noqa: BLE001 - 补全失败不得影响主流程
         _disk_log("! 模板模块自动补全异常：%r（不影响本次运行）\n" % (exc,))
         return
     for item in (res.get("created") or []) + (res.get("appended") or []) + (res.get("renamed") or []):
-        print("模板模块补全：%s" % item)
+        app_logger.info("模板模块补全：%s" % item)
         _disk_log("模板模块补全：%s\n" % item)
     for f in (res.get("written_formulas") or []):
-        print("模板模块补全：日报表 %s" % f)
+        app_logger.info("模板模块补全：日报表 %s" % f)
     for item in (res.get("skipped") or []):
         _disk_log("! 模板模块自动补全跳过：%s\n" % item)
     for item in (res.get("errors") or []):
@@ -658,7 +750,7 @@ def _apply_random_seed(ctx) -> bool:
     try:
         seed = int(getattr(ctx, "random_seed", 0) or 0)   # §294：已在 ctx 构造处归一（含配置表来源）
     except Exception:  # noqa: BLE001 - 非法值按"不启用"处理并留痕
-        print("! RANDOM_SEED 不是整数，已忽略（本次按真随机运行）")
+        app_logger.info("! RANDOM_SEED 不是整数，已忽略（本次按真随机运行）")
         return False
     # 【自愈】上次运行若把种子表达式写进了汇总表，本次必须能认出来并处理：
     #   · seed=0 ⇒ 还原成 RAND()（否则会静默复现上一次的数据，每期都一样）；
@@ -674,8 +766,8 @@ def _apply_random_seed(ctx) -> bool:
                 if ws.UsedRange.Replace(old_expr, "RAND()", 2, 1, False):
                     hit += 1
             except Exception as e:  # noqa: BLE001 - 单表失败不拖垮整趟
-                print(f"! 还原真随机：表 {getattr(ws, 'Name', '?')} 失败：{e!r}")
-        print(f"维护：检测到上次的确定性随机，已把 {hit} 张表还原为 RAND()（真随机）。")
+                app_logger.info(f"! 还原真随机：表 {getattr(ws, 'Name', '?')} 失败：{e!r}")
+        app_logger.info(f"维护：检测到上次的确定性随机，已把 {hit} 张表还原为 RAND()（真随机）。")
         return False
 
     expr = _SEEDED_RAND % seed
@@ -689,8 +781,8 @@ def _apply_random_seed(ctx) -> bool:
             if ws.UsedRange.Replace("RAND()", expr, 2, 1, False):
                 n += 1
         except Exception as e:  # noqa: BLE001 - 单表失败不拖垮整趟
-            print(f"! 确定性随机：表 {getattr(ws, 'Name', '?')} 改写失败（该表仍是真随机）：{e!r}")
-    print(f"确定性随机已启用：seed={seed}，实际改写 {n} 张表（同种子可逐格复现）。")
+            app_logger.info(f"! 确定性随机：表 {getattr(ws, 'Name', '?')} 改写失败（该表仍是真随机）：{e!r}")
+    app_logger.info(f"确定性随机已启用：seed={seed}，实际改写 {n} 张表（同种子可逐格复现）。")
     return True
 
 
@@ -729,7 +821,7 @@ def _inject_random_values(ctx) -> None:
     else:
         plan = ri._plan_random_writes_from_disk(template_path, values, notes, switches)
     if not plan:
-        print("随机参数：本次没有可写入的单元格（参数为空或模板无随机参数块"
+        app_logger.info("随机参数：本次没有可写入的单元格（参数为空或模板无随机参数块"
               "、或所有目标表都被关闭）。")
         return
 
@@ -746,74 +838,14 @@ def _inject_random_values(ctx) -> None:
     else:
         changed_sheets, changed_cells = ri.write_in_session(
             ctx.wb, template_path, values, notes, switches)
-    print("运行前已在当前 WPS 会话内写入随机参数 %d 张表、%d 处（随后随宏一并保存）。"
+    app_logger.info("运行前已在当前 WPS 会话内写入随机参数 %d 张表、%d 处（随后随宏一并保存）。"
           % (changed_sheets, changed_cells))
     for _n in (notes or []):
-        print("! 随机参数已按规则归一：%s" % _n)
+        app_logger.info("! 随机参数已按规则归一：%s" % _n)
 
 
-def run_core(cfg: RunConfig, _hooks: Any | None = None) -> RunResult:
-    """执行一次完整运行，返回结构化结果 RunResult（失败时以异常携带 run_result 属性）。
-
-    cfg: RunConfig 参数对象。原先的 16 个参数已整体收敛进该 dataclass，
-         各字段含义见 RunConfig；此处保留逐项说明以便对照旧调用。
-
-    cfg.template_path: 汇总表（数据源）路径。
-    cfg.macro:         执行宏名。模板改名后用户可能未同步改 MACRO_DEFAULT；若请求宏名
-                       在模板 JSA 中不存在，则按指纹探测实际入口宏
-                       （resolve_run_macro_from_file），保证仍能运行。
-    cfg.config_values: {配置键: 字符串值}（不含工作表开关）
-    cfg.sheet_values:  {工作表名: bool}
-    cfg.config_label_map: {配置键: UI 标签}
-    cfg.daily_path:    日报表路径（可选）。若提供，则**与汇总表在同一 WPS 实例内同时打开**，
-                       并来回 Activate 两者以确保都完全加载；汇总表改写并跑宏后，切到日报表执行
-                       CalculateFull + RefreshAll 让其外部链接实时联动刷新，最后两份都保存。
-                        这样可避免“只显示未加载/链接失效”造成的日报表数据偏移（参照早期单文件脚本，已删除）。
-    cfg.export_pdf:    是否导出日报表 PDF（默认 False）。**默认走 COM 直出**（见下方 `pdf_mode`）：
-                       同一 WPS 渲染引擎下实测与原生「输出为PDF」对话框 8/8 页方向一致、像素差
-                       0.0000% ⇒ 版式等价；"dialog" 仅作可选校验路径（怀疑分页时手动复核一次）。
-    cfg.pdf_path:      输出 PDF 路径；为 None/空时默认日报表同名同目录 .pdf。
-    cfg.pdf_append_date: 是否在文件名追加天气查询日期(YYYY.MM.DD)。
-    cfg.rounds:        逐轮轮数 K（≥1）。勾选 PDF 导出且提供日报表且 K≥2 时，改为循环 K 次
-                       调用宏 MF_AppendNextDateColumn（基于各表已有最大日期自动续列，exe 不管理日期），
-                       每轮联动刷新日报表并导出一份带当日日期的 PDF；彻底取代旧版
-                       「改写配置表日期参数 + 循环结束还原」的 hack。
-    cfg.pdf_mode:      PDF 导出方式。**默认 "com"**（2026-08-30 性能优化）。
-                       · "com"   = 直接调用 WPS COM 接口 ExportAsFixedFormat，无弹窗、不抢焦点，
-                                   运行期间可继续操作电脑。实测 1.3s/份。
-                       · "dialog"= WPS 原生「输出为PDF」对话框 + UIA 点击，与手动导出完全一致，
-                                   但需抢前台焦点。实测 19.8s/份（约为 com 的 15 倍耗时）。
-                       两者是同一 WPS 渲染引擎，差异只可能来自各表 PageSetup 状态；实测本项目
-                       日报表 8 表 orientation 与成品各页方向 8/8 对应、像素差 0.0000%，故等价。
-                       K=30 时改用 com 可省约 9 分钟。首次使用建议仍可手动选 dialog 校验一次分页。
-                       未知/非法值一律回落为 "com"。
-    cfg.recalc_mode:   日报表联动刷新强度（性能优化用）。"full"（默认）=app.CalculateFull()
-                       + dwb.RefreshAll()，最稳但最慢；"auto"=仅 dwb.RefreshAll()（依赖 WPS 自动
-                       重算 AutoCalc）；"minimal"=两者都跳过（完全依赖 AutoCalc + 外部链接自动更新）。
-                       未知/非法值回落 "full"。实测若三种模式 PDF 一致，则可安全降级以省去每轮
-                       全簿重算（CalculateFull）的固定开销。
-    cfg.sleep_scale:   各阶段等待时间(s)乘数（执行期参数）：0.3=加速(已验证等价), 1.0=默认
-    cfg.progress_cb:   进度回调 (done, total, msg)
-    cfg.cancel_event:  停止指令 threading.Event（由 UI「停止」按钮置位）
-    """
-    # 【W0-3 · 2026-10-30】本轮运行开始：清掉本线程上一次残留的 wedged 标记。
-    # wedged 状态按线程存（引擎每个任务一条新线程，正常不会串），但同一线程连续
-    # 跑两次（脚本/测试）时若不清零，第二次会在第一个 COM 调用上就被短路成
-    # 「WPS 仍无响应」—— 那是假红，且会把真实原因藏起来。
-    com_guard.reset_guard()
-    _t_start = time.time()
-    # 从参数对象取出归一化后的执行期设置（原为函数参数，现集中在 RunConfig）
-    template_path = cfg.template_path
-    macro = cfg.macro
-    config_values = cfg.config_values
-    sheet_values = cfg.sheet_values
-    config_label_map = cfg.config_label_map
-    daily_path = cfg.daily_path
-    export_pdf = cfg.export_pdf
-    pdf_path = cfg.pdf_path
-    pdf_append_date = cfg.pdf_append_date
-    rounds = cfg.rounds
-    progress_cb = cfg.progress_cb
+def _validate_before_launch(cfg, template_path) -> None:
+    """启动 WPS 前的入口校验：每表参数 + 限差预检 + 逐测点参数（非法即拒，不启动 WPS）。"""
     # 【ADR-1 · 2026-10-17】**入口即校验**：必须在打开 WPS **之前**拒掉非法值。
     # 实测（矩阵 nan 用例）NaN 能进到 COM 内部 ⇒ WPS 卡死 15 分钟需强杀；min>max 产出方向相反的数据。
     # 【§294】限差同规：留到运行期才抛会被 A 层兜底 except 吞掉 ⇒ 该表及其后所有表都不写 ⇒ 退化「复制上一期」。
@@ -830,23 +862,14 @@ def run_core(cfg: RunConfig, _hooks: Any | None = None) -> RunResult:
     _po_bad = _peff.preflight(_peff.active())  # §295 逐测点参数：行号非法/结构变了就拒
     if _po_bad:
         raise RuntimeError("逐测点参数不合法，已在启动 WPS 前中止：" + "；".join(_po_bad))
-    cancel_event = cfg.cancel_event
-    sleep_scale = cfg.sleep_scale
-    # 导出方式归一化：未知/非法值一律回落为 com（无弹窗、快约 15×，实测像素等价）
-    pdf_mode = normalize_pdf_mode(cfg.pdf_mode)
-    # 重算模式归一化：未知/非法值回落 full（保守，保持既有行为）
-    recalc_mode = normalize_recalc_mode(cfg.recalc_mode)
-    # 【2026-09-06 P2-8】把执行期等待系数下发到 wps 层：旧实现只有本模块的 18 处
-    # sleep 接了 sleep_scale，wps_window/wps_pdf/wps_com 的 45 处等待不随"加速模式"
-    # 缩放（加速时白等）。按模块全局下发一次（本函数单线程串行执行，无并发覆盖）。
-    # 【2026-10-07 M3 收口】三份逐字复制的 _SLEEP_SCALE 收敛为 utils.timing 单源，
-    # 此处的 setattr 逐模块下发（「模块属性作隐藏传参通道」）退役为一次显式调用。
-    # 旧注释（2026-09-06 P2-8 引入下发、B010 豁免论证）随之归档；同文件
-    # 「往异常对象挂载荷」两处 setattr 保留（豁免理由见 pyproject.toml）。
-    set_sleep_scale(sleep_scale)
-    # 外部副作用 seam：必须在任何 hooks.* 调用之前完成绑定
-    hooks = _hooks if _hooks is not None else RunHooks()
-    _pdf_export = hooks.pdf_exporter(pdf_mode)
+
+
+def _check_template_ready(template_path) -> None:
+    """运行前模板硬闸：文件存在 → 宏未丢失（K12）→ 宏补丁世代齐全（E13）。
+
+    全部放在 start_app 之前：宏丢失/未打补丁直接跑会令 WPS 静默崩溃/退出（COM 永久阻塞）；
+    路径不存在则避免 WPS 白启动后给出错误归因（「被其它进程占用」）。
+    """
     # 【K12】运行前宏存在性硬校验（放在 start_app 之前：宏丢失时不必白启动 WPS）。
     # 宏被 Excel 另存剥离后，_read_bin_text 静默返回空串、宏名解析兜底为默认名，
     # 若无此闸门，用户会在一轮无效重试后收到与「宏丢失」无关的报错，无从定位。
@@ -881,6 +904,14 @@ def run_core(cfg: RunConfig, _hooks: Any | None = None) -> RunResult:
     _tzfix_warn = check_tzfix_patch(template_path)
     if _tzfix_warn:
         raise RuntimeError(_tzfix_warn)
+
+
+def _auto_repatch_macro(cfg, template_path) -> tuple[bool, str | None]:
+    """老模板宏补丁自动重打（按 MACRO_PATCH_MARKERS 全清单；幂等、自带写前备份）。
+
+    返回 ``(done, error)``；失败不阻断但必须留痕（结果字段 + 运行日志两个用户可见通道）。
+    模板被占用时跳过（避免磁盘补丁被 WPS 内存旧态覆盖）。
+    """
     # 【2026-10-23 · F2】老模板宏补丁自动重打的结果（在 ctx 建立前先算出来，
     #   稍后挂进 ctx.result ⇒ 进 summary_lines() ⇒ 用户在弹窗里看得见）。
     _macro_repatch_done = False
@@ -904,33 +935,46 @@ def run_core(cfg: RunConfig, _hooks: Any | None = None) -> RunResult:
     if getattr(cfg, "auto_repatch_macro", True):
         _stale = check_macro_current(template_path)
     if _stale:
-        _disk_log("! 汇总表宏不是当前世代，正在自动重打补丁：%s\n" % _stale)
-        try:
-            # ⚠ 成功判据是 ``after.ok``（repair_macro 的契约）——report **无顶层 ok**。
-            #   曾判 `_rep.get("ok")` ⇒ 恒 None ⇒ 老模板每次都谎报「未成功：未知原因」。
-            # ADR-3-lazy: 补丁模块近 20 万字符、只在"老模板"冷路径用 ⇒ 不提为模块级（否则每次启动付 import 成本）。
-            from monitor_tool.core.template_patch import patch_template
-            _rep = patch_template(template_path)
-            if isinstance(_rep.get("after"), dict) and _rep["after"].get("ok"):
-                _macro_repatch_done = True
-                _disk_log("已自动重打宏补丁（重打前已自动备份）：%s\n" % template_path)
-            else:
-                _up = _rep.get("upgrade") or {}
-                _macro_repatch_error = str(_rep.get("error") or _up.get("error") or "未知原因")
-                _disk_log("! 自动重打宏补丁未完全成功：%s（运行继续；个别功能可能不生效）\n"
-                          % _macro_repatch_error)
-        except Exception as _pe:  # noqa: BLE001 - 重打失败不得阻断运行
-            _macro_repatch_error = repr(_pe)
-            _disk_log("! 自动重打宏补丁失败：%r（运行继续；个别功能可能不生效）\n" % (_pe,))
-    print("=" * 52)
-    print(f"模板文件：{template_path}")
+        # 【2026-12-25 审查轮】模板已被占用/已在 WPS 中打开 ⇒ 开簿前写盘会被随后
+        # wb.Save 用内存旧态覆盖（补丁静默丢失）⇒ 跳过并如实告知（不阻断本次运行）。
+        if _file_is_locked(template_path):
+            _macro_repatch_error = (
+                "汇总表正被占用或已在 WPS 中打开，已跳过开簿前宏自动重打"
+                "（避免磁盘写入被 WPS 内存旧态覆盖）；请关闭该文件后重新运行以应用补丁。")
+            _disk_log("! %s\n" % _macro_repatch_error)
+        else:
+            _disk_log("! 汇总表宏不是当前世代，正在自动重打补丁：%s\n" % _stale)
+            try:
+                # ⚠ 成功判据是 ``after.ok``（repair_macro 的契约）——report **无顶层 ok**。
+                #   曾判 `_rep.get("ok")` ⇒ 恒 None ⇒ 老模板每次都谎报「未成功：未知原因」。
+                # ADR-3-lazy: 补丁模块近 20 万字符、只在"老模板"冷路径用 ⇒ 不提为模块级（否则每次启动付 import 成本）。
+                from monitor_tool.core.template_patch import patch_template
+                _rep = patch_template(template_path)
+                if isinstance(_rep.get("after"), dict) and _rep["after"].get("ok"):
+                    _macro_repatch_done = True
+                    _disk_log("已自动重打宏补丁（重打前已自动备份）：%s\n" % template_path)
+                else:
+                    _up = _rep.get("upgrade") or {}
+                    _macro_repatch_error = str(_rep.get("error") or _up.get("error") or "未知原因")
+                    _disk_log("! 自动重打宏补丁未完全成功：%s（运行继续；个别功能可能不生效）\n"
+                              % _macro_repatch_error)
+            except Exception as _pe:  # noqa: BLE001 - 重打失败不得阻断运行
+                _macro_repatch_error = repr(_pe)
+                _disk_log("! 自动重打宏补丁失败：%r（运行继续；个别功能可能不生效）\n" % (_pe,))
+    return _macro_repatch_done, _macro_repatch_error
+
+
+def _announce_and_resolve_macro(template_path, macro, pdf_mode) -> str:
+    """打印运行头（模板/宏/PDF 方式），解析并硬校验可执行宏名；返回实际执行宏名。"""
+    app_logger.info("=" * 52)
+    app_logger.info(f"模板文件：{template_path}")
     # 执行宏名解析：模板改名后用户可能未同步改 MACRO_DEFAULT；若请求宏名在模板
     # JSA 中不存在，则按指纹探测实际入口宏（resolve_run_macro_from_file），保证仍能运行。
     _macro = resolve_run_macro_from_file(template_path, macro)
     if _macro != macro:
-        print(f"执行宏  ：{_macro}（模板中未找到「{macro}」，按内容探测改用）")
+        app_logger.info(f"执行宏  ：{_macro}（模板中未找到「{macro}」，按内容探测改用）")
     else:
-        print(f"执行宏  ：{macro}")
+        app_logger.info(f"执行宏  ：{macro}")
     # 【O3 修复 · 2026-10-14】可编程性硬校验：`app.Run` 只能调用**零参**函数。
     # 传入带参的内部 API（如 MF_AddColumnsToSheets(sheetList, label)）时，
     # `app.Run` **静默无效**——不抛异常、不报错，于是 macro_ok=True 而实际
@@ -943,86 +987,218 @@ def run_core(cfg: RunConfig, _hooks: Any | None = None) -> RunResult:
             "被调用时会静默无效 —— 表现为「显示完成但一列数据都没加」。\n"
             "处理办法：面板「运行参数」里把宏名改为该模板的零参入口，"
             "常用为「一键合并执行」/「RunAllMacros」/「一键添加任务」。" % _macro)
-    print("PDF 导出：%s" % ("WPS 原生对话框" if pdf_mode == "dialog" else "COM 直出（无弹窗）"))
-    print("=" * 52)
+    app_logger.info("PDF 导出：%s" % ("WPS 原生对话框" if pdf_mode == "dialog" else "COM 直出（无弹窗）"))
+    app_logger.info("=" * 52)
 
+    return _macro
+
+
+def _start_session_and_context(
+        hooks, cfg, template_path, macro, _macro, config_values, sheet_values,
+        config_label_map, daily_path, export_pdf, pdf_path, pdf_append_date,
+        rounds, progress_cb, cancel_event, sleep_scale, pdf_mode, recalc_mode,
+        _pdf_export, _macro_repatch_done, _macro_repatch_error, _t_start):
+    """启动 WPS → 句柄探查 → 看门狗 → 装配 _RunContext（原 run_core 的启动装配段）。"""
     app = hooks.start_app()
+    _stop_all = None
+    _watch_all = None
+    try:
 
-    app.Visible = True
-    app.DisplayAlerts = True
-    # 【P0-4 修复】`AskToUpdateLinks = False` 原注释说"已有文件都打开了，
-    # 应该不需要更新外部链接"——但它与 open_workbook 的 `UpdateLinks=1` 组合起来
-    # 才是完整隐患：打开时已静默跟过一轮外部链接。现 UpdateLinks 已改为 0，
-    # 此处显式保留 False 作为第二道闸（打开之后也不再自动更新）。
-    app.AskToUpdateLinks = False
-    app.ScreenUpdating = True
-    app.Interactive = True
+        app.Visible = True
+        app.DisplayAlerts = True
+        # 【P0-4 修复】`AskToUpdateLinks = False` 原注释说"已有文件都打开了，
+        # 应该不需要更新外部链接"——但它与 open_workbook 的 `UpdateLinks=1` 组合起来
+        # 才是完整隐患：打开时已静默跟过一轮外部链接。现 UpdateLinks 已改为 0，
+        # 此处显式保留 False 作为第二道闸（打开之后也不再自动更新）。
+        app.AskToUpdateLinks = False
+        app.ScreenUpdating = True
+        app.Interactive = True
 
-    # 两份文件都交给同一 WPS 实例打开（若存在日报表）—— 同时打开 + 来回激活，
-    # 保证两者都被完全加载并维持“实时外部链接”，从而日报表引用的汇总表数据随
-    # 汇总表改动而正确联动刷新（避免“只显示未加载”或链接失效导致的偏移）。
-    paths_arg = [template_path]
-    if daily_path and os.path.exists(daily_path):
-        paths_arg.append(daily_path)
-    pids, main_hwnd = _get_wps_pids(app, paths_arg)
-    print(f"COM 窗口句柄：{app.Hwnd}，可见主窗口句柄：{main_hwnd}，进程 PID：{pids}")
-    if not main_hwnd:
-        raise RuntimeError("无法找到 WPS 可见主窗口，请确认 WPS 已正常启动。")
+        # 两份文件都交给同一 WPS 实例打开（若存在日报表）—— 同时打开 + 来回激活，
+        # 保证两者都被完全加载并维持“实时外部链接”，从而日报表引用的汇总表数据随
+        # 汇总表改动而正确联动刷新（避免“只显示未加载”或链接失效导致的偏移）。
+        paths_arg = [template_path]
+        if daily_path and os.path.exists(daily_path):
+            paths_arg.append(daily_path)
+        pids, main_hwnd = _get_wps_pids(app, paths_arg)
+        app_logger.info(f"COM 窗口句柄：{app.Hwnd}，可见主窗口句柄：{main_hwnd}，进程 PID：{pids}")
+        if not main_hwnd:
+            raise RuntimeError("无法找到 WPS 可见主窗口，请确认 WPS 已正常启动。")
 
-    # 【ADR-6 · R2 第二阶段】看门狗的 deadline 计算 + 线程创建下沉为
-    # _start_watchdog；句柄显式回传，交给下方 finally 的 _wind_down 收尾。
-    _stop_all, _watch_all = _start_watchdog(
-        pids, main_hwnd, rounds, pdf_mode, recalc_mode)
+        # 【ADR-6 · R2 第二阶段】看门狗的 deadline 计算 + 线程创建下沉为
+        # _start_watchdog；句柄显式回传，交给下方 finally 的 _wind_down 收尾。
+        _stop_all, _watch_all = _start_watchdog(
+            pids, main_hwnd, rounds, pdf_mode, recalc_mode)
 
-    def _cancelled() -> bool:
-        """是否收到用户停止指令（仅在安全点检查，不中断进行中的 COM 调用）。"""
-        try:
-            return bool(cancel_event is not None and cancel_event.is_set())
-        except Exception:
-            return False
+        def _cancelled() -> bool:
+            """是否收到用户停止指令（仅在安全点检查，不中断进行中的 COM 调用）。"""
+            try:
+                return bool(cancel_event is not None and cancel_event.is_set())
+            except Exception:  # noqa: BLE001 — 取消事件对象异常按未取消处理，下一安全点仍会重查
+                return False
 
-    result = None  # RunResult：在结果装配点（保存后）赋值；finally 的 K8 留痕会引用
 
-    # 【ADR-6 · R2】执行上下文装配拆成两处：此处装**此刻已知**的静态运行态，
-    # 剩下的（各阶段的产出）在下方 S9 处补齐。提前创建的原因：S1–S8 即将下沉为
-    # 模块级 _open_session / _prepare_execution，它们只能经 ctx 交换 wb / dwb /
-    # 磁盘基线 / 配置表对象等中间产物。
-    #
-    # ⚠️ 局部变量 `result` 的赋值点一字未动（仍是上面的 None、以及结果装配处的 ctx.result）
-    # ——S16 之前抛出的异常本就不带 run_result 载荷（D3 已知缺口）；若在此处提前
-    # `result = ctx.result`，会让 web 侧的产物登记多出新条目（行为变更，不在本次范围）。
-    _rs_seed, _rs_note = _resolve_seed(cfg)
-    ctx = _RunContext(
-        hooks=hooks, app=app, main_hwnd=main_hwnd, pids=pids,
-        macro=macro, _macro=_macro, template_path=template_path,
-        daily_path=daily_path, pdf_path=pdf_path,
-        pdf_append_date=pdf_append_date, export_pdf=export_pdf,
-        _pdf_export=_pdf_export, recalc_mode=recalc_mode,
-        sleep_scale=sleep_scale, progress_cb=progress_cb, _cancelled=_cancelled,
-        # 逐轮分支 _run_rounds 所需的轮数；switch_entries / enabled_n 要等 S6
-        # 产出后才能确定，见下方补齐处。
-        rounds=rounds,
-        # 【2026-10-06 A1】中间落盘状态：rounds_saved=0（尚未落盘）、last_save_at=
-        # 运行起点（首轮即可触发时间维度的间隔计算）、intermediate_save_off=False。
-        rounds_saved=0, last_save_at=_t_start, intermediate_save_off=False,
-        # 【ADR-6】S6 写回所需的三个面板入参（原为 run_core 局部，随 S6 一起下沉）
-        config_values=config_values, sheet_values=sheet_values,
-        config_label_map=config_label_map,
-        restore_snapshot=getattr(cfg, "restore_snapshot", None),
-        # 【ADR-1 决策①】随机参数随 ctx 进会话内写入点（_inject_random_values）
-        random_values=getattr(cfg, "random_values", None) or {},
-        random_seed=_rs_seed,          # 【§429】归一 + 非法值留痕见 run_params.resolve_random_seed
-        random_notes=getattr(cfg, "random_notes", None),
-        # 【A-29② · §257】默认不注入 ⇒ 接管整段不执行（拍板的「默认关」）
-        weather_fetch=getattr(cfg, "weather_fetch", None),
-        # 【2026-09-06 审查 P0-1】结构化结果对象：此处先挂空壳，mode / rounds_requested 在
-        # per_round 判定之后补齐 —— 与改造前「装配处一次性构造」在任何观测点上等价（中间无人读）。
-        result=RunResult())
-    # 【F2】宏补丁自动重打的结论挂进结果对象 ⇒ 经 summary_lines() 进桌面弹窗 / Web 摘要（用户可见）。
-    if _rs_note:                       # 【§429】种子被静默归 0 = 用户以为可复现却不可复现
-        ctx.result.template_warnings.append(_rs_note)
-    ctx.result.macro_repatch_done = _macro_repatch_done
-    ctx.result.macro_repatch_error = _macro_repatch_error
+        # 【ADR-6 · R2】执行上下文装配拆成两处：此处装**此刻已知**的静态运行态，
+        # 剩下的（各阶段的产出）在下方 S9 处补齐。提前创建的原因：S1–S8 即将下沉为
+        # 模块级 _open_session / _prepare_execution，它们只能经 ctx 交换 wb / dwb /
+        # 磁盘基线 / 配置表对象等中间产物。
+        #
+        # ⚠️ 局部变量 `result` 的赋值点一字未动（仍是上面的 None、以及结果装配处的 ctx.result）
+        # ——S16 之前抛出的异常本就不带 run_result 载荷（D3 已知缺口）；若在此处提前
+        # `result = ctx.result`，会让 web 侧的产物登记多出新条目（行为变更，不在本次范围）。
+        _rs_seed, _rs_note = _resolve_seed(cfg)
+        ctx = _RunContext(
+            hooks=hooks, app=app, main_hwnd=main_hwnd, pids=pids,
+            macro=macro, _macro=_macro, template_path=template_path,
+            daily_path=daily_path, pdf_path=pdf_path,
+            pdf_append_date=pdf_append_date, export_pdf=export_pdf,
+            _pdf_export=_pdf_export, recalc_mode=recalc_mode,
+            sleep_scale=sleep_scale, progress_cb=progress_cb, _cancelled=_cancelled,
+            # 逐轮分支 _run_rounds 所需的轮数；switch_entries / enabled_n 要等 S6
+            # 产出后才能确定，见下方补齐处。
+            rounds=rounds,
+            # 【2026-10-06 A1】中间落盘状态：rounds_saved=0（尚未落盘）、last_save_at=
+            # 运行起点（首轮即可触发时间维度的间隔计算）、intermediate_save_off=False。
+            rounds_saved=0, last_save_at=_t_start, intermediate_save_off=False,
+            # 【ADR-6】S6 写回所需的三个面板入参（原为 run_core 局部，随 S6 一起下沉）
+            config_values=config_values, sheet_values=sheet_values,
+            config_label_map=config_label_map,
+            restore_snapshot=getattr(cfg, "restore_snapshot", None),
+            # 【ADR-1 决策①】随机参数随 ctx 进会话内写入点（_inject_random_values）
+            random_values=getattr(cfg, "random_values", None) or {},
+            random_seed=_rs_seed,          # 【§429】归一 + 非法值留痕见 run_params.resolve_random_seed
+            random_notes=getattr(cfg, "random_notes", None),
+            # 【A-29② · §257】默认不注入 ⇒ 接管整段不执行（拍板的「默认关」）
+            weather_fetch=getattr(cfg, "weather_fetch", None),
+            # 【2026-09-06 审查 P0-1】结构化结果对象：此处先挂空壳，mode / rounds_requested 在
+            # per_round 判定之后补齐 —— 与改造前「装配处一次性构造」在任何观测点上等价（中间无人读）。
+            result=RunResult())
+        # 【F2】宏补丁自动重打的结论挂进结果对象 ⇒ 经 summary_lines() 进桌面弹窗 / Web 摘要（用户可见）。
+        if _rs_note:                       # 【§429】种子被静默归 0 = 用户以为可复现却不可复现
+            ctx.result.template_warnings.append(_rs_note)
+        ctx.result.macro_repatch_done = _macro_repatch_done
+        ctx.result.macro_repatch_error = _macro_repatch_error
+        return app, ctx, _stop_all, _watch_all
+    except BaseException:
+        # 【2026-12-25 审查轮】启动装配段（WPS 属性/句柄探查/看门狗/上下文装配）异常
+        # 也必须收尾：已启动的 WPS 不退出会残留，已起的看门狗线程会常驻轮询。
+        # 看门狗未创建时句柄为 None，_wind_down 内部按异常降级为不读留痕。
+        _wind_down(app, None, _stop_all, _watch_all)
+        raise
+
+
+def _attach_payload(_any_exc, result, ctx) -> None:
+    """把 run_result 挂到离开 run_core 的每个异常上（统一出口；D3 收口口径）。
+
+    · 用 BaseException：KeyboardInterrupt / SystemExit 也要带（桌面侧据此落盘/弹窗）；
+    · 早失败（result 未装配且 pdf_files 为空）**不挂**：否则引擎会把输入模板登记成产物；
+    · 已有载荷不覆盖。
+    """
+    _payload = result
+    if _payload is None and getattr(ctx.result, "pdf_files", None):
+        _payload = ctx.result
+    if _payload is not None and not hasattr(_any_exc, "run_result"):
+        setattr(_any_exc, "run_result", _payload)
+
+
+def _write_run_record(result, ctx, _t_start, template_path, daily_path) -> None:
+    """旁路写运行记录 JSON 到 logs/运行记录/（失败绝不影响主流程，只留痕）。"""
+    try:
+        _rec_payload = result if result is not None else ctx.result
+        _rec = build_run_record(
+            _rec_payload,
+            started_at=datetime.datetime.fromtimestamp(_t_start),
+            finished_at=datetime.datetime.now(),
+            template_path=template_path,
+            daily_path=daily_path,
+            ok=bool(result is not None and not getattr(result, "fatal_err", None)))
+        _rec_path = write_run_record(_rec)
+        if _rec_path:
+            ctx.result.run_record_path = _rec_path
+    except Exception as _re:  # noqa: BLE001 - 记录失败不得影响主流程
+        _disk_log("! 运行记录写入失败：%r（不影响本次运行）\n" % (_re,))
+
+
+def _dispatch_run(ctx, per_round):
+    """按 per_round 分派逐轮/单趟链，返回 fatal_err（单趟含开关全关前置守卫与 T1 显式传入）。"""
+    if per_round:
+        # 阶段 3：逐轮分支已提升为模块级 _run_rounds（与 _run_single 对称），
+        # 此处仅剩分派。返回 fatal_err 交由下方保存块落盘后统一上报。
+        return _run_rounds(ctx)
+    else:
+        # ---- 单趟：宏一次批量追加所有日期列，随后（可选）导出一份 PDF（保留批量性能）----
+        # 【E12a · 2026-10-14】单趟模式对称补齐「开关全关」判定：逐轮分支在宏
+        # 返回空时区分 all_switches_off / date_exhausted（_run_rounds 内，S9 守卫），
+        # 单趟此前只打 ⚠ 警告就照常跑宏并报「完成」——全关时宏必然跳过所有表，
+        # 跑一趟纯属空转（E12a 真机实测：单趟全关 → 报完成且零追加，与逐轮的
+        # 显式终止行为分裂）。对称语义：区块有条目且全关 → **不调宏**，
+        # stop_reason="all_switches_off" + zero_append=True（outcome 派生为中性
+        # "zero"），走正常保存/回读收尾（数据零改动、结束原因进摘要）。
+        # 守卫：tests/test_run_core_fake.py::test_s9b_single_all_switches_off_skips_macro
+        if ctx.switch_entries > 0 and ctx.enabled_n == 0:
+            app_logger.info("【单趟】工作表开关区块 %d 项全部为关闭，宏会跳过所有表——"
+                  "按「全部关闭」停止（请在「执行开关」页至少勾选一张表后重试）。"
+                  % ctx.switch_entries)
+            ctx.result.zero_append = True
+            ctx.result.stop_reason = "all_switches_off"
+            return None
+        else:
+            # 【§101】T1 开关**留在 run_core**（单一真源；7 个真机套件直接给
+            #   它赋值）⇒ 在 dispatch 处读取后**显式传入**单趟链。
+            return _run_single(ctx, t1_enabled=bool(T1_MACRO_MANUAL_ENABLED))
+
+
+def run_core(cfg: RunConfig, _hooks: Any | None = None) -> RunResult:
+    """执行一次完整运行，返回结构化结果 RunResult（失败时以异常携带 run_result 属性）。
+
+    cfg 为 RunConfig（字段/默认值/含义见该类 docstring）；_hooks 为测试或宿主注入的
+    RunHooks seam（None = 真实默认实现）。
+
+    流程：入口校验 → 模板硬闸/自动重打 → 宏解析 → 启动 WPS 并装配 ctx →
+    会话（S1–S12）→ 分派单趟/逐轮 → 保存/结果装配 → 统一挂载荷/收尾。
+    各段细节与判定依据在各 `_*` 帮助函数的 docstring 里（本函数只做编排）。
+    """
+    com_guard.reset_guard()
+    _t_start = time.time()
+    # 从参数对象取出归一化后的执行期设置（原为函数参数，现集中在 RunConfig）
+    template_path = cfg.template_path
+    macro = cfg.macro
+    config_values = cfg.config_values
+    sheet_values = cfg.sheet_values
+    config_label_map = cfg.config_label_map
+    daily_path = cfg.daily_path
+    export_pdf = cfg.export_pdf
+    pdf_path = cfg.pdf_path
+    pdf_append_date = cfg.pdf_append_date
+    rounds = cfg.rounds
+    progress_cb = cfg.progress_cb
+    _validate_before_launch(cfg, template_path)
+    cancel_event = cfg.cancel_event
+    sleep_scale = cfg.sleep_scale
+    # 导出方式归一化：未知/非法值一律回落为 com（无弹窗、快约 15×，实测像素等价）
+    pdf_mode = normalize_pdf_mode(cfg.pdf_mode)
+    # 重算模式归一化：未知/非法值回落 full（保守，保持既有行为）
+    recalc_mode = normalize_recalc_mode(cfg.recalc_mode)
+    # 【2026-09-06 P2-8】把执行期等待系数下发到 wps 层：旧实现只有本模块的 18 处
+    # sleep 接了 sleep_scale，wps_window/wps_pdf/wps_com 的 45 处等待不随"加速模式"
+    # 缩放（加速时白等）。按模块全局下发一次（本函数单线程串行执行，无并发覆盖）。
+    # 【2026-10-07 M3 收口】三份逐字复制的 _SLEEP_SCALE 收敛为 utils.timing 单源，
+    # 此处的 setattr 逐模块下发（「模块属性作隐藏传参通道」）退役为一次显式调用。
+    # 旧注释（2026-09-06 P2-8 引入下发、B010 豁免论证）随之归档；同文件
+    # 「往异常对象挂载荷」两处 setattr 保留（豁免理由见 pyproject.toml）。
+    set_sleep_scale(sleep_scale)
+    # 外部副作用 seam：必须在任何 hooks.* 调用之前完成绑定
+    hooks = _hooks if _hooks is not None else RunHooks()
+    _pdf_export = hooks.pdf_exporter(pdf_mode)
+    _check_template_ready(template_path)
+    _macro_repatch_done, _macro_repatch_error = _auto_repatch_macro(cfg, template_path)
+    _macro = _announce_and_resolve_macro(template_path, macro, pdf_mode)
+    app, ctx, _stop_all, _watch_all = _start_session_and_context(
+        hooks, cfg, template_path, macro, _macro, config_values, sheet_values,
+        config_label_map, daily_path, export_pdf, pdf_path, pdf_append_date,
+        rounds, progress_cb, cancel_event, sleep_scale, pdf_mode, recalc_mode,
+        _pdf_export, _macro_repatch_done, _macro_repatch_error, _t_start)
+    result = None
     try:
         _autofill_modules_run(ctx)
         # 【F1-1′ · 2026-12-11】宏前日期值基线：必须在任何宏调用与 wb.Save 之前，
@@ -1039,32 +1215,7 @@ def run_core(cfg: RunConfig, _hooks: Any | None = None) -> RunResult:
         # _finalize_session，主体不再直接引用 wb/dwb，两行随之删除——
         # 这正是「步骤 C/D 下沉后自然收敛」的预期形态，不是额外清理。
         per_round = _prepare_execution(ctx)
-
-        if per_round:
-            # 阶段 3：逐轮分支已提升为模块级 _run_rounds（与 _run_single 对称），
-            # 此处仅剩分派。返回 fatal_err 交由下方保存块落盘后统一上报。
-            fatal_err = _run_rounds(ctx)
-        else:
-            # ---- 单趟：宏一次批量追加所有日期列，随后（可选）导出一份 PDF（保留批量性能）----
-            # 【E12a · 2026-10-14】单趟模式对称补齐「开关全关」判定：逐轮分支在宏
-            # 返回空时区分 all_switches_off / date_exhausted（_run_rounds 内，S9 守卫），
-            # 单趟此前只打 ⚠ 警告就照常跑宏并报「完成」——全关时宏必然跳过所有表，
-            # 跑一趟纯属空转（E12a 真机实测：单趟全关 → 报完成且零追加，与逐轮的
-            # 显式终止行为分裂）。对称语义：区块有条目且全关 → **不调宏**，
-            # stop_reason="all_switches_off" + zero_append=True（outcome 派生为中性
-            # "zero"），走正常保存/回读收尾（数据零改动、结束原因进摘要）。
-            # 守卫：tests/test_run_core_fake.py::test_s9b_single_all_switches_off_skips_macro
-            if ctx.switch_entries > 0 and ctx.enabled_n == 0:
-                print("【单趟】工作表开关区块 %d 项全部为关闭，宏会跳过所有表——"
-                      "按「全部关闭」停止（请在「执行开关」页至少勾选一张表后重试）。"
-                      % ctx.switch_entries)
-                ctx.result.zero_append = True
-                ctx.result.stop_reason = "all_switches_off"
-                fatal_err = None
-            else:
-                # 【§101】T1 开关**留在 run_core**（单一真源；7 个真机套件直接给
-                #   它赋值）⇒ 在 dispatch 处读取后**显式传入**单趟链。
-                fatal_err = _run_single(ctx, t1_enabled=bool(T1_MACRO_MANUAL_ENABLED))
+        fatal_err = _dispatch_run(ctx, per_round)
 
         # S11–S12：静默还原 + 外部改动中止（保存前的最后一道闸）
         _pre_save_finish(ctx)
@@ -1085,59 +1236,11 @@ def run_core(cfg: RunConfig, _hooks: Any | None = None) -> RunResult:
             setattr(_exc, "run_result", result)
             raise _exc
     except BaseException as _any_exc:
-        # ---------- 统一出口：把 run_result 挂到**每一个**离开本函数的异常上 ----------
-        # 【2026-10-06 · 审查#3 修复】此前挂载荷只写在上面的 `fatal_err` 分支里，
-        # 于是**其它异常（外部改动中止 / 配置表定位失败 / COM 异常……）一律不带**。
-        # 后果实测：逐轮 K=5 第 3 轮宏失败时，前 2 轮 PDF **已真实落盘**，
-        # 但引擎只从异常里取 payload，取不到 → `producedFiles` 为空 →
-        # **东西在盘上、界面说没有**。这比逻辑错误更伤信任。
-        #
-        # 为什么放 except 而不是各分支逐个补：逐个补必然漏下一个，而"漏"的表现是
-        # **静默丢产物**（无异常、无日志），正是本项目最忌的那一类。
-        #
-        # 用 BaseException：KeyboardInterrupt / SystemExit 也要带 —— 桌面侧
-        # `_fatal_crash_guard` 会把堆栈落盘并弹窗，用户据此能看到"跑到第几轮"。
-        # 重新抛出保持原异常传播语义不变（`finally` 仍会调用 _wind_down 收尾）。
-        #
-        # ---------- D3 收口（2026-10-09）----------
-        # 上面这个「每一个异常都带」的口号，在 S16 之前是**空头支票**：判据是
-        # `result is not None`，而 `result` 局部要到 _finalize_session（S16）才赋值，
-        # 于是 S1 占用 / S5 配置表定位失败 / S12 外部改动中止这些**更早**的异常一律
-        # 不带载荷。可逐轮 PDF 在**跑数途中就已落盘**（ctx.result.pdf_files 逐轮
-        # append），引擎只认异常上的 run_result —— 读不到就把盘上确有 N 份 PDF 报成
-        # 「没有」，正是上面那段要消灭的故障形态从另一条路又活了。
-        # 收口判据只认 **pdf_files 非空**（"已有产物落盘"的直接证据），不是无条件挂
-        # ctx.result：早失败挂上去会让引擎把**输入模板**也登记成产物（引擎候选清单
-        # 恒定含模板路径，isfile 过滤恒过）——用户啥也没干就凭空多出一份可下载文件。
-        # 两条路径各有钉子：test_s12_abort_after_pdfs_carries_payload /
-        # test_early_failure_carries_no_payload。
-        _payload = result
-        if _payload is None and getattr(ctx.result, "pdf_files", None):
-            _payload = ctx.result
-        if _payload is not None and not hasattr(_any_exc, "run_result"):
-            setattr(_any_exc, "run_result", _payload)
+        _attach_payload(_any_exc, result, ctx)
         raise
     finally:
-        # 【ADR-6 · R2 第二阶段】收尾四段（停看门狗 / 两道留痕 / 退出铁律）
-        # 整块下沉为 _wind_down；本函数只负责在两条路径上调用它。
         _wind_down(app, result, _stop_all, _watch_all)
-        # 【2026-10-23】**运行记录**（审计留痕 · 吸收外部经验「dated copy」）：
-        #   每次运行落一份 JSON 到 logs/运行记录/ ⇒ 用户可直接拷走、对账、归档。
-        # ⚠ **旁路**：写记录失败**绝不影响**主流程（它只是旁证）。
-        try:
-            _rec_payload = result if result is not None else ctx.result
-            _rec = build_run_record(
-                _rec_payload,
-                started_at=datetime.datetime.fromtimestamp(_t_start),
-                finished_at=datetime.datetime.now(),
-                template_path=template_path,
-                daily_path=daily_path,
-                ok=bool(result is not None and not getattr(result, "fatal_err", None)))
-            _rec_path = write_run_record(_rec)
-            if _rec_path:
-                ctx.result.run_record_path = _rec_path
-        except Exception as _re:  # noqa: BLE001 - 记录失败不得影响主流程
-            _disk_log("! 运行记录写入失败：%r（不影响本次运行）\n" % (_re,))
-    print("总耗时：%.1fs" % (time.time() - _t_start))
-    print("完成。")
+        _write_run_record(result, ctx, _t_start, template_path, daily_path)
+    app_logger.info("总耗时：%.1fs" % (time.time() - _t_start))
+    app_logger.info("完成。")
     return result

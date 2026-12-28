@@ -1090,17 +1090,24 @@ def main(argv=None):
     #   ⇒ 照现状发版＝交付旧程序。
     _fresh = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "_verify_dist_freshness.py")
-    if os.path.isfile(_fresh):
-        import subprocess as _sp
-        _p = _sp.run([sys.executable, _fresh], cwd=root, capture_output=True,
-                      text=True, encoding="utf-8", errors="replace")
-        for _ln in (_p.stdout or "").splitlines():
-            if _ln.strip():
-                print("  " + _ln)
+    if not os.path.isfile(_fresh):
+        print("✗ 第 ⑦ 步缺少 dist 新鲜度守卫（%s）—— 判不出 exe 是否落后于源码，"
+              "已中止（fail-closed：守卫缺位不得当成通过）" % _fresh)
+        return 2
+    import subprocess as _sp
+    _p = _sp.run([sys.executable, _fresh], cwd=root, capture_output=True,
+                  text=True, encoding="utf-8", errors="replace")
+    for _ln in (_p.stdout or "").splitlines():
+        if _ln.strip():
+            print("  " + _ln)
+    if _p.returncode != 0:
         if _p.returncode == 1:
             print("✗ dist 的 exe 落后于源码 —— 已中止（绝不打旧 exe）：")
             print("  修复：py -3 tools/dev.py build --version <全版本>")
-            return 2
+        else:
+            print("✗ dist 新鲜度守卫未能判定（rc=%d）—— 已中止（不得跳过该闸）"
+                  % _p.returncode)
+        return 2
 
     # ---- 归档上一版 zip（在生成新 zip 之前，避免把新 zip 也算作「上一版」）----
     release_dir = os.path.join(root, "release")

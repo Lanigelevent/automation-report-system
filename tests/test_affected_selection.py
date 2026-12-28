@@ -432,3 +432,31 @@ def test_report_text_never_says_pass(suites, graph, extra):
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q", "--no-header",
                                   "-p", "no:cacheprovider"]))
+
+
+def test_collect_changed_on_base_branch_uses_upstream(monkeypatch):
+    """在基准分支自身上（master 直接提交）⇒ 基准改与 @{upstream} 比，不漏已提交改动。"""
+    calls = []
+
+    def fake_git(args, timeout=60):
+        calls.append(list(args))
+        if args == ["rev-parse", "--is-inside-work-tree"]:
+            return 0, "true\n", ""
+        if args == ["merge-base", "HEAD", "master"]:
+            return 0, "HEAD_SHA\n", ""
+        if args == ["rev-parse", "HEAD"]:
+            return 0, "HEAD_SHA\n", ""
+        if args == ["rev-parse", "--verify", "--quiet", "@{upstream}"]:
+            return 0, "UP_SHA\n", ""
+        if args == ["merge-base", "HEAD", "UP_SHA"]:
+            return 0, "BASE_SHA\n", ""
+        if args[:3] == ["diff", "--name-only", "--no-renames"]:
+            return 0, "src/app.py\n", ""
+        if args[:2] == ["ls-files", "--others"]:
+            return 0, "", ""
+        raise AssertionError("未预期的 git 调用：%r" % (args,))
+
+    monkeypatch.setattr(A, "_git", fake_git)
+    changed, note = A.collect_changed("master")
+    assert changed == ["src/app.py"], changed
+    assert "upstream" in note and "BASE_SHA" in note, note

@@ -29,8 +29,10 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-from monitor_tool.core import auto_backup  # noqa: E402
-from monitor_tool.core import macro_patch  # noqa: E402
+from monitor_tool.core import (
+    auto_backup,  # noqa: E402
+    macro_patch,  # noqa: E402
+)
 from monitor_tool.core.backup import (  # noqa: E402
     latest_auto_backup,
     restore_from_backup,
@@ -72,7 +74,7 @@ def test_disk_full_leaves_no_truncated_formal_backup(tmp_path, monkeypatch):
     且清理分支必须把它删掉。
     """
     template = str(tmp_path / f"{_TEMPLATE_NAME}.xlsm")
-    valid = _make_valid_xlsm(template)
+    _make_valid_xlsm(template)
     bk_dir = _backups_dir(tmp_path)
 
     def _half_then_fail(src, dst, *a, **k):
@@ -93,6 +95,35 @@ def test_disk_full_leaves_no_truncated_formal_backup(tmp_path, monkeypatch):
         % (formal,))
     assert not any(f.endswith(".__bk_tmp__") for f in leftovers), (
         "F1-2：失败后必须清掉同目录临时件；实际=%r" % (leftovers,))
+
+
+def test_disk_full_leaves_no_truncated_prerun_snapshot(tmp_path, monkeypatch):
+    """F1-2 同族：预运行快照也必须原子写 —— 磁盘满不得留下截断的 ``.预运行_``。
+
+    截断件若成为「最新预运行快照」，``undo_last_append`` 会选中它（按名倒序），
+    完整性校验报损坏、撤销失败并掩盖更早的有效快照。
+    """
+    template = str(tmp_path / f"{_TEMPLATE_NAME}.xlsm")
+    _make_valid_xlsm(template)
+    bk_dir = _backups_dir(tmp_path)
+
+    def _half_then_fail(src, dst, *a, **k):
+        data = open(src, "rb").read()
+        with open(dst, "wb") as fh:
+            fh.write(data[: len(data) // 2])
+        raise OSError("模拟磁盘满：写一半")
+
+    monkeypatch.setattr(auto_backup.shutil, "copy2", _half_then_fail)
+
+    got = auto_backup._backup_template_prerun(template)
+    assert got is None, "预运行快照失败必须返回 None（既有契约），实际 %r" % (got,)
+
+    leftovers = os.listdir(bk_dir)
+    formal = [f for f in leftovers if f.startswith(_TEMPLATE_NAME + ".预运行_")]
+    assert formal == [], (
+        "磁盘满不得留下正式名的截断预运行快照；实际=%r" % (formal,))
+    assert not any(f.endswith(".__prerun_tmp__") for f in leftovers), (
+        "失败后必须清掉同目录临时件；实际=%r" % (leftovers,))
 
 
 def test_truncated_backup_rejected_before_touching_good_file(tmp_path):

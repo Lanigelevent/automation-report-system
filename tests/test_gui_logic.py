@@ -218,7 +218,18 @@ def _run_core_sources():
                 "_round_export_pdf", "_recalc_daily",
                 "_open_session", "_prepare_execution", "_pre_save_finish",
                 "_finalize_session", "_wind_down", "_start_watchdog",
-                "_readback_target_names")
+                "_readback_target_names",
+                # 【A-37 · WP-07（2026-12-28）】run_core / _run_single / _prepare_execution
+                # 拆出的同模块 helper：存在性判据的字面随职责迁移到这里（不是消失），
+                # 不纳入 all_src 就会「静默变松」/假红。缺名时 `if n in segs` 自动跳过。
+                "_validate_before_launch", "_check_template_ready", "_auto_repatch_macro",
+                "_announce_and_resolve_macro", "_start_session_and_context",
+                "_attach_payload", "_write_run_record",
+                "_single_prerun_backup", "_single_macro_phase",
+                "_single_post_append_phases", "_single_refresh_daily",
+                "_single_export_pdf", "_locate_and_check_template",
+                "_write_config_and_switches", "_force_silent_mode",
+                "_dispatch_run")
     segs = {}
     for _tree, _lines in ((tree, lines), (tree2, lines2), (tree3, lines3),
                           (tree4, lines4)):

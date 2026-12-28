@@ -38,6 +38,8 @@ import contextlib
 import os
 import re
 
+from monitor_tool.utils.applog import app_logger
+
 try:  # 仅 Windows 可用；模块须在任何平台可导入
     import winreg
 except Exception:  # pragma: no cover - 非 Windows
@@ -351,7 +353,7 @@ def check_upgrade_warning(profile_name=None, installed=None, log=None):
     """
     prof = get_features(profile_name)
     expected = str(prof.get("version", ""))
-    emit = log if callable(log) else (lambda msg: print(msg))
+    emit = log if callable(log) else (lambda msg: app_logger.info(msg))
     if not installed:
         installed = detect_installed_version()
     if not installed:
@@ -386,7 +388,7 @@ def check_pdf_upgrade_warning(profile_name=None, installed=None, log=None):
     """
     prof = get_pdf_features(profile_name)
     expected = str(prof.get("version", ""))
-    emit = log if callable(log) else (lambda msg: print(msg))
+    emit = log if callable(log) else (lambda msg: app_logger.info(msg))
     if not installed:
         installed = detect_installed_version()
     if not installed:

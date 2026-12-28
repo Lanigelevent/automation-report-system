@@ -49,30 +49,22 @@ PY = str(ROOT / "web" / "backend" / ".venv" / "Scripts" / "python.exe")
 # (相对路径, 正确文本, 改坏后的文本)
 # 正确文本取自本轮修正结果；改坏文本即 2026-10-16 普查发现的陈旧数字。
 MUTATIONS = [
-    ("README.md",
-     "| 质量门禁 | 自建 **71** + 6 真机 E2E + 1 打包校验；ruff（F,I 为硬门禁） |",
-     "| 质量门禁 | 自建 **69** + 6 真机 E2E + 1 打包校验；ruff（F,I 为硬门禁） |"),
-    ("README.md",
-     "py -3 tests/run_all_tests.py                 # 默认 **71**（纯 CPU、无须 WPS）",
-     "py -3 tests/run_all_tests.py                 # 默认 **55**（纯 CPU、无须 WPS）"),
-    ("README.md",
-     "├── tests/               **71** + 7 个 verify_*.py（6 真机 E2E + 1 PYZ 校验）",
-     "├── tests/               **69** + 7 个 verify_*.py（6 真机 E2E + 1 PYZ 校验）"),
-    ("README.md",
-     "已纳入 CI 阻断的只有：主套件 71 · ruff F,I · 文档元数据守卫 · mypy · 后端契约 · 冻结层预算 · 前端 tsc+build+lint。",
-     "已纳入 CI 阻断的只有：主套件 51 · ruff F,I · 文档元数据守卫 · mypy · 后端契约 · 冻结层预算 · 前端 tsc+build+lint。"),
-    ("CONTRIBUTING.md",
-     "py -3 tests/run_all_tests.py             # 默认 **71**（纯 CPU、无须 WPS、约 1.5 分钟）",
-     "py -3 tests/run_all_tests.py             # 默认 **69**（纯 CPU、无须 WPS、约 1.5 分钟）"),
-    ("docs/项目总览.md",
-     "**测试**：71 个默认套件（fake 注入秒级回归 + 行为守卫）+ 6 个真机 WPS E2E +",
-     "**测试**：46 个默认套件（fake 注入秒级回归 + 行为守卫）+ 5 个真机 WPS E2E +"),
-    ("docs/项目总览.md",
-     "1 个打包 PYZ 符号校验（`--with-e2e --with-pack` 合计 **78**）。总入口",
-     "1 个打包 PYZ 符号校验（`--with-e2e --with-pack` 合计 **52**）。总入口"),
+    # 2026-12-28（§532）：README 与 docs/项目总览.md 自文档重构起不再写套件数（数字现取），
+    # 旧锚点全部失效 ⇒ 本自检一直红在「锚点不匹配」上，而它属按需手跑类、不在 dev.py guards 里，
+    # 没人看见。锚点改指现行仍写数字的四份文档，每条对应 _verify_doc_meta 里一个独立正则：
+    # RE_MAIN_PAREN / RE_SINGLE_PROC / RE_DEFAULT / RE_PURE_CPU_PAREN。改坏文本 = 把 145 写回 144。
+    ("AGENTS.md",
+     'py -3 tools/dev.py test        # 主套件（145 套件）',
+     'py -3 tools/dev.py test        # 主套件（144 套件）'),
     (".gitea/workflows/ci.yml",
-     "      - name: 统一测试门禁（阻断；pytest tests 单进程 71 套件，不含 E2E/PACK）",
-     "      - name: 统一测试门禁（阻断；pytest tests 单进程 49 套件，不含 E2E/PACK）"),
+     '      - name: 统一测试门禁（阻断；pytest tests 单进程 145 套件，不含 E2E/PACK）',
+     '      - name: 统一测试门禁（阻断；pytest tests 单进程 144 套件，不含 E2E/PACK）'),
+    ("CONTRIBUTING.md",
+     'py -3 tests/run_all_tests.py             # 默认 **145**（纯 CPU、无须 WPS、约 1.5 分钟）',
+     'py -3 tests/run_all_tests.py             # 默认 **144**（纯 CPU、无须 WPS、约 1.5 分钟）'),
+    ("release/README.md",
+     '| ① | 全量回归 | `PYTHONPATH= py -3 tests/run_all_tests.py` | `==== 总判定: ALL PASS ====` | 默认 **145**；另含孤儿闸门（tests/ + tools/）与变异残留前置守卫 |',
+     '| ① | 全量回归 | `PYTHONPATH= py -3 tests/run_all_tests.py` | `==== 总判定: ALL PASS ====` | 默认 **144**；另含孤儿闸门（tests/ + tools/）与变异残留前置守卫 |'),
 ]
 
 

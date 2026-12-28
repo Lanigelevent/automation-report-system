@@ -38,6 +38,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # tools/ 的
 # netguard 是纯 stdlib 模块，以顶层模块名导入（不触发 app/__init__ 的 Flask 装载）。
 sys.path.insert(0, os.path.join(ROOT, "web", "backend", "app"))
 from netguard import open_guarded  # noqa: E402
+
 BASE = os.environ.get("WEB_E2E_BASE", "http://127.0.0.1:8811")
 FIX = os.path.join(ROOT, "data", "fixtures", "_测试基准")
 TPL_NAME = "联调汇总表.xlsm"

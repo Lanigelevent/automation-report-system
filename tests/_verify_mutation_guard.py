@@ -24,8 +24,8 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
 sys.path.insert(0, _HERE)
 
-from _mutation import inject_mutation, restore_mutation, precheck_no_residue, MARKER
 import run_all_tests  # 同时验证 run_all_tests.py 无语法/导入错误
+from _mutation import MARKER, inject_mutation, precheck_no_residue, restore_mutation
 
 # 【§102 行数债轮 · 2026-10-24 修正】锚点 `_tmr.mark("导出")` 随逐轮执行链搬到了
 #   core/run_rounds.py ⇒ 注入目标必须**跟着搬**：指向 run_core.py 时锚点根本不在

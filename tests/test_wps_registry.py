@@ -323,7 +323,7 @@ def test_spec_hiddenimports_registered(reg):
     assert "derive_project_modules" in spec_src, "打包面：.spec 应走源码树派生"
     if os.path.join(_ROOT, "packaging") not in sys.path:
         sys.path.insert(0, os.path.join(_ROOT, "packaging"))
-    import spec_modules                                          # noqa: PLC0415
+    import spec_modules  # noqa: PLC0415
     derived = spec_modules.derive_project_modules(_ROOT, include_app=False)
     assert "monitor_tool.wps.wps_registry" in derived, "打包面：.spec"
 

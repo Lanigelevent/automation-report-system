@@ -36,14 +36,16 @@ for _p in (_ROOT, os.path.join(_ROOT, "src"), _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from monitor_tool.core import template_js_text  # noqa: E402
-from monitor_tool.core import template_steps  # noqa: E402
-from monitor_tool.core import template_steps_detect  # noqa: E402
-from monitor_tool.core import template_steps_extras  # noqa: E402
-from monitor_tool.core import template_steps_prefill  # noqa: E402
-from monitor_tool.core import template_steps_prefill_rows  # noqa: E402
-from monitor_tool.core import template_steps_vectorize  # noqa: E402
-from monitor_tool.core import template_steps_writeback  # noqa: E402
+from monitor_tool.core import (
+    template_js_text,  # noqa: E402
+    template_steps,  # noqa: E402
+    template_steps_detect,  # noqa: E402
+    template_steps_extras,  # noqa: E402
+    template_steps_prefill,  # noqa: E402
+    template_steps_prefill_rows,  # noqa: E402
+    template_steps_vectorize,  # noqa: E402
+    template_steps_writeback,  # noqa: E402
+)
 
 #: 定义的**真实归属**（改拆分边界时必须同步本表 —— 这只是索引，不是第二份实现）
 STEP_HOME = {
@@ -61,7 +63,8 @@ STEP_HOME = {
     "_step_25_fixrate_vectorize": template_steps_vectorize,
     **{name: template_steps_extras for name in (
         "_step_26_block_hdr_restore", "_step_27_weather_refresh",
-        "_step_28_weather_history", "_step_29_prefill_new_column")},
+        "_step_28_weather_history", "_step_29_prefill_new_column",
+        "_step_31_p1_fixrate_gate")},
     "_step_30_prefill_rows": template_steps_prefill_rows,
 }
 
@@ -77,7 +80,8 @@ EXPECTED_ORDER = [
     "_step_20_batch_structure", "_step_21_compat_helpers", "_step_22_shift_snapshot",
     "_step_23_shift_batch", "_step_24_prefill_batch", "_step_25_fixrate_vectorize",
     "_step_26_block_hdr_restore", "_step_27_weather_refresh", "_step_28_weather_history",
-    "_step_29_prefill_new_column", "_step_30_prefill_rows", "_step_19_sanitize",
+    "_step_29_prefill_new_column", "_step_30_prefill_rows",
+    "_step_31_p1_fixrate_gate", "_step_19_sanitize",
 ]
 
 #: 文本助手（同样必须**同一对象**，否则「门面里的 _find_block」与实际用的不是一份）
@@ -88,7 +92,7 @@ HELPERS = (
 
 
 def test_patch_steps_order_is_frozen():
-    """``_PATCH_STEPS`` 必须是这 30 个函数、按这个顺序（顺序即语义）。"""
+    """``_PATCH_STEPS`` 必须是这 31 个函数、按这个顺序（顺序即语义）。"""
     got = [f.__name__ for f in template_steps._PATCH_STEPS]
     assert got == EXPECTED_ORDER, (
         "步骤机执行顺序漂移！\n  期望：%r\n  实际：%r\n"

@@ -75,6 +75,7 @@ from monitor_tool.core.template_steps_extras import (  # noqa: F401
     _step_27_weather_refresh,
     _step_28_weather_history,
     _step_29_prefill_new_column,
+    _step_31_p1_fixrate_gate,
 )
 
 # —— 步骤 01–10 ——
@@ -170,6 +171,8 @@ _PATCH_STEPS = (
     # 必须排在 24（预填量化）之后 —— 用 brace_extract 改的是**最终函数体**；
     # 且在 sanitize 之前（净化必须最后跑）。
     _step_30_prefill_rows,
+    # 新增步（编号 31，2026-12-27）：P1 宏内速率修正抑制门（默认关；零参宏置位/复位）。
+    _step_31_p1_fixrate_gate,
     _step_19_sanitize,
 )
 

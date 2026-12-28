@@ -35,7 +35,7 @@ from monitor_tool.core.constants import PROG_IDS
 # 2026-10-17 P0-1：结构化日志上下文（纯 stdlib，无 WPS 依赖，可模块级导入 —— 与上一条同口径）
 from monitor_tool.utils.log import log_stage
 
-from . import com_visibility, config
+from . import com_visibility, config, pathguard
 from .engine_modes import ENGINE_COM, ENGINE_SIMULATED
 from .store import Store, now_iso
 from .weather_offline import make_fetcher as _maybe_weather_fetcher
@@ -83,7 +83,9 @@ def _env_float(name: str, default: float) -> float:
         if v is None or str(v).strip() == "":
             return float(default)
         f = float(v)
-        if math.isnan(f) or math.isinf(f):
+        # 【2026-12-25 审查轮】非正数一律回落默认：HEARTBEAT=0/-1 会让 wait 立即返回
+        # 变成心跳线程忙等占满一核；负的超时预算同样没有合法语义。
+        if math.isnan(f) or math.isinf(f) or f <= 0:
             return float(default)
         return f
     except (TypeError, ValueError):
@@ -325,17 +327,22 @@ class _TeeRouter:
         """撤销线程登记；无登记者时把 stdout 还原成原对象。"""
         with self._lock:
             self._routes.pop(tid, None)
-            if self._routes and self._installed:
-                return                          # 还有任务在跑：保持安装
-            if self._installed:
-                # ⚠ 只在「sys.stdout 确实是我们」时才还原：否则会把 pytest
-                #   换绑后的**当前** stdout 覆盖成陈旧的 `_orig` —— 那是更糟的
-                #   破坏（把捕获对象换成一个可能已关闭的旧对象）。
-                if sys.stdout is self:
-                    sys.stdout = self._orig      # 还原（与上面同源，type: ignore 同理）
-                self._orig = None
-                self._installed = False
-            self._routes.clear()
+            self._finish_uninstall_locked()
+
+    def _finish_uninstall_locked(self) -> None:
+        """无剩余路由时卸载并还原 stdout（unregister / unregister_owned 的唯一实现）。
+
+        ⚠ 仅在「sys.stdout 确实是我们」时还原：pytest 等可能已把 sys.stdout 换绑成
+        捕获对象，覆盖它会把捕获对象换成可能已关闭的旧对象（更糟的破坏）。
+        """
+        if self._routes and self._installed:
+            return                              # 还有任务在跑：保持安装
+        if self._installed:
+            if sys.stdout is self:
+                sys.stdout = self._orig
+            self._orig = None
+            self._installed = False
+        self._routes.clear()
 
     def unregister_owned(self, rt: TaskRuntime, tid: int) -> None:
         """**仅当**该 tid 的路由仍属于 rt 时才撤销（防误删他人路由）。
@@ -362,15 +369,7 @@ class _TeeRouter:
             if tee is None or tee._rt is not rt:
                 return              # 已被别人接管（或早已撤销）⇒ 不碰
             self._routes.pop(tid, None)
-            if self._routes and self._installed:
-                return
-            if self._installed:
-                # 与 unregister 同口径：仅当前 stdout 仍是我们时才还原，避免覆盖外部已换绑的对象。
-                if sys.stdout is self:
-                    sys.stdout = self._orig
-                self._orig = None
-                self._installed = False
-            self._routes.clear()
+            self._finish_uninstall_locked()
 
     # ---- stdout 协议 ----
     def write(self, s: str) -> int:            # 与 sys.stdout 协议一致
@@ -897,6 +896,16 @@ class TaskRuntime:
                 self._cv.notify_all()
 
     def _finish(self, payload: dict[str, Any], failed: bool = False) -> None:
+        # 先停巡检线程（等它退出）再写终态：否则巡检若恰在终态写入之后判超时，
+        # 会把已落盘的终态改回 timeout_pending（任务永久卡「超时待收尾」，
+        # 重启后又被孤儿收敛改判 failed、覆盖成功结果）。
+        # 巡检循环等的是 _hb_stop（置位立即返回）；若它正在执行 _on_timeout，
+        # join 会等它写完 timeout_pending，终态由本函数随后覆盖（_timed_out 已被读入）。
+        self._hb_stop.set()
+        hb = getattr(self, "_heartbeat", None)
+        if isinstance(hb, threading.Thread):
+            if hb.is_alive():
+                hb.join(timeout=10.0)
         cancelled = self._cancelled.is_set()
         # 【2026-10-06 A2】超时优先于"取消"：巡检线程置位 cancel 是为了让任务
         # 自行收尾，不代表用户主动点了停止。若不区分，超时任务会被记成
@@ -1010,9 +1019,12 @@ class TaskRuntime:
                    percent=pct, note=note)
 
     # ---------- 真实 COM ----------
-    def _run_com(self) -> dict[str, Any]:
-        from monitor_tool.core import config_io, template_recog
-        from monitor_tool.core.run_core import RunConfig, run_core
+    def _resolve_com_source(self):
+        """解析模板、执行宏并读配置（原 _run_com 第 1 段）；返回 (tpl, rp, macro, kv, switches)。"""
+        from monitor_tool.core import (  # ADR-3-lazy: 原 _run_com 的延迟导入，拆分后仍在调用点按需导入
+            config_io,
+            template_recog,
+        )
 
         tpl = (config.resolve_template(self.task.get("templateId") or "") or {}).get("path")
         if not tpl or not os.path.isfile(tpl):
@@ -1033,6 +1045,10 @@ class TaskRuntime:
         kv = kv or {}
         switches = switches or {}
 
+        return tpl, rp, macro, kv, switches
+
+    def _coerce_com_params(self, rp, tpl, kv) -> dict:
+        """运行参数走 run_params 单一权威源归一（含重跑某一期/路径重验）；返回参数 dict。"""
         # ---------- 2026-10-06 审查#4：运行参数一律走 core.run_params 单一权威源 ----------
         # 此前这三行自行归一（`max(1, int(...))` / `or "com"` / `or "full"`），有两处
         # 实缺陷：① `int()` 对 JSON 的 `Infinity` 字面量抛 **OverflowError**（不是
@@ -1109,7 +1125,54 @@ class TaskRuntime:
             self._emit("log", level="warn",
                        message=f"日报表不存在，本次降级为仅处理汇总表：{daily_path}")
             daily_path = None
+        # 【2026-12-25 审查轮】执行前再验一次允许根（建任务与真正打开之间隔着排队/定时窗口；
+        # 期间允许目录内联接可能被换向、设置根可能被改）⇒ 不给 TOCTOU 留缝。
+        # 测试替身 store 无 settings() 时跳过（真实 Store 必有）。
+        _settings_now = None
+        if hasattr(self.store, "settings"):
+            _settings_now = self.store.settings()
+        if _settings_now is not None:
+            if daily_path:
+                _res = pathguard.resolve_within(
+                    daily_path, pathguard.input_roots(_settings_now))
+                if _res is None:
+                    raise RuntimeError(
+                        "日报表路径已不在允许的目录内（任务排队期间路径被替换或目录被移出允许列表）：%s"
+                        "；请重新选择日报表后再执行。" % daily_path)
+                daily_path = str(_res)
+            if pdf_path:
+                _res = pathguard.resolve_within(
+                    pdf_path, pathguard.output_roots(_settings_now))
+                if _res is None:
+                    raise RuntimeError(
+                        "PDF 输出路径已不在允许的目录内（任务排队期间路径被替换或目录被移出允许列表）："
+                        "%s；请重新选择输出路径后再执行。" % pdf_path)
+                pdf_path = str(_res)
 
+        return {
+            "rounds": rounds, "restore_snapshot": restore_snapshot,
+            "export_pdf": export_pdf, "random_seed": random_seed,
+            "pdf_mode": pdf_mode, "recalc_mode": recalc_mode,
+            "sleep_scale": sleep_scale, "pdf_append_date": pdf_append_date,
+            "daily_path": daily_path, "pdf_path": pdf_path,
+        }
+
+    def _build_com_config(self, tpl, macro, kv, switches, rp, params):
+        """校验每表参数并装配 RunConfig；返回 (cfg, 归一留痕列表)。"""
+        from monitor_tool.core.run_core import (  # ADR-3-lazy: 仅真实执行路径需要（拆分 helper 保留延迟导入）
+            RunConfig,
+        )
+
+        rounds = params["rounds"]
+        restore_snapshot = params["restore_snapshot"]
+        export_pdf = params["export_pdf"]
+        random_seed = params["random_seed"]
+        pdf_mode = params["pdf_mode"]
+        recalc_mode = params["recalc_mode"]
+        sleep_scale = params["sleep_scale"]
+        pdf_append_date = params["pdf_append_date"]
+        daily_path = params["daily_path"]
+        pdf_path = params["pdf_path"]
         # —— 「新增列取值」：每表参数（桌面版「工作表开关与随机数阈值」的对应步骤）——
         # 顺序不变：**参数先于宏**（宏平移列时引用这些常量，反过来本次新增列用的还是旧值）。
         #
@@ -1164,15 +1227,10 @@ class TaskRuntime:
         self._emit("log", level="info",
                    message=(f"RunConfig 装配完成：rounds={rounds} exportPdf={cfg.export_pdf} "
                             f"配置项={len(kv)} 开关={len(switches)}"))
-        self._set_stage(1, "调用 run_core")
+        return cfg, _wnotes
 
-        result = run_core(cfg)
-        # 【ADR-1 决策①】归一留痕由 run_core 在会话内填充（out-param），此处补发到事件流。
-        # 时机在运行之后而非之前 —— 这是"写参数与宏同一会话"的必然代价（写发生在中途），
-        # 但仍保证**不静默**：有归一就一定有一条 warn。
-        for _n in _wnotes:
-            self._emit("log", level="warn", message="随机参数已按规则归一：" + _n)
-        self._set_stage(3, "生成输出文件", 92)
+    def _register_com_produced(self, result, tpl, pdf_path, export_pdf) -> list[dict]:
+        """登记真实落盘产物（汇总表 + 实际落盘的 PDF），缺文件不登记；返回产物清单。"""
         # 登记**真实产物**：汇总表由 run_core 原地保存（这就是本次追加后的成品），
         # PDF 按上一步给的显式路径落盘。每一项都**先确认文件真的在**才登记 ——
         # 「登记即存在」是这里的硬口径，否则界面会列出一堆点不开的假文件。
@@ -1195,6 +1253,10 @@ class TaskRuntime:
         if export_pdf and not any(f["kind"] == "doc" for f in produced):
             self._emit("log", level="warn",
                        message="请求了 PDF 导出，但未在预期路径找到 PDF 文件，故不登记为产物")
+        return produced
+
+    def _compose_com_payload(self, result, produced) -> dict[str, Any]:
+        """把 RunResult 与产物清单压成任务结果 payload（并推进阶段到归档）。"""
         payload = {
             "simulated": False,
             "outcome": result.outcome,
@@ -1216,6 +1278,22 @@ class TaskRuntime:
         }
         self._set_stage(4, "归档", 100)
         return payload
+
+    def _run_com(self) -> dict[str, Any]:
+        """真实 WPS 模式执行一次任务：解析输入 → 装配 RunConfig → run_core → 登记产物/组 payload。"""
+        from monitor_tool.core.run_core import run_core  # ADR-3-lazy: 仅真实执行路径需要
+
+        tpl, rp, macro, kv, switches = self._resolve_com_source()
+        params = self._coerce_com_params(rp, tpl, kv)
+        cfg, _wnotes = self._build_com_config(tpl, macro, kv, switches, rp, params)
+        self._set_stage(1, "调用 run_core")
+
+        result = run_core(cfg)
+        for _n in _wnotes:
+            self._emit("log", level="warn", message="随机参数已按规则归一：" + _n)
+        self._set_stage(3, "生成输出文件", 92)
+        produced = self._register_com_produced(result, tpl, params["pdf_path"], params["export_pdf"])
+        return self._compose_com_payload(result, produced)
 
     def _on_progress(self, done: int, total: int, msg: str) -> None:
         # 【2026-10-06 A2】每次进度推进都打点：run_core 的 progress_cb 在每轮

@@ -47,7 +47,7 @@
    `if expected and thumb != expected` ⇒ 没传时「是哪枚证书签的」整个不参与判定，只剩信任链，
    而日志看起来完全正常 —— 弱判据不会自报）。
    为什么这条要进**机器判据**而不是只写在文档里：这一整套顺序口径此前只存在于 ci.yml 的注释与
-   `docs/签名与根证书部署.md` §3.2，**没有任何守卫对账** ⇒ 谁把两步调序、或"顺手"去掉一个参数，
+   `records/archive-2026-12-03-doc-restructure/签名与根证书部署.md` §3.2，**没有任何守卫对账** ⇒ 谁把两步调序、或"顺手"去掉一个参数，
    流水线照样全绿，缺陷只在交付机上露头（= 台账 ORDER-1 描述的债）。
    ⚠ 与 ADR-6 的关系：本判据读的是 **CI 定义文件本身**（本守卫的全部职责就是 ci.yml 形态），
    不是"读业务源码做字面断言" ⇒ 不违反 ADR-6；判据对象是**流程结构**，会随步骤改名而**响亮判红**
@@ -632,8 +632,11 @@ def _selftest(ci_text: str, reg: dict) -> int:
 
     # g) 删掉 workflow 级的 FIXTURE_DATA 声明 ⇒ 引用它的 job 必须全部判红（⑥）
     #    ⚠ 变换若没命中原文就是**恒真自检**（本仓抓过多次的那种），所以先断言文本确实变了。
-    decl_line = "  FIXTURE_DATA: /c/Users/ZCX/<ci-fixtures>/data\n"
-    ci_g = ci_text.replace(decl_line, "", 1)
+    #    注入行从 ci.yml 现场解析（不抄字面值）：该声明已改为 vars 可覆盖表达式，
+    #    抄旧路径会让自检因「注入没命中」误报失效，而不是老实测它声称的判据（q 同口径）。
+    mg = re.search(r"^  FIXTURE_DATA: .*$", ci_text, re.M)
+    assert mg, "自检 g 的前置：ci.yml 里必须真有 workflow 级 FIXTURE_DATA 声明"
+    ci_g = ci_text.replace(mg.group(0) + "\n", "", 1)
     assert ci_g != ci_text, "自检 g 的删除没命中 ⇒ 这条自检本身失效（必须修，不许留）"
     cases.append(("删掉 workflow 级 env 声明（引用者拿空串）→ 必须判红", True,
                   check(ci_g, reg)))

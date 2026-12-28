@@ -27,31 +27,30 @@
 ```bash
 py -3 -m ruff check --select F,I         # 硬门禁：F(pyflakes) + I(导入排序) 必须 0
 
-# 2026-10-15 起新增：tests/ tools/ 死导入门禁（F401）。这两个目录不在 pyproject
-# 的 ruff include 口径内（开发脚本），但双向验收实测存量 27 处死导入长期无人拦——
-# 机制化根除复发。fixture 再导入（fake_com）与副作用导入（ctypes.wintypes）
-# 以行内 noqa 显式声明，其余零容忍。pre-commit 钩子同名拦截。
-files=$(git ls-files 'tests/*.py' 'tools/*.py')
-py -3 -m ruff check $files --select F401 # 硬门禁：tests/tools 未用导入必须 0
+# 2026-12-28（A-37 · WP-06）起 tests/ tools/ 已纳入 pyproject 的 ruff include，
+# 上一条命令即覆盖两块；2026-10-15 立的 tests/tools「F401 专项」步随之退役。
+# 存量 208 条（I001 165 / F841 21 / F811 16 / F507 3 / F404 2 / F541 1）已清零；
+# fixture 再导入与副作用导入仍以行内 noqa 显式声明（如 `# noqa: F811`）。
+# `tools/bin/` 是外部工具落点（不入库），由 pyproject `extend-exclude` 显式排除。
 
 web/backend/.venv/Scripts/python.exe -m mypy   # 静态类型（core/wps/utils/ui + web/backend 全量 0 issues；Tk 按 ADR-7 排除）
 
-py -3 tests/run_all_tests.py             # 默认 **143**（纯 CPU、无须 WPS、约 1.5 分钟）
+py -3 tests/run_all_tests.py             # 默认 **147**（纯 CPU、无须 WPS、约 1.5 分钟）
 
 cd web/frontend && npx tsc --noEmit && npm run lint && npm run build
 #                                        ^ 改了前端必须跑；lint = ESLint9 + react-hooks 规则
 
 py -3 tools/_verify_doc_meta.py --selftest  # 文档里的套件数/门禁数/后端契约数须与实际一致
 
-# 后端契约测试（2026-10-03 起入 CI 阻断；改 web/backend 必跑，现行 975 项）
+# 后端契约测试（2026-10-03 起入 CI 阻断；改 web/backend 必跑，现行 1029 项）
 web/backend/.venv/Scripts/python.exe -m pytest web/backend/tests -q
 ```
 
 **改动涉及下列情况时，还须补跑真机门禁**（本机装了 WPS 就能跑，别以"沙箱跑不了"为由跳过）：
 
 ```bash
-py -3 tests/run_all_tests.py --with-e2e --with-pack    # 175 套件（含真机 COM、外壳真机、PYZ 校验、模板体检）
-py -3 tests/run_all_tests.py --with-e2e --with-pack --with-web   # 175 套件（再加 Web 后端契约 pytest）
+py -3 tests/run_all_tests.py --with-e2e --with-pack    # 179 套件（含真机 COM、外壳真机、PYZ 校验、模板体检）
+py -3 tests/run_all_tests.py --with-e2e --with-pack --with-web   # 179 套件（再加 Web 后端契约 pytest）
 ```
 
 ## 二、必跑的三条红线
@@ -174,6 +173,8 @@ py -3 tests/run_all_tests.py --with-e2e --with-pack --with-web   # 175 套件（
 4. 刻意的性能取舍（2D 数组写 vs 逐格写、缓存失效点）。
 
 **禁止**：与代码逐字对应的翻译（`i += 1  # i 自增`）。
+
+**新注释写自解释理由**（A-37 · WP-13）：不写裸 `§123` 轮次引用当理由——用一两句话说明**为什么这样做/不这样做**（约束、代价、判据），读者不看历史日志也应懂；轮次号/日期只作可选附注。
 
 ### 6.5 两条硬约束
 

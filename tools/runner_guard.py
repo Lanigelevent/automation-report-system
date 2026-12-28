@@ -5,7 +5,7 @@
 它解决什么
 ----------
 §163 把 CI runner 从 SYSTEM 迁回**交互式会话**（真机 WPS 那一格结构性打通），代价写在
-`docs/签名与根证书部署.md` §3.3b：交互式实例**没有守护重拉** —— `gitea-runner.exe daemon`
+`records/archive-2026-12-03-doc-restructure/签名与根证书部署.md` §3.3b：交互式实例**没有守护重拉** —— `gitea-runner.exe daemon`
 一旦退出（崩溃 / 被杀 / 网络致命 / 开机任务没跑成），job 只会一直 pending，**没有任何地方
 会响**，直到某个人手工发现「进程不在了」再去跑那条 launcher。本轮把那一格变成机器。
 

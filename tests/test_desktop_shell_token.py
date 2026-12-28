@@ -327,6 +327,189 @@ def test_edge_command_line_carries_no_long_lived_token(shell, monkeypatch, tmp_p
     assert " " not in url, url
 
 
+# --------------------------------------------------------------------------- #
+# ⑥ WP-07 拆分前置：main() 的分支覆盖（A-37 · WP-07，2026-12-28）
+#
+# 背景：``desktop_shell.main`` 长 230 行、行覆盖 42.7% —— 拆分前先补判据
+# （增量覆盖率门禁 ≥90%：拆分=整段行变"新增行"，未覆盖行会拖红）。
+# 做法：全套桩注入（不启服务、不建窗、不碰注册表/WPS/真实 atexit），
+# 让 main 的每条控制流分支各走一遍；断言落在「返回值 / 发过哪些调用」上。
+# --------------------------------------------------------------------------- #
+def _wire_main(shell, monkeypatch, tmp_path, **kw):
+    """给 main() 装全套桩；返回行为字典（可在测试中途改字段）。"""
+    import atexit as _atexit_mod
+
+    import monitor_tool.utils.log as logmod
+    import monitor_tool.utils.logging_bridge as bridge
+
+    b = {
+        "acquire": lambda: True, "acquire_exc": None, "lock_exc": None,
+        "wait_health": lambda base, token="": True,
+        "ok_wv": (True, "WebView2 可用"), "layers": ("tk",),
+        "layer_rc": {"webview": 0, "edge": 0, "tk": 0}, "layer_exc": {},
+        "crash_dump": "logs/crash.log", "native_exc": False,
+        "engine_mode": "simulated", "token": "LONG_TOKEN_0123456789",
+        "prints": [], "native": [], "warn": [], "atexit": [], "threads": [],
+        "serve_calls": [], "app_run": [], "tracebacks": [],
+    }
+    b.update(kw)
+    monkeypatch.setattr(shell, "_install_stdio_guard", lambda: None)
+    monkeypatch.setattr(shell, "_perf", types.SimpleNamespace(
+        adopt=lambda *a, **k: None, init=lambda *a, **k: None,
+        mark=lambda *a, **k: None, ENV_SINK="MONITOR_PERF_SINK"))
+    monkeypatch.setattr(logmod, "enable_crash_dump", lambda *a, **k: b["crash_dump"])
+    monkeypatch.setattr(logmod, "_disk_log", lambda *a, **k: None)
+    monkeypatch.setattr(bridge, "install_logging_bridge", lambda: None)
+    monkeypatch.setattr(shell, "acquire_single_instance", lambda: (
+        (_ for _ in ()).throw(b["acquire_exc"]) if b["acquire_exc"] else b["acquire"]()))
+
+    def _acquire_lock(data_dir):
+        if b["lock_exc"]:
+            raise b["lock_exc"]
+
+    il = types.ModuleType("app.instancelock")
+    il.acquire = _acquire_lock
+    il.release = lambda *a, **k: None
+    monkeypatch.setattr(sys.modules["app"], "instancelock", il, raising=False)
+    monkeypatch.setitem(sys.modules, "app.instancelock", il)
+    monkeypatch.setattr(shell, "find_free_port", lambda: 54321)
+    monkeypatch.setattr(shell, "mint_bootstrap", lambda: "BT_ONE")
+    monkeypatch.setattr(shell, "warn_visible", lambda m: b["warn"].append(m))
+    monkeypatch.setattr(shell, "native_message", lambda *a, **k: (
+        (_ for _ in ()).throw(RuntimeError("弹窗失败")) if b["native_exc"] else b["native"].append(a)))
+
+    def _print(*args, **kwargs):
+        b["prints"].append(" ".join(str(x) for x in args))
+
+    monkeypatch.setattr("builtins.print", _print)
+    monkeypatch.setattr(shell, "startup_failure_message", lambda port, err: "启动失败（测试）")
+    monkeypatch.setattr(shell, "_have_webview", lambda: b["ok_wv"])
+    monkeypatch.setattr(shell, "wait_health", b["wait_health"])
+    monkeypatch.setattr(shell, "_render_layers", lambda renderer, have: tuple(b["layers"]))
+    for layer_name, fn_name in (("webview", "run_webview"), ("edge", "run_edge"),
+                                ("tk", "run_tkinter")):
+        def _layer(*a, _n=layer_name, **k):
+            if b["layer_exc"].get(_n) is not None:
+                raise b["layer_exc"][_n]
+            return b["layer_rc"].get(_n, 0)
+
+        monkeypatch.setattr(shell, fn_name, _layer)
+    monkeypatch.setattr(_atexit_mod, "register", lambda *a: b["atexit"].append(a))
+
+    class _FakeThread:
+        def __init__(self, target=None, name=None, daemon=None, **k):
+            self.target = target
+            b["threads"].append(self)
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(shell.threading, "Thread", _FakeThread)
+    monkeypatch.setattr(shell.secrets, "token_urlsafe", lambda n: b["token"])
+
+    eng = types.SimpleNamespace(mode=b["engine_mode"], reason="测试引擎")
+
+    class _FakeApp:
+        extensions = {"monitor": {"engine": eng}}
+
+        @staticmethod
+        def run(*a, **k):
+            b["app_run"].append((a, k))
+
+    monkeypatch.setattr(shell, "create_app", lambda **k: _FakeApp())
+    monkeypatch.setattr(shell.traceback, "print_exc", lambda: b["tracebacks"].append(1))
+    monkeypatch.setenv("MONITOR_API_TOKEN", "_pre_test_")
+    monkeypatch.delenv("MONITOR_PERF_SINK", raising=False)
+    return b
+
+
+def test_main_single_instance_failure_paths(shell, monkeypatch, tmp_path):
+    """单实例互斥失败/已有实例/数据目录锁失败 → 各自返回 2/0/2，不启动服务。"""
+    b = _wire_main(shell, monkeypatch, tmp_path)
+    b["acquire_exc"] = RuntimeError("互斥体获取失败")
+    assert shell.main(["--wps", "simulated"]) == 2
+    b["acquire_exc"] = None
+    b["acquire"] = lambda: False
+    assert shell.main(["--wps", "simulated"]) == 0
+    b["acquire"] = lambda: True
+    b["lock_exc"] = RuntimeError("数据目录被另一个实例占用")
+    assert shell.main(["--wps", "simulated"]) == 2
+    assert not b["threads"], "以上路径不得起服务线程"
+
+
+def test_main_disabled_crash_dump_perf_probe_and_no_token_paths(shell, monkeypatch, tmp_path):
+    """崩溃转储启用失败留痕 + --perf-probe 初始化 + --no-token 告警（弹窗失败不阻断）+ --no-browser。"""
+    b = _wire_main(shell, monkeypatch, tmp_path)
+    b["crash_dump"] = None
+    b["native_exc"] = True
+    monkeypatch.setattr(shell.time, "sleep", lambda _s: (_ for _ in ()).throw(KeyboardInterrupt()))
+    rc = shell.main(["--perf-probe", "--no-token", "--no-browser", "--wps", "simulated"])
+    assert rc == 0, "--no-browser 下 Ctrl+C/KeyboardInterrupt 应返回 0"
+    assert any("崩溃转储" in p or "无凭证" in p or p.startswith("!!") for p in b["prints"]), b["prints"]
+    assert b["warn"], "--no-token 必须走 warn_visible 告警"
+
+
+def test_main_health_check_failure_returns_2(shell, monkeypatch, tmp_path):
+    """后端未在超时内就绪 → native_message 告警并返回 2（不进入渲染/挂起）。"""
+    b = _wire_main(shell, monkeypatch, tmp_path,
+                   wait_health=lambda base, token="": False)
+    rc = shell.main(["--selftest", "--wps", "simulated"])
+    assert rc == 2
+    assert b["native"] and "启动失败" in str(b["native"][-1]), b["native"]
+
+
+def test_main_render_layers_dispatch_and_exhausted_fallback(shell, monkeypatch, tmp_path):
+    """渲染层：逐层分派（webview/edge/tk 各自返回其 rc）；全失败走手工兜底返回 4。"""
+    b = _wire_main(shell, monkeypatch, tmp_path, layers=("edge",), layer_rc={"edge": 7})
+    assert shell.main(["--selftest", "--wps", "simulated"]) == 7
+    assert b["atexit"], "非 selftest 且非 no-browser 必须注册退出安装钩子"
+
+    b = _wire_main(shell, monkeypatch, tmp_path, layers=("webview",), layer_rc={"webview": 3})
+    assert shell.main(["--selftest", "--wps", "simulated"]) == 3
+    b = _wire_main(shell, monkeypatch, tmp_path, layers=("tk",), layer_rc={"tk": 5})
+    assert shell.main(["--selftest", "--wps", "simulated"]) == 5
+
+    # 三层全失败（带 --debug 覆盖 traceback 打印）→ 手工兜底链接 + 返回 4
+    b = _wire_main(shell, monkeypatch, tmp_path, layers=("webview", "edge", "tk"),
+                   layer_exc={"webview": RuntimeError("wv 炸"), "edge": RuntimeError("edge 炸"),
+                              "tk": RuntimeError("tk 炸")})
+    rc = shell.main(["--selftest", "--debug", "--wps", "simulated"])
+    assert rc == 4
+    assert len(b["tracebacks"]) >= 3, "debug 模式应打印每层堆栈"
+    assert any("所有渲染层均不可用" in str(call) for call in b["native"]), b["native"]
+
+
+def test_main_serve_http_thread_waitress_and_werkzeug_branches(shell, monkeypatch, tmp_path):
+    """_serve_http 的 waitress / 缺 waitress 回落 werkzeug 两条分支（手工调线程 target 取证）。"""
+    wv = types.ModuleType("waitress")
+
+    def _serve(app, host, port, threads, send_bytes):
+        b["serve_calls"].append((host, port, threads, send_bytes))
+
+    wv.serve = _serve
+    b = _wire_main(shell, monkeypatch, tmp_path, layers=("tk",))
+    assert shell.main(["--selftest", "--wps", "simulated"]) == 0
+    target = b["threads"][0].target
+    eng_mod = types.ModuleType("app.engine")
+
+    class _TR:
+        MAX_GLOBAL_SSE = 8
+
+    eng_mod.TaskRuntime = _TR
+    monkeypatch.setitem(sys.modules, "waitress", wv)
+    monkeypatch.setitem(sys.modules, "app.engine", eng_mod)
+    target()
+    assert b["serve_calls"] == [("127.0.0.1", 54321, 16, 1)], b["serve_calls"]
+
+    # 缺 waitress 且用户显式 --server waitress ⇒ 打印回落提示 + 走 werkzeug app.run
+    b2 = _wire_main(shell, monkeypatch, tmp_path, layers=("tk",))
+    assert shell.main(["--selftest", "--server", "waitress", "--wps", "simulated"]) == 0
+    monkeypatch.setitem(sys.modules, "waitress", None)
+    b2["threads"][0].target()
+    assert b2["app_run"], "缺 waitress 应回落 werkzeug app.run"
+    assert any("未安装 waitress" in p for p in b2["prints"]), b2["prints"]
+
+
 class _Args:
     """`run_edge` 只需要这些属性。"""
 

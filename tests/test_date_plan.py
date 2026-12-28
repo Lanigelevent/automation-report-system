@@ -13,7 +13,8 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
 from monitor_tool.core.date_plan import (  # noqa: E402
-    next_date_after, parse_date_list,
+    next_date_after,
+    parse_date_list,
 )
 
 D = datetime.date

@@ -238,8 +238,11 @@ def test_bandit_medium_plus_clean_locally() -> None:
     if probe.returncode != 0:
         pytest.skip("bandit 不在该 venv 里 ⇒ 本条**未执行**，不等于通过（CI 侧仍会阻断）")
 
+    # `-x tools/bin` 与 ci.yml 同步：外部工具落点（不入库；WP-04b 起有带 Python 源码的参照解析器）
+    # 不是本仓代码——本机自举过 lxml-ref 之后不排除它，这条会一直红在第三方包自己的 urlopen 上。
     p = subprocess.run([_VENV_PY, "-m", "bandit", "-r", "src/monitor_tool",
-                        "web/backend/app", "web/desktop_shell.py", "tools", "packaging", "-ll", "-q"],
+                        "web/backend/app", "web/desktop_shell.py", "tools", "packaging",
+                        "-x", "tools/bin", "-ll", "-q"],
                        cwd=_ROOT, capture_output=True, text=True, timeout=600)
     assert p.returncode == 0, (
         "bandit -ll 判红 —— 这一步过去**只有 CI 通道**，本地门禁看不见它（本次就是这么"

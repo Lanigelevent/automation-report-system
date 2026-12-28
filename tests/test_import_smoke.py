@@ -38,10 +38,11 @@ pytest.importorskip("tkinter", reason="需要 tkinter（无 tk 环境请用系�
 
 def iter_modules():
     """产出包内所有模块的 dotted 名（含包自身，跳过 __pycache__）。"""
-    pkg_dir = os.path.join(_ROOT, "src", "monitor_tool")
+    src_root = os.path.join(_ROOT, "src")
+    pkg_dir = os.path.join(src_root, "monitor_tool")
     for dirpath, dirnames, filenames in os.walk(pkg_dir):
         dirnames[:] = [d for d in dirnames if d != "__pycache__"]
-        rel = os.path.relpath(dirpath, _ROOT).replace("\\", "/")
+        rel = os.path.relpath(dirpath, src_root).replace("\\", "/")
         pkg = rel.replace("/", ".")
         for fn in sorted(filenames):
             if not fn.endswith(".py"):

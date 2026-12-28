@@ -6,7 +6,7 @@
 //   ② **无依据不做破坏** —— 盘点拿不到时按钮置灰，而不是让人按了再说；
 //   ③ 失败**不静默** —— 报错后框保持打开（可重试），不是关掉让人以为成功了。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 
 import { TaskListPanel } from './TaskListPanel'
 import { renderWithProviders, toastTexts } from '../test/helpers'
@@ -276,5 +276,32 @@ describe('TaskListPanel · 空态直达「仅模板运行」', () => {
     expect(btn.getAttribute('title')).toContain('没有可用汇总表')
     fireEvent.click(btn)
     expect(onGenerateFromTemplate).not.toHaveBeenCalled()
+  })
+})
+
+
+describe('TaskListPanel · C-6 批量重跑', () => {
+  it('未选禁用；选择后可批量重跑并清空选择；提交中防重', async () => {
+    let resolve!: () => void
+    const onBatchRerun = vi.fn(() => new Promise<void>((r) => { resolve = r }))
+    render({ items: [TASK, RUNNING], onBatchRerun })
+    const btn = screen.getByRole('button', { name: /批量重跑/ }) as HTMLButtonElement
+    expect(btn.disabled).toBe(true)
+    fireEvent.click(screen.getAllByLabelText('选择任务：汇总表 10 月')[0])
+    expect(btn.disabled).toBe(false)
+    expect(btn.textContent).toContain('（1）')
+    fireEvent.click(btn)
+    expect(onBatchRerun).toHaveBeenCalledWith([TASK])
+    await waitFor(() => expect(btn.textContent).toContain('正在提交'))
+    expect(btn.disabled).toBe(true)
+    await act(async () => { resolve() })
+    await waitFor(() => expect(btn.textContent).toContain('批量重跑'))
+    expect(btn.disabled).toBe(true)
+  })
+
+  it('不传 onBatchRerun 时不渲染选择框/批量按钮（独立使用无侵入）', () => {
+    render()
+    expect(screen.queryByRole('button', { name: /批量重跑/ })).toBeNull()
+    expect(screen.queryByLabelText('选择任务：汇总表 10 月')).toBeNull()
   })
 })

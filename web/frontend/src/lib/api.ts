@@ -122,6 +122,11 @@ async function request<T>(
     settleInflight(key, p)
     return p
   }
+  if (method !== 'GET') {
+    // 写操作结束（无论成败）后，写前发出的在途 GET 可能携带旧状态：清空在途表，
+    // 避免写后的新 GET 合并到旧响应上（表现为刚保存的值又被旧配置回写）。
+    return send<T>(path, init, timeoutMs).finally(() => { inflightGets.clear() })
+  }
   return send<T>(path, init, timeoutMs)
 }
 
@@ -369,13 +374,13 @@ export const api = {
 
   reports: () => request<ListResponse<Report>>('/reports'),
   downloadUrl: (reportId: string, name?: string) =>
-    `${BASE}/reports/${reportId}/download${name ? `?name=${encodeURIComponent(name)}` : ''}`,
+    `${BASE}/reports/${encodeURIComponent(reportId)}/download${name ? `?name=${encodeURIComponent(name)}` : ''}`,
   /**
    * 按任务下载产物：后端会校验文件名确实登记在该任务下，且强制 basename。
    * `inline=true`：PDF 应用内预览用（Content-Disposition: inline，客户评审 P1-4）。
    */
   taskFileUrl: (taskId: string, name: string, inline?: boolean) =>
-    `${BASE}/tasks/${taskId}/files/${encodeURIComponent(name)}${inline ? '?inline=1' : ''}`,
+    `${BASE}/tasks/${encodeURIComponent(taskId)}/files/${encodeURIComponent(name)}${inline ? '?inline=1' : ''}`,
 
   /** 清空前的盘点（只读）：确认对话框据此给出**真实计数**，而不是笼统的"确定吗" */
   maintenanceRecords: () => request<PurgeInventory>('/maintenance/records'),
@@ -626,14 +631,18 @@ export async function exportDashboard(): Promise<ExportResult> {
   // 导出要序列化全量记录，给 2 倍常规窗口
   const t = withTimeout(REQUEST_TIMEOUT_MS * 2)
   let res: Response
+  let blob: Blob
   try {
     res = await fetch(`${BASE}/dashboard/export`, { signal: t.signal })
-  } catch {
+    if (!res.ok) throw new ApiError(await readErrorMessage(res), res.status)
+    // 响应体读取也在同一超时窗口内：只在头到达时 settled() 的话，体卡住会永久「正在导出」
+    blob = await res.blob()
+  } catch (e) {
+    if (e instanceof ApiError) throw e
     throw new ApiError(t.signal.aborted ? timeoutHint(REQUEST_TIMEOUT_MS * 2) : OFFLINE_HINT, 0)
   } finally {
     t.settled()
   }
-  if (!res.ok) throw new ApiError(await readErrorMessage(res), res.status)
 
   // 【2026-10-16 修复】头部是垃圾值时不得让 NaN 流到界面：原实现 Number('lots') → NaN，
   // 直接渲染成「已导出 NaN 行」。非有限数一律回落 0 —— 行数只是附加信息，
@@ -648,7 +657,7 @@ export async function exportDashboard(): Promise<ExportResult> {
       filename = decodeURIComponent(raw)
     } catch { /* 头没被正确编码时保留兜底名 */ }
   }
-  return { blob: await res.blob(), filename, rows }
+  return { blob, filename, rows }
 }
 
 export interface StreamHandlers {
@@ -711,7 +720,10 @@ export function streamTaskEvents(taskId: string, since: number, handlers: Stream
 
   const run = async () => {
     try {
-      const res = await fetch(`${BASE}/tasks/${taskId}/events?since=${since}`, {
+      // 【2026-12-25 审查轮】连接阶段也纳入 idle 窗口：后端接受 TCP 却迟迟不返回响应头时，
+      // 没有这行会永久 pending（armIdle 原只在响应到手后启动）。
+      armIdle()
+      const res = await fetch(`${BASE}/tasks/${encodeURIComponent(taskId)}/events?since=${since}`, {
         signal: ctrl.signal,
         headers: { Accept: 'text/event-stream' },
       })

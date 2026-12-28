@@ -29,9 +29,9 @@ except Exception:  # noqa: BLE001 — 启动期兜底，失败不影响脚本本
     pass
 
 import os
+import subprocess
 import sys
 import time
-import subprocess
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
@@ -114,7 +114,7 @@ def main():
     for h in targets:
         win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0)
     try:
-        rc = proc.wait(timeout=30)
+        proc.wait(timeout=30)
         exited = True
     except subprocess.TimeoutExpired:
         exited = False

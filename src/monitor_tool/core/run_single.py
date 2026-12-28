@@ -35,7 +35,11 @@ from typing import Any
 from monitor_tool.core import sampling_apply
 from monitor_tool.core.chart_rows import apply_series_rows
 from monitor_tool.core.macro_patch import _backup_template_prerun
-from monitor_tool.core.p1_formula_apply import apply_p1_formula_writes
+from monitor_tool.core.p1_formula_apply import (
+    apply_p1_formula_writes,
+    p1_enabled,
+    set_macro_fixrate_suppression,
+)
 from monitor_tool.core.run_result import t1_state
 from monitor_tool.core.run_shift import (
     XL_CALC_AUTOMATIC,
@@ -58,6 +62,7 @@ from monitor_tool.core.weather_sync import (
     invalidate_weather_sheet_cache,
 )
 from monitor_tool.utils import perf_probe as _perf
+from monitor_tool.utils.applog import app_logger
 from monitor_tool.utils.log import _disk_log, log_stage
 from monitor_tool.wps import com_guard
 from monitor_tool.wps.com_guard import ComCallTimeout
@@ -131,7 +136,7 @@ def _update_links_to_summary(ctx) -> None:
     try:
         srcs = dwb.LinkSources(1)          # 1 = xlExcelLinks
     except Exception as e:
-        print(f"! 读取日报表外部链接清单失败（无法定向刷新）：{e!r}")
+        app_logger.info(f"! 读取日报表外部链接清单失败（无法定向刷新）：{e!r}")
         return
     if not srcs:
         return
@@ -149,7 +154,7 @@ def _update_links_to_summary(ctx) -> None:
         else:
             skipped.append(str(src))
     if hit:
-        print(f"日报表 → 汇总表的外链 {hit} 条，来源与本次汇总表一致（刷新由 RefreshAll 负责）。")
+        app_logger.info(f"日报表 → 汇总表的外链 {hit} 条，来源与本次汇总表一致（刷新由 RefreshAll 负责）。")
     if skipped:
         # 【2026-10-18】这是**必须吵**的一条：日报表外链指向别的文件时，
         # 刷新永远不会发生，导出的 PDF 会停在链接上一次的缓存值（期号/日期不变），
@@ -157,11 +162,11 @@ def _update_links_to_summary(ctx) -> None:
         # 实测踩坑：把汇总表复制到临时目录跑（日报表仍指向原路径）⇒
         # 3 份 PDF 封面全是运行前的期号/日期，被误判成产品缺陷。
         _gone = [p for p in skipped if not os.path.exists(p)]
-        print(f"! 日报表有 {len(skipped)} 条外部链接不指向本次汇总表，已按安全策略跳过刷新："
+        app_logger.info(f"! 日报表有 {len(skipped)} 条外部链接不指向本次汇总表，已按安全策略跳过刷新："
               + "；".join(skipped[:3]))
         if _gone:
-            print("! 其中这些源文件已不存在：" + "；".join(_gone[:3]))
-        print("! 影响：PDF 里引用外链的格会**停在旧值**；源文件已不存在的则直接显示 `#REF!`"
+            app_logger.info("! 其中这些源文件已不存在：" + "；".join(_gone[:3]))
+        app_logger.info("! 影响：PDF 里引用外链的格会**停在旧值**；源文件已不存在的则直接显示 `#REF!`"
               "（汇总表数据本身正确）。请确认日报表链接的就是本次要处理的汇总表（同路径），或先修复链接再导出。")
 
 
@@ -192,7 +197,7 @@ def _recalc_daily(app: Any, dwb: Any, recalc_mode: str) -> list[str]:
         except Exception:
             calc = None                       # 读不到就按最保守处理（升级为 full）
         if calc is None or calc != XL_CALC_AUTOMATIC:
-            print(f"! WPS 计算模式非自动（Calculation={calc!r}），「{recalc_mode}」模式会导出陈旧数据；"
+            app_logger.info(f"! WPS 计算模式非自动（Calculation={calc!r}），「{recalc_mode}」模式会导出陈旧数据；"
                   "已自动升级为 full 重算。")
             recalc_mode = "full"
 
@@ -214,7 +219,7 @@ def _recalc_daily(app: Any, dwb: Any, recalc_mode: str) -> list[str]:
             except Exception as e:
                 # 【2026-09-06 遗留②】两种重算全部失败必须留痕：日报表停留在上次
                 # 计算结果，导出的 PDF 数据可能陈旧（宁可吵闹不可错数）。
-                print("! 全簿重算失败（CalculateFull 与 Calculate 均异常），日报表数据"
+                app_logger.info("! 全簿重算失败（CalculateFull 与 Calculate 均异常），日报表数据"
                       f"可能停留在上次结果、PDF 可能陈旧：{e}")
         try:
             _safe_com_op(dwb.RefreshAll)
@@ -222,7 +227,7 @@ def _recalc_daily(app: Any, dwb: Any, recalc_mode: str) -> list[str]:
         except ComCallTimeout:
             raise
         except Exception as e:
-            print("! 日报表外部链接刷新失败（RefreshAll），报告引用的汇总表数据可能"
+            app_logger.info("! 日报表外部链接刷新失败（RefreshAll），报告引用的汇总表数据可能"
                   f"未更新：{e}")
     elif recalc_mode == "auto":
         try:
@@ -232,20 +237,13 @@ def _recalc_daily(app: Any, dwb: Any, recalc_mode: str) -> list[str]:
             raise
         except Exception as e:
             # auto 模式下 RefreshAll 是唯一的刷新动作，失败=必然陈旧，必须响亮
-            print(f"! 日报表外部链接刷新失败（auto 模式仅此一步），报告数据可能陈旧：{e}")
+            app_logger.info(f"! 日报表外部链接刷新失败（auto 模式仅此一步），报告数据可能陈旧：{e}")
     # minimal: 不主动重算，完全交给 WPS 自动重算 + 外部链接自动更新
     return acted
 
 
-def _run_single(ctx, t1_enabled: bool):
-    """单趟执行模式（原 run_core 内 else 分支；阶段 2 提升为模块级函数）。
-
-    返回 fatal_err 字符串（无错则 None）。运行态经 _RunContext 注入，
-    使该分支可脱离 run_core 独立理解与测试。
-    """
-    fatal_err = None
-    _tmr1 = _StageTimer()
-    _perf.mark("append.begin")
+def _single_prerun_backup(ctx) -> None:
+    """单趟运行前建独立的 `.预运行_` 快照；创建失败只留痕（结果 warnings + 磁盘日志）。"""
     # 【2026-10-23 · U2】单趟模式也建 **.预运行_ 快照**。
     # 为什么（真实用户审查 F6）：此前 `_backup_template_prerun` 的**唯一**调用点在
     # 逐轮分支 ⇒ 单趟跑完只有 `.自动备份_` 滚动池可退，而那池子里全是**运行中途**的
@@ -255,7 +253,7 @@ def _run_single(ctx, t1_enabled: bool):
     # 失败不阻断（写盘前仍有 `.自动备份_` 兜底），但必须**让用户看见**。
     _prerun_bk = _backup_template_prerun(ctx.template_path)
     if _prerun_bk:
-        print(f"预运行备份（独立于自动备份轮转池）：{_prerun_bk}")
+        app_logger.info(f"预运行备份（独立于自动备份轮转池）：{_prerun_bk}")
     else:
         # ⚠ **不走裸 print**（守卫 `_verify_observability_reachable` 的棘轮：print 在
         # console=False 的交付形态里**不可达** ⇒ 属于「空洞诊断留痕」）⇒ 改走
@@ -265,14 +263,14 @@ def _run_single(ctx, t1_enabled: bool):
         _disk_log("! %s\n" % _msg)
         if ctx.result is not None:
             ctx.result.template_warnings.append(_msg)
-    _perf.mark("pre.prerun_backup")
-    # 【W0-3】Activate 也走护栏：WPS 忙时这一步同样会长时间不返回。
-    _safe_com_op(ctx.wb.Activate, main_hwnd=ctx.main_hwnd, pid_set=ctx.pids)
-    ctx.hooks.sleep(0.3)
-    _perf.mark("pre.activate")
+
+
+def _single_macro_phase(ctx, t1_enabled: bool) -> str | None:
+    """单趟宏阶段：取消判定 → T1 预平移/计算模式 → 激活天气表 → 跑宏 → P1 → 校正/恢复。返回 fatal_err。"""
+    fatal_err = None
     if ctx._cancelled():
         # 停止指令：跳过宏，直接进入保存阶段，面板已写入的配置/开关仍会落盘
-        print("已收到停止指令：跳过宏执行，直接进入保存阶段（已写入数据仍会落盘）。")
+        app_logger.info("已收到停止指令：跳过宏执行，直接进入保存阶段（已写入数据仍会落盘）。")
         ctx.result.stop_reason = "cancelled"
     else:
         # 2026-10-17 P0-1：宏执行是整条链路里**唯一会长时间阻塞在外部程序**的阶段
@@ -307,7 +305,7 @@ def _run_single(ctx, t1_enabled: bool):
         #   三态的"关"由两个**机器可读**通道承载：构建期常量 `T1_MACRO_MANUAL_ENABLED`
         #   与运行结果 `RunResult.t1_state`。
         if _t1_enabled:
-            print("T1 状态：%s（宏期计算模式：%s）"
+            app_logger.info("T1 状态：%s（宏期计算模式：%s）"
                   % (_t1_state,
                      "MANUAL（宏前已预平移）" if _t1_safe
                      else "AUTO（预平移未生效 ⇒ 已回退）"))
@@ -322,16 +320,19 @@ def _run_single(ctx, t1_enabled: bool):
         try:
             _aw = activate_weather_sheet(ctx)
             if _aw.get("activated"):
-                print("已激活天气表「%s」作为活动表（宏的天气步跑在活动表上）。"
+                app_logger.info("已激活天气表「%s」作为活动表（宏的天气步跑在活动表上）。"
                       % _aw.get("sheet"))
             for _s in (_aw.get("skipped") or [])[:2]:
                 _disk_log("! 天气表激活：%s\n" % _s)
         except Exception as _e:
             _disk_log("! 天气表激活阶段异常：%r（主流程不受影响）\n" % (_e,))
         _macro_ok = False
+        _p1_suppress = p1_enabled()
         try:
+            if _p1_suppress:
+                set_macro_fixrate_suppression(ctx.app, True, log=_disk_log)
             with log_stage("macro", macro=ctx._macro):
-                print(f"开始执行宏：{ctx._macro}")
+                app_logger.info(f"开始执行宏：{ctx._macro}")
                 _macro_ok = run_macro_robust(ctx.app, ctx.wb, ctx.template_path, ctx._macro,
                                              ctx.main_hwnd, ctx.pids, sleep=ctx.hooks.sleep)
                 if not _macro_ok:
@@ -343,12 +344,18 @@ def _run_single(ctx, t1_enabled: bool):
                     fatal_err = f"无法执行宏：{ctx._macro}，请确认宏名正确且 WPS 已启用宏。"
                     if ctx._macro != ctx.macro:
                         fatal_err += f"（原请求「{ctx.macro}」，模板中未找到，已按内容探测改用上述宏。）"
-                    print("! " + fatal_err)
+                    app_logger.info("! " + fatal_err)
                 else:
                     # 【2026-09-06 审查 P0-1】单趟宏成功事实入结果对象（追加列数由回读对账补充）
                     ctx.result.macro_ok = True
-                print("宏执行结束。")
+                app_logger.info("宏执行结束。")
+                # 【P1 · §292】宏后公式接管（默认关；须在 T1 预平移校正之前 —— 与宏内
+                # MF_FixRateFormula 同一时序，T1 校正才会对 P1 写入做同样的对齐）。
+                apply_p1_formula_writes(ctx, log=_disk_log)
+                _perf.mark("post.p1")
         finally:
+            if _p1_suppress:
+                set_macro_fixrate_suppression(ctx.app, False, log=_disk_log)
             # 【T1 · 2026-10-20】宏前预平移的**事后校正**（在最终重算之前）：
             # 宏成功 ⇒ 把被二次推进的「上次/上期」按运行前「本次/本期」校正回来；
             # 宏失败 ⇒ 整体回滚预平移，避免留下"上次=本次"的半成品（详见
@@ -365,28 +372,16 @@ def _run_single(ctx, t1_enabled: bool):
                 finally:
                     ctx._t1_shift_plan = None
             _exit_macro_calc_mode(ctx)
-    if ctx.progress_cb:
-        try:
-            ctx.progress_cb(1, 2, "宏执行完毕")
-        except Exception as e:
-            print(f"! 进度回调失败（进度可能滞后，不影响执行结果）：{e!r}")
+    return fatal_err
 
-    _drain_alerts(ctx.main_hwnd, ctx.pids, ctx.hooks.sleep)
-    # §300 B2/C4-a：宏会插列 ⇒ 定位缓存必须失效（开关关时都是纯 no-op）。
-    invalidate_weather_sheet_cache(ctx)
-    invalidate_sampling_source_cache()
-    _perf.mark("append.end")
-    _tmr1.mark("追加")
 
+def _single_post_append_phases(ctx) -> None:
+    """宏后收尾段：WPS 响应闸 → A 层抽样 → 时程图源行同步 → 天气整段（各段失败只降级留痕）。"""
     # 【W0-3 · 2026-10-30】宏超时 ⇒ WPS 已无响应 ⇒ **立即中止**：
     # 下面几段（抽样/时程/天气/刷新）内部有大量**未走护栏**的直读直写，
     # 继续跑可能再次挂死；保存块同样会短路。宁可带着可行动文案失败，
     # 也不要在无响应的 WPS 上继续写盘。
     com_guard.raise_if_wedged("宏后收尾")
-
-    # 【P1 · §292】宏后公式接管（默认关；异常兜底在 p1_formula_apply 内部）
-    _p1 = apply_p1_formula_writes(ctx, log=_disk_log)
-    _perf.mark("post.p1")
 
     # ---- 【T2 阶段 1 A 层 · 切片②】Python 轨自算抽样值写入 ----
     # ✅ **2026-10-21 接线修复**：源列（生成列，只读公式）与目标列（本期新列，
@@ -421,7 +416,7 @@ def _run_single(ctx, t1_enabled: bool):
     try:
         _sr = apply_series_rows(ctx)
         if _sr.get("written"):
-            print("时程图源行同步：补写 %d 格（曲线右端不再平直）。" % _sr["written"])
+            app_logger.info("时程图源行同步：补写 %d 格（曲线右端不再平直）。" % _sr["written"])
         for _s in (_sr.get("skipped") or [])[:3]:
             _disk_log("! 时程图源行同步：%s\n" % _s)
         for _s in (_sr.get("errors") or [])[:3]:
@@ -438,11 +433,15 @@ def _run_single(ctx, t1_enabled: bool):
                            pid_set=ctx.pids, say=print, log=_disk_log)
     _perf.mark("post.weather")
 
+
+
+def _single_refresh_daily(ctx) -> None:
+    """联动刷新日报表（激活→清弹窗→重算→外链核对）；ComCallTimeout 上抛，其余异常降级。"""
     # ---- 联动刷新日报表 ----
     if ctx.dwb is not None:
         try:
-            print("-" * 44)
-            print(f"联动刷新日报表：{ctx.daily_path}")
+            app_logger.info("-" * 44)
+            app_logger.info(f"联动刷新日报表：{ctx.daily_path}")
             _safe_com_op(ctx.dwb.Activate, main_hwnd=ctx.main_hwnd, pid_set=ctx.pids)
             ctx.hooks.sleep(0.5 * ctx.sleep_scale)
             _drain_alerts(ctx.main_hwnd, ctx.pids, ctx.hooks.sleep)
@@ -456,10 +455,11 @@ def _run_single(ctx, t1_enabled: bool):
             # 不能让「联动刷新失败」把超时吞成本地降级。
             raise
         except Exception as e:
-            print(f"! 日报表联动刷新阶段异常（保存时再判定）：{e}")
-    _perf.mark("refresh.end")
-    _tmr1.mark("刷新")
+            app_logger.info(f"! 日报表联动刷新阶段异常（保存时再判定）：{e}")
 
+
+def _single_export_pdf(ctx) -> None:
+    """导出单份日报表 PDF（可选按天气查询日期命名）；失败只置 pdf_failed，不影响数据保存。"""
     # ---- 导出日报表 PDF（单份，沿用原命名 + 可选查询日期）----
     if ctx.export_pdf and ctx.dwb is not None:
         try:
@@ -470,33 +470,70 @@ def _run_single(ctx, t1_enabled: bool):
                 if qd:
                     _base, _ext = os.path.splitext(_pdf_out)
                     _pdf_out = _base + qd + _ext
-                    print(f"按天气查询日期命名 PDF：{_pdf_out}")
+                    app_logger.info(f"按天气查询日期命名 PDF：{_pdf_out}")
                 else:
-                    print("未读取到天气查询日期，沿用默认 PDF 名称。")
-            print("-" * 44)
-            print(f"导出日报表 PDF：{_pdf_out}")
+                    app_logger.info("未读取到天气查询日期，沿用默认 PDF 名称。")
+            app_logger.info("-" * 44)
+            app_logger.info(f"导出日报表 PDF：{_pdf_out}")
             ctx._pdf_export(ctx.app, ctx.main_hwnd, ctx.pids, _pdf_out, ctx.dwb)
             ctx.result.pdf_exported += 1
             # 只登记**确实落盘**的那份（见 RunResult.pdf_files 的说明）
             if os.path.exists(_pdf_out):
                 ctx.result.pdf_files.append(_pdf_out)
             else:
-                print(f"! 导出调用已返回但文件不存在：{_pdf_out}")
+                app_logger.info(f"! 导出调用已返回但文件不存在：{_pdf_out}")
         except Exception as e:
             ctx.result.pdf_failed = True
-            print(f"! 导出 PDF 失败（数据已写入，不影响汇总表/日报表保存）：{e}")
+            app_logger.info(f"! 导出 PDF 失败（数据已写入，不影响汇总表/日报表保存）：{e}")
     elif ctx.export_pdf:
         # **静默跳过是最坏的一种失败**：用户勾了"导出 PDF"、界面也显示已请求，
         # 结果既没有 PDF 也没有任何提示。这里显式记下原因（2026-09-17 实测：
         # Web 外壳走的正是这条路径 —— 它的流程里没有日报表工作簿）。
         ctx.result.pdf_skipped = "未提供日报表工作簿"
-        print("! 已请求导出 PDF，但没有日报表工作簿，本次跳过（不生成任何 PDF）")
+        app_logger.info("! 已请求导出 PDF，但没有日报表工作簿，本次跳过（不生成任何 PDF）")
+
+
+def _run_single(ctx, t1_enabled: bool):
+    """单趟执行模式（原 run_core 内 else 分支；阶段 2 提升为模块级函数）。
+
+    返回 fatal_err 字符串（无错则 None）。运行态经 _RunContext 注入，
+    使该分支可脱离 run_core 独立理解与测试。
+    主体只做编排；各阶段实现见 `_single_*` 帮助函数（A-37 · WP-07 拆分，行为逐字未改）。
+    """
+    _tmr1 = _StageTimer()
+    _perf.mark("append.begin")
+    _single_prerun_backup(ctx)
+    _perf.mark("pre.prerun_backup")
+    # 【W0-3】Activate 也走护栏：WPS 忙时这一步同样会长时间不返回。
+    _safe_com_op(ctx.wb.Activate, main_hwnd=ctx.main_hwnd, pid_set=ctx.pids)
+    ctx.hooks.sleep(0.3)
+    _perf.mark("pre.activate")
+    fatal_err = _single_macro_phase(ctx, t1_enabled)
+    if ctx.progress_cb:
+        try:
+            ctx.progress_cb(1, 2, "宏执行完毕")
+        except Exception as e:
+            app_logger.info(f"! 进度回调失败（进度可能滞后，不影响执行结果）：{e!r}")
+
+    _drain_alerts(ctx.main_hwnd, ctx.pids, ctx.hooks.sleep)
+    # §300 B2/C4-a：宏会插列 ⇒ 定位缓存必须失效（开关关时都是纯 no-op）。
+    invalidate_weather_sheet_cache(ctx)
+    invalidate_sampling_source_cache()
+    _perf.mark("append.end")
+    _tmr1.mark("追加")
+
+    _single_post_append_phases(ctx)
+    _single_refresh_daily(ctx)
+    _perf.mark("refresh.end")
+    _tmr1.mark("刷新")
+
+    _single_export_pdf(ctx)
     _perf.mark("pdf.end")
     _tmr1.mark("导出")
-    print(f"【单趟】耗时：{_tmr1.done()}")
+    app_logger.info(f"【单趟】耗时：{_tmr1.done()}")
     if ctx.progress_cb:
         try:
             ctx.progress_cb(2, 2, "完成")
         except Exception as e:
-            print(f"! 进度回调失败（进度可能滞后，不影响执行结果）：{e!r}")
+            app_logger.info(f"! 进度回调失败（进度可能滞后，不影响执行结果）：{e!r}")
     return fatal_err

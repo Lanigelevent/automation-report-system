@@ -23,6 +23,7 @@ from monitor_tool.core.point_params import (
     unit_for_kind,
 )
 from monitor_tool.core.sheet_profile import detect_sheet, normalize_date
+from monitor_tool.utils.applog import app_logger
 
 
 class OpenpyxlSnapshot:
@@ -191,7 +192,8 @@ def sheet_level_params(wb: Any, formula_wb: Any = None) -> dict[str, dict[str, f
     try:
         raw = _read_random_values(wb) or {}
     except Exception as exc:                       # noqa: BLE001
-        print("⚠ 读不到表级随机参数（%r）⇒ 默认列留空" % (exc,), file=sys.stderr)
+        app_logger.warning("⚠ 读不到表级随机参数（%r）⇒ 默认列留空" % (exc,),
+                          extra={"stream": "stderr"})
         raw = {}
     out: dict[str, dict[str, float | None]] = {
         name: {"noise_min": toks.get("NoiseMin"), "noise_max": toks.get("NoiseMax")}

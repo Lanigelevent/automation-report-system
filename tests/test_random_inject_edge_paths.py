@@ -21,24 +21,24 @@ for _p in (_ROOT, os.path.join(_ROOT, "src"), _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-import monitor_tool.core.com_support as com_support  # noqa: E402
-import monitor_tool.core.random_inject as ri  # noqa: E402
 # fake_com 为 pytest fixture 再导入（定义于主行为套件，本模块复用其 fake COM 上下文）；
 # ruff F401 对该模式有已知误报，且 tests/ 不在 ruff 扫描口径内 —— 删除会使 fixture 解析失败。
 from test_random_inject_write_backend import (  # noqa: E402,F401
-    FakeWs,
-    FakeWb,
     BLOCK_SANE,
+    FakeWb,
+    FakeWs,
     _mk_xlsx,
     fake_com,
 )
 
+import monitor_tool.core.com_support as com_support  # noqa: E402
+import monitor_tool.core.random_inject as ri  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # ① COM 写路径异常吞咽
 # ---------------------------------------------------------------------------
 
-def test_com_late_binding_failure_swallowed(tmp_path, monkeypatch, fake_com):
+def test_com_late_binding_failure_swallowed(tmp_path, monkeypatch, fake_com):  # noqa: F811  # pytest 夹具：形参按名注入，与上面的夹具函数同名是有意的
     """ensure_late_binding 失败 → 静默（幂等降级，不影响主流程）。"""
     p = _mk_xlsx(tmp_path)
     monkeypatch.setattr(ri, "file_is_locked", lambda path: False)
@@ -50,7 +50,7 @@ def test_com_late_binding_failure_swallowed(tmp_path, monkeypatch, fake_com):
     assert (cs, cc) == (1, 1), "晚期绑定失败必须被吞掉，写回照常完成"
 
 
-def test_com_count_query_failure_keeps_app(tmp_path, monkeypatch, fake_com):
+def test_com_count_query_failure_keeps_app(tmp_path, monkeypatch, fake_com):  # noqa: F811  # pytest 夹具：形参按名注入，与上面的夹具函数同名是有意的
     """Workbooks.Count 查询失败 → remaining=1 → 不 Quit（保守：宁可留下实例）。"""
     p = _mk_xlsx(tmp_path)
     monkeypatch.setattr(ri, "file_is_locked", lambda path: False)
@@ -72,7 +72,7 @@ def test_com_count_query_failure_keeps_app(tmp_path, monkeypatch, fake_com):
     assert app.quit_called is False, "Count 不可读时必须保守不退出"
 
 
-def test_com_quit_failure_swallowed(tmp_path, monkeypatch, fake_com):
+def test_com_quit_failure_swallowed(tmp_path, monkeypatch, fake_com):  # noqa: F811  # pytest 夹具：形参按名注入，与上面的夹具函数同名是有意的
     """Quit 抛异常 → 吞掉（收尾阶段失败不改变写回结果）。"""
     p = _mk_xlsx(tmp_path)
     monkeypatch.setattr(ri, "file_is_locked", lambda path: False)
@@ -185,5 +185,6 @@ if __name__ == "__main__":
     # 「零收集」由 pytest 自己返回 5 ⇒ 结构上不再可能空转。
     import os as _os
     import sys as _sys
+
     import pytest as _pytest
     _sys.exit(_pytest.main([_os.path.abspath(__file__), "-q"]))

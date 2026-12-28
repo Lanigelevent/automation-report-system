@@ -36,10 +36,10 @@ except Exception:  # noqa: BLE001 — 启动期兜底，失败不影响脚本本
     pass
 
 
+import os
 import re
 import sys
 import zlib
-import os
 
 # 像素差异率阈值：低于此值视为「等同」。
 # 依据：PDF 渲染存在抗锯齿与浮点舍入噪声，完全相同的内容在两次渲染间也会有
@@ -361,16 +361,32 @@ def pixel_compare(pa, pb, dpi):
 def main(argv):
     if "--selftest" in argv:
         return _selftest()
-    args = [a for a in argv[1:] if not a.startswith("--")]
-    pixel = "--pixel" in argv
-    semantic = "--semantic" in argv
+    args = []
+    pixel = False
+    semantic = False
     dpi = 200
-    if "--dpi" in argv:
-        try:
-            dpi = int(argv[argv.index("--dpi") + 1])
-        except Exception:
-            print("!! --dpi 参数无效，使用默认 200")
-            dpi = 200
+    i = 1
+    while i < len(argv):
+        a = argv[i]
+        if a == "--pixel":
+            pixel = True
+        elif a == "--semantic":
+            semantic = True
+        elif a == "--dpi" or a.startswith("--dpi="):
+            raw = a.split("=", 1)[1] if a.startswith("--dpi=") else (
+                argv[i + 1] if i + 1 < len(argv) else None)
+            if a == "--dpi" and raw is not None:
+                i += 1
+            try:
+                dpi = int(raw)
+            except (TypeError, ValueError):
+                print("!! --dpi 参数无效，使用默认 200")
+                dpi = 200
+        elif a.startswith("--"):
+            pass
+        else:
+            args.append(a)
+        i += 1
 
     if len(args) != 2:
         print(__doc__)

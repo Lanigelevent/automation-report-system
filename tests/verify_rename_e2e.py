@@ -23,8 +23,8 @@ except Exception:  # noqa: BLE001 - 启动期兜底，失败不影响脚本本�
     pass
 
 import os
-import sys
 import shutil
+import sys
 import tempfile
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -41,17 +41,21 @@ import _e2e_fixture as fx  # noqa: E402
 # 2026-09-17：绕过本机损坏/不兼容的 gen_py 早绑定缓存（否则 DispatchEx 报
 # CLSIDToClassMap 缺失）。幂等；干净机器上 no-op。必须在首次 Dispatch 前执行。
 from monitor_tool.core.com_support import ensure_late_binding  # noqa: E402
+
 ensure_late_binding()
 
 # 【§123 轮 · P1-5】表格 ProgID 候选表**只有一份**（生产单源 `constants.PROG_IDS`）。
 # 原先本脚本自带一份含 `Kwps.Application / kwps.application` 的五元组 ⇒ 违反那条红线
 # （Ket/Kwps/KWPP 同指一个 `wps.exe`，靠开关分组件；dispatch 到文字版后表格专有属性
 # 报 `AttributeError: can not be set`，现场离根因极远）。详见 `verify_dup_e2e.py` 头注。
-from monitor_tool.core.constants import PROG_IDS  # noqa: E402
-
-from monitor_tool.core.template_recog import (  # noqa: E402
-    detect_config_sheet, detect_weather_sheet, detect_data_sheets)
 import openpyxl  # noqa: E402
+
+from monitor_tool.core.constants import PROG_IDS  # noqa: E402
+from monitor_tool.core.template_recog import (  # noqa: E402
+    detect_config_sheet,
+    detect_data_sheets,
+    detect_weather_sheet,
+)
 
 XL_UP = -4162
 VARIANT = os.path.join(_PARENT, "data", "fixtures", "_测试基准", "改名变体_RECOG.xlsm")
@@ -81,6 +85,7 @@ def last_data_col(ws, cap=600):
 
 def drive():
     import win32com.client
+
     # 【§124 轮 · 台账 S6-12】看门狗**只**收尾本测试自己的东西 ⇒ 先记下
     # "运行前已经存在的 WPS 进程"，运行期间**新出现**的那些才是本次拉起来的。
     from _wps_quiesce import SafeWatchdog, wps_pids

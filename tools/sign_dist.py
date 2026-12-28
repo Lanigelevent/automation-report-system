@@ -6,7 +6,7 @@
 * 本地发版与 CI 必须跑**同一份**逻辑（本仓头号禁忌：同一语义两处实现）；
 * fail-closed 要在代码里可测：没产物 / 没证书 / 没密码 / signtool 缺失 /
   验签失败 / 指纹不符 ⇒ 各自有明确的退出码与消息；
-* 旧签名步有两处**静默假绿**（W1-1 实测，见 docs/签名与根证书部署.md §四）：
+* 旧签名步有两处**静默假绿**（W1-1 实测，见 records/archive-2026-12-03-doc-restructure/签名与根证书部署.md §四）：
   它挂在干净 clone 的 gate-static 上（没有 ``dist/*.exe`` ⇒ for 循环跑 0 次
   仍然 rc=0），且 ``SIGN_CERT_BASE64`` / ``SIGN_CERT_PASSWORD`` **从未从
   secrets 接线**（即使开了 ``SIGN_ENABLED=true`` 也只会"成功签 0 个文件"）。

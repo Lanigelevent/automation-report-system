@@ -77,7 +77,7 @@
 | 配置写回 | 面板参数写回 `_WeatherConfig`，并同步各表的工作表级开关 | `core/config_io.py` |
 | 追加日期列与联动 | 追加 N 期观测日期列 → 打开日报表 → 刷新外部链接 → 保存 | `core/module_autofill.py` / `core/run_shift.py` |
 | 随机数据注入 | 按各表参数族（噪声区间/容差/步长/单位）注入；公式解析只认完全理解的形态 | `core/random_inject.py` / `core/limit_judge.py` |
-| PDF 导出 | 复用 WPS 原生「输出为 PDF」链路以保住自动纵横向；支持逐轮导出 | `core/export_pdf.py`（经 COM 子线程超时护栏） |
+| PDF 导出 | 复用 WPS 原生「输出为 PDF」链路以保住自动纵横向；支持逐轮导出 | `wps/wps_pdf.py`（经 COM 子线程超时护栏） |
 | 回读对账 | 写后回读逐格校验，未追加或部分失败绝不显示「完成」 | `core/readback.py` |
 
 ### 已知限制

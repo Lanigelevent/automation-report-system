@@ -69,9 +69,10 @@ EXE_NAME = "监测数据自动添加工具.exe"
 #   而 exe 内容实际不变。运行期直接依赖仍由 `requirements.txt` 守住；构建工具链由
 #   `requirements-dev.txt` 守住。锁的新鲜度由 `_verify_requirements_lock` + CI 的 pip-audit 守。
 # ⚠ **不含** `packaging/installer.iss`：它只决定**安装器**长什么样，**不进 exe**。
-#   （它的一致性由 tools/_verify_installer_version.py 单独守：兜底版本 vs 单一源。）
-#   2026-07-20 实测踩到：发版后只把 installer.iss 的**兜底**版本同步到新值
-#   （构建时用的是显式 /DAppVersion=，兜底值对本版安装器**毫无影响**），
+#   （它的一致性由 tools/_verify_installer_version.py 单独守：A-37 · WP-12 起改为
+#   「无兜底版本 + 漏传 /DAppVersion 即 #error 失败」，不再比对本文件里的版本号。）
+#   2026-07-20 实测踩到：发版后只改 installer.iss 里的版本字面量
+#   （构建时用的是显式 /DAppVersion=，字面量对本版安装器**毫无影响**），
 #   却因它落在"打包目录"里而把 exe 判成过期 ⇒ **误报**，会让人以为必须重建。
 SHIPPED_PATHS = ("src", "web", "packaging/监测报表平台_WebView.spec",
                  "packaging/监测数据自动添加工具.spec",
@@ -173,10 +174,18 @@ def _chunks(items: list[str], size: int) -> list[list[str]]:
 
 
 def _git_in(root: str, *args: str) -> str:
-    """在指定仓库根跑只读 git 命令；失败返回空串（由调用方按"判不出"处理）。"""
+    """在指定仓库根跑只读 git 命令；**失败必须响亮**（rc≠0 抛 RuntimeError ⇒ 上层判红）。
+
+    旧实现失败返回空串，调用方 ``if not sha: continue`` 静默跳过该分块 ⇒ 某个分块
+    失败就可能漏掉最新改动（与 S6-3「git 查询失败 ⇒ 判红，不得静默 PASS」自相矛盾）。
+    """
     r = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True,
-                       encoding="utf-8", errors="replace")
-    return (r.stdout or "").strip() if r.returncode == 0 else ""
+                       encoding="utf-8", errors="replace", timeout=30)
+    if r.returncode != 0:
+        raise RuntimeError("git %s 失败（rc=%d）：%s"
+                           % (" ".join(args), r.returncode,
+                              (r.stderr or "").strip()[:200]))
+    return (r.stdout or "").strip()
 
 
 def _last_shipped_change(root: str = _ROOT) -> tuple[tuple[str, _dt.datetime] | None, str]:
@@ -216,7 +225,7 @@ def _last_shipped_change(root: str = _ROOT) -> tuple[tuple[str, _dt.datetime] | 
         if best is None:
             return None, "git log 对「随 exe 发布的代码」查不到任何提交 ⇒ 判不出"
         return best, ""
-    except (RuntimeError, ValueError, OSError) as exc:
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as exc:
         return None, "git 查询失败：%r" % (exc,)
 
 

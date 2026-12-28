@@ -84,11 +84,12 @@ for _p in (_PARENT, os.path.join(_PARENT, "src"), _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-import pytest  # noqa: E402
-from tools import template_macro as tm  # noqa: E402
 # 宏备份夹具的**单一选取口径**（§162：四处各自按 mtime 挑最新 ⇒ CI 注入的夹具时间戳全等
 # ⇒ 退化成目录枚举顺序 ⇒ 会挑中锚点缺损的那份并当场判红，且**重跑可能变绿**）。
 import _macro_prepatch_fixture as _mpf  # noqa: E402
+import pytest  # noqa: E402
+
+from tools import template_macro as tm  # noqa: E402
 
 TPL = os.path.join(_PARENT, "data", "templates", "模板.xlsm")
 
@@ -398,7 +399,7 @@ def test_macro_markers_list_is_single_source_of_truth():
     # is_patched 不得再出现"清单外"的显式判据（原 23 段 if X not in js）
     stray = re.findall(r'^\s+if\s+(?!_tok)[^\n]*\bnot in js\b', src, re.M)
     assert not stray, (
-        f"is_patched 仍含清单外的显式判据（= 又一份会漂移的清单）：\n"
+        "is_patched 仍含清单外的显式判据（= 又一份会漂移的清单）：\n"
         + "\n".join(l.strip() for l in stray))
     # exe/Web 自检必须仍消费同一份清单
     web_src = inspect.getsource(_verify_template_macro)
@@ -651,7 +652,7 @@ def _unpatched_no_rels_copy(dst):
     # 按**内容**筛（未打补丁 **且** 锚点完好可重打）。原写法「按 mtime 挑最新，再断言它
     # 锚点完好」在 CI 上必抖 —— 夹具镜像整体复制后所有 mtime 相同，挑中谁取决于目录枚举顺序。
     pick = _mpf.pick_prepatch_backup(backups_dir, tm, require_repatchable=True)
-    src, js = pick["path"], pick["js"]
+    src = pick["path"]
     assert src is not None, (
         "A08 夹具：data/backups/ 下没有**未打补丁且锚点完好**的宏备份"
         "（锚点完好的原始 JS 唯一来源；无可用备份则本守卫无法构造 A08 现场）"
@@ -772,7 +773,8 @@ def test_recog_functions_injected_inside_codetext():
     ct_a = js.find("<codetext>")
     ct_b = js.rfind("</codetext>")
     assert ct_a < js.find("function MF_IsAuxSheet(") < ct_b, (
-        "T7 定义位于 codetext 内（非末尾外部）"        % (ct_a, js.find("function MF_IsAuxSheet("), ct_b))
+        "T7 定义位于 codetext 内（非末尾外部）：ct_a=%d 定义=%d ct_b=%d"
+        % (ct_a, js.find("function MF_IsAuxSheet("), ct_b))
 
     # 2) 真实 pre-RECOG 备份（含全部锚点、无 RECOG 标记）：patch 必须把定义注入 codetext 内部
     #    用极小 frag 不可行——patch_macro_incr 在缺锚点时会提前 return，到不了 RECOG 分支。
@@ -795,7 +797,8 @@ def test_recog_functions_injected_inside_codetext():
     ca = j2.find("<codetext>")
     cb = j2.rfind("</codetext>")
     assert ca < j2.find("function MF_IsAuxSheet(") < cb, (
-        "T7 注入的定义位于 codetext 内（非末尾外部，否则编码被丢弃）"        % (ca, j2.find("function MF_IsAuxSheet("), cb))
+        "T7 注入的定义位于 codetext 内（非末尾外部，否则编码被丢弃）：ca=%d 定义=%d cb=%d"
+        % (ca, j2.find("function MF_IsAuxSheet("), cb))
     assert tm.is_patched(j2), "T7 备份 patch 后 is_patched=True"
     rt = tm.decode_bin(tm.encode_bin(j2))
     assert ("function MF_IsAuxSheet(" in rt and "function MF_FindConfigSheet(" in rt), \
@@ -1044,8 +1047,12 @@ def test_recognition_ambiguity():
     必须确定性选已知名（_WeatherConfig）而非静默选错；recognition_warnings 必须明示；
     detect_data_sheets 必须把副本当辅助表排除（与宏侧 MF_IsAuxSheet 对齐）。"""
     import openpyxl
+
     from monitor_tool.core.template_recog import (
-        detect_config_sheet_candidates, detect_data_sheets, recognition_warnings)
+        detect_config_sheet_candidates,
+        detect_data_sheets,
+        recognition_warnings,
+    )
 
     wb = openpyxl.Workbook()
     cfg = wb.active
@@ -2000,3 +2007,41 @@ def test_bin_encoding_rejects_raw_lt():
     assert tm._bin_encoding_ok(raw_lt) is False, "裸 < 必须判非法"
     assert tm._bin_encoding_ok(escaped) is True, "转义形态必须判合法"
     assert tm._bin_encoding_ok(raw_amp) is False, "裸 & 必须判非法"
+
+def test_p1_fixrate_gate_step_injects_helper_guard_and_is_idempotent():
+    """P1 抑制门步骤：注入 helper+guard、幂等、单缺一侧也能补齐、缺锚点显式报错。"""
+    from monitor_tool.core.template_js_text import brace_extract
+    from monitor_tool.core.template_steps_extras import (
+        P1_FIXRATE_GATE_HELPER,
+        P1_FIXRATE_GATE_VER,
+        _step_31_p1_fixrate_gate,
+    )
+    base = ("function MF_FixRateFormula() {\n    var fixed = 0;\n    return fixed;\n}\n"
+            "function other() { return 1; }\n")
+    rep = {}
+    js, stop = _step_31_p1_fixrate_gate(base, rep)
+    assert stop is False and rep["p1_fixrate_gate"] == "patched"
+    assert P1_FIXRATE_GATE_VER in js and "function MF_IsP1Takeover(" in js
+    fn = brace_extract(js, "function MF_FixRateFormula() {")
+    assert fn is not None and P1_FIXRATE_GATE_VER in fn
+    rep2 = {}
+    js2, stop2 = _step_31_p1_fixrate_gate(js, rep2)
+    assert stop2 is False and rep2["p1_fixrate_gate"] == "already" and js2 == js
+    # 只有 helper、缺 guard ⇒ 补 guard 并保留 helper
+    only_helper = P1_FIXRATE_GATE_HELPER + "\n" + base
+    rep3 = {}
+    js3, stop3 = _step_31_p1_fixrate_gate(only_helper, rep3)
+    assert stop3 is False and rep3["p1_fixrate_gate"] == "patched"
+    assert P1_FIXRATE_GATE_VER in (brace_extract(js3, "function MF_FixRateFormula() {") or "")
+    # 只有 guard、缺 helper ⇒ 注入 helper 且不重复加 guard
+    guard = ('function MF_FixRateFormula() {\n    // [P1-FIXRATE-GATE-V1] guard\n'
+             '    if (typeof MF_IsP1Takeover === "function" && MF_IsP1Takeover()) return "x";\n}')
+    rep4 = {}
+    js4, stop4 = _step_31_p1_fixrate_gate(guard + "\n", rep4)
+    assert stop4 is False and rep4["p1_fixrate_gate"] == "patched"
+    assert "function MF_IsP1Takeover(" in js4
+    assert js4.count(P1_FIXRATE_GATE_VER) == 1
+    # 缺 MF_FixRateFormula 锚点 ⇒ 显式报错并停止
+    rep5 = {}
+    _no_anchor, stop5 = _step_31_p1_fixrate_gate("var x = 1;", rep5)
+    assert stop5 is True and rep5["p1_fixrate_gate"].startswith("error:")

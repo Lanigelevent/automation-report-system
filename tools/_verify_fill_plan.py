@@ -21,7 +21,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import _lib  # noqa: E402 — 守卫脚手架单源（台账 N5）
 from _fill_plan import (  # noqa: E402
-    is_cumulative_from_formula, plan_prefill, shift_current_to_previous,
+    is_cumulative_from_formula,
+    plan_prefill,
+    shift_current_to_previous,
 )
 
 

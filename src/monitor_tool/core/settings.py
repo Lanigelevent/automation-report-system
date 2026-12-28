@@ -9,6 +9,8 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from monitor_tool.utils.applog import app_logger
+
 # 2026-09-02（I4/ADR-2）：SETTINGS_PATH 原在 core.constants（且随 constants 连带
 # import threading/os/utils.paths）。路径-运行态归消费方属地：settings.json 是本模块
 # 的唯一读写对象，故 SETTINGS_PATH 迁入本模块定义（解析仍单源 utils/paths）。
@@ -138,12 +140,12 @@ def load_settings() -> dict[str, Any]:
                     data["config_version"] = 0  # 旧文件无版本 → 视为 0，触发潜在迁移
                 _migrate(data)
                 return data
-            print(f"! 偏好文件格式异常（非 dict），已按空配置启动：{SETTINGS_PATH}")
+            app_logger.info(f"! 偏好文件格式异常（非 dict），已按空配置启动：{SETTINGS_PATH}")
     except Exception as e:
-        print(f"! 读取偏好失败（已按空配置启动）：{type(e).__name__} -> {e}")
+        app_logger.info(f"! 读取偏好失败（已按空配置启动）：{type(e).__name__} -> {e}")
         corrupt = _backup_corrupt_settings()
         if corrupt:
-            print(f"! 已备份损坏的偏好文件到：{corrupt}")
+            app_logger.info(f"! 已备份损坏的偏好文件到：{corrupt}")
         elif os.path.exists(SETTINGS_PATH):
             # 源文件还在却复制不出来 = 真故障。原文件虽未被改动（用户仍可手工取回），
             # 但此前**任何地方都没记下「备份没做成」** —— 事后无从判断当时留没留档。
@@ -184,7 +186,7 @@ def save_settings(data: dict[str, Any]) -> None:
         os.replace(tmp, SETTINGS_PATH)
     except Exception as e:
         msg = f"! 保存偏好失败（本次设置可能未持久化）：{type(e).__name__} -> {e}"
-        print(msg)
+        app_logger.info(msg)
         # print 在窗口化 exe 里不可达（console=False → sys.stdout is None），故这条
         # 「设置没存住」的告警必须同时落盘。_disk_log 自身吞写盘异常，故此处只需
         # 兜住「日志链本身 import 不了」这一种失败（唯一落盘口此时还不存在）。

@@ -508,6 +508,19 @@ def collect_changed(base: str = "master"):
     else:
         base_note = "基准 = merge-base(HEAD, %s)" % ref
     merge_base = out.strip().splitlines()[0] if out.strip() else "HEAD"
+    # 【2026-12-25 审查轮】在基准分支自身上（如直接在 master 提交）时
+    # merge-base(HEAD, base) == HEAD ⇒ 只量工作区，已提交未推送的改动会被漏掉（误 SKIP）。
+    # 此时改与上游跟踪分支比较（origin/master 等）；取不到或已同步则维持 HEAD。
+    rc_h, out_h, _ = _git(["rev-parse", "HEAD"])
+    head_sha = out_h.strip() if rc_h == 0 else ""
+    if head_sha and merge_base == head_sha:
+        rc_u, out_u, _ = _git(["rev-parse", "--verify", "--quiet", "@{upstream}"])
+        up_sha = out_u.strip() if rc_u == 0 else ""
+        if up_sha and up_sha != head_sha:
+            rc_u2, out_u2, _ = _git(["merge-base", "HEAD", up_sha])
+            if rc_u2 == 0 and out_u2.strip():
+                merge_base = out_u2.strip().splitlines()[0]
+                base_note = "基准 = merge-base(HEAD, @{upstream})"
 
     rc, out, err = _git(["diff", "--name-only", "--no-renames", merge_base])
     if rc != 0:

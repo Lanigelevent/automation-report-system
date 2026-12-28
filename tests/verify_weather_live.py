@@ -270,6 +270,7 @@ def last_date_header(tpl: str) -> datetime.date | None:
     不自己定一个「看起来像日期」的范围。
     """
     import openpyxl
+
     from monitor_tool.core import sampling_wiring as sw
     from monitor_tool.core.template_recog import detect_data_sheets
     wb = openpyxl.load_workbook(tpl, read_only=True, data_only=False)
@@ -477,6 +478,7 @@ def stage_single_pass_coherence(src_tpl: str, src_daily: str) -> tuple[list[str]
     """
     import _e2e_fixture as fx
     from _wps_quiesce import quiesce_wps
+
     from monitor_tool.core.run_core import RunConfig, run_core
 
     env_hits = ("CoCreate", "Dispatch", "RPC", "服务器不可用", "-2147", "拒绝接收呼叫", "起不来")
@@ -816,6 +818,7 @@ def refresh_weather(tpl: str, weather_sheet: str, day: datetime.date,
       而本套件的宏步还要等厂商 HTTP。超时 ⇒ 返回 `{"timeout": ...}`，**不**把自己挂死。
     """
     from _wps_quiesce import _TIMEOUT, _guarded
+
     from monitor_tool.core.com_support import com_initialized, win32com
     from monitor_tool.core.constants import PROG_IDS
 
@@ -898,6 +901,7 @@ def main(argv: list[str] | None = None) -> int:
 
     import _e2e_fixture as fx
     from _wps_quiesce import quiesce_wps
+
     from monitor_tool.core.template_recog import detect_weather_sheet
 
     pair = fx.make_pair(src_tpl, src_daily, "weatherlive")

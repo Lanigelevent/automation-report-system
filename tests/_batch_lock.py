@@ -34,7 +34,7 @@ import sys
 from typing import Any
 
 try:                                    # Windows 专有
-    import msvcrt                      # type: ignore[attr-defined]
+    import msvcrt  # type: ignore[attr-defined]
 except ImportError:                     # pragma: no cover - 非 Windows（本仓只在 Windows 跑）
     msvcrt = None                       # type: ignore[assignment]
 

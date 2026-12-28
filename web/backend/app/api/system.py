@@ -282,17 +282,24 @@ def patch_settings():
         if roots_err:
             return _err(roots_err)
         clean["pathRoots"] = roots
-    if "schedule" in clean:
-        # 【W2-6 · F-2】每日计划任务：与当前值合并后校验（防"改时刻把开关丢了"）。
-        cur_sched = _ctx()["store"].settings().get("schedule") or {}
-        sched, sched_err = clean_schedule(clean["schedule"], base=cur_sched)
-        if sched_err:
-            return _err(sched_err)
-        clean["schedule"] = sched
-    new_settings = _ctx()["store"].patch_settings(clean)
+    _sched_patch = clean.pop("schedule") if "schedule" in clean else None
+    if _sched_patch is not None:
+        # 【2026-12-25 审查轮】schedule 的「读当前 → 合并校验 → 写回」必须在 store 锁内
+        # 原子完成，否则会与调度器 _persist_status 的状态写回互相覆盖（丢用户改动）。
+        def _merge_sched(cur: dict[str, Any]) -> dict[str, Any]:
+            sched, sched_err = clean_schedule(_sched_patch, base=cur)
+            if sched_err or sched is None:
+                raise ValueError(sched_err or "schedule 形状校验未通过")
+            return sched
+
+        try:
+            _ctx()["store"].update_schedule(_merge_sched)
+        except ValueError as exc:
+            return _err(str(exc))
+    new_settings = _ctx()["store"].patch_settings(clean) if clean else _ctx()["store"].settings()
     # 【W2-6】schedule 改动后刷新调度器：启用⇒起 tick 线程、停用⇒停、
     # 改时刻/模板⇒下个 tick 生效。reload 幂等（已起线程不重复起）。
-    if "schedule" in clean:
+    if _sched_patch is not None:
         _ctx()["scheduler"].reload(new_settings)
     return _ok(new_settings)
 

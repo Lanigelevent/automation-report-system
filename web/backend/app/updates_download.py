@@ -123,7 +123,7 @@ def pending_state() -> dict[str, Any] | None:
     # 比较走单源 `staleness_of`；本处的策略 = 版本号读不出来时**照实暴露**（不猜、
     # 也不把「读坏了」伪装成「没有暂存」），只有确认「已经装过」才自愈清掉。
     if staleness_of(data, current_version()) is Staleness.SUPERSEDED:
-        cancel_staged()
+        cancel_staged(expected=data)
         _default_log("清理过期暂存：%s 不比当前 %s 新"
                      % (data.get("version"), current_version()))
         return None
@@ -310,7 +310,7 @@ def confirm_install_on_exit(confirm: Any) -> dict[str, Any]:
     # 绝不为一个连版本都读不出的包写「退出时安装」）。`raise_on_unparsable=True` 就是
     # 为这一条留在调用点的开关 —— 收成一处的比较，不是一处的策略。
     if staleness_of(data, current_version(), raise_on_unparsable=True) is Staleness.SUPERSEDED:
-        cancel_staged()
+        cancel_staged(expected=data)
         raise UpdateError("暂存的更新不新于当前版本，已清除过期标记", 409)
     cfg = config_snapshot()
     if not cfg.get("installable"):
@@ -328,13 +328,14 @@ def confirm_install_on_exit(confirm: Any) -> dict[str, Any]:
     return pending_state() or {}
 
 
-def cancel_staged() -> dict[str, Any]:
+def cancel_staged(expected: dict[str, Any] | None = None) -> dict[str, Any]:
     """取消暂存：先删标记（防止崩溃后仍指向已删文件），再删安装包。
 
     实现已收进 :mod:`app.updates_staging`（记录层独占 ``pending.json`` 的物理形态）；
     这里保留同名入口 ⇒ ``app/api/update.py`` 与两侧测试**零改动**。
+    ``expected`` 透传给记录层：自愈清理只删"当时读到的那一条"，不误删并发新下载。
     """
-    return clear_staged()
+    return clear_staged(expected)
 
 
 def _default_log(message: str) -> None:
@@ -384,7 +385,7 @@ def apply_pending_at_exit(*, launcher: Callable[[list[str]], Any] | None = None,
     # 不清掉的话卡片会一直显示「已设置」，下次退出还会把同一个包再装一遍。
     # 本处的策略 = 版本号读不出来时**不在这一层猜**，交给下面的双验（退出路径永不抛）。
     if staleness_of(data, current_version()) is Staleness.SUPERSEDED:
-        cancel_staged()
+        cancel_staged(expected=data)
         log("暂存的更新 %s 不新于当前 %s ⇒ 已清除过期标记"
             % (data.get("version"), current_version()))
         return {"applied": False, "reason": "暂存的更新已安装或过期"}

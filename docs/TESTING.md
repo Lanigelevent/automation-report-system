@@ -27,6 +27,66 @@
 - 真机证据 `logs/e2e_evidence.json` 的 `verdict` 四态：`EXECUTED` / `EXECUTED-PARTIAL`（rc=0 但有套件被跳过，不是全绿，`_verify_pack_freshness` F2 会拒）/ `EXECUTED-FAILED` / `SKIPPED`。
 - CI（`.gitea/workflows/ci.yml`）：push 跑 `gate-test` / `gate-static` / `gate-frontend` / `quick-gate`；`release-gate`（构建+签名+真机 E2E+打包校验）只在 `workflow_dispatch` 或夜间定时运行 ⇒ **push 的绿 ≠ 签名/真机验过**。
 
+### 2.1 两份 CI 的分工（A-37 · WP-08，2026-12-28）
+
+| 配置 | 触发与运行器 | 跑什么 | 绿标含义 / 刻意不跑 |
+|---|---|---|---|
+| 主仓 `.gitea/workflows/ci.yml` | push(master) / PR / `workflow_dispatch` / 夜间 schedule；自托管 Windows runner（`self-hosted`，host 模式） | push：`gate-test`（主套件+契约覆盖率、属性深度、变异棘轮、冻结层、增量覆盖）、`gate-static`（60 静态守卫、SAST/pip-audit/密钥基线）、`gate-frontend`（tsc/eslint/vitest/覆盖率/npm audit）、`quick-gate`（聚合）；`release-gate`（dispatch/schedule）：构建 exe+安装器、签名（SIGN_ENABLED）、WPS 探针、真机 E2E×5 + PACK | 主仓绿 = 本机真实环境全门禁；真机 E2E/PACK 只在 `release-gate` 跑，push 绿 ≠ 签名/真机验过 |
+| 公开镜像 `packaging/public-mirror/.github/workflows/ci.yml` | 镜像仓 push(main)/PR/dispatch；GitHub-hosted `windows-latest` + `ubuntu-latest` | `python`：ruff(F,I) + 纯逻辑白名单单测（无 WPS/无 data/）；`frontend`：tsc/eslint + 纯逻辑 vitest 子集 | 镜像绿 = 无 WPS 环境可 lint/可跑纯逻辑/可构建前端；不含真机 E2E、业务数据、变异基线、覆盖率棘轮、打包校验（真机验证只在主仓） |
+
+**ci.yml 瘦身结构（WP-08）**：叙事注释逐行迁出到 `records/reports/ci_yml_叙事注释归档_20261228.md`（按 job/step 归档，原文保留）。内联脚本下沉 `tools/`：`ci_venv_bootstrap.py`（后端 venv 自举，5 处复用）、`ci_inject_fixtures.py`（基准夹具注入，4 处复用）、`ci_frontend_build.sh` / `ci_frontend_test.sh` / `ci_frontend_coverage.sh` / `ci_frontend_release_build.sh`（前端四步）、`ci_build_installer.sh`（ISCC 暂存/校验/搬运）、`ci_wps_probe.sh`（WPS 占用+可驱动性探针）。⚠ 改 ci.yml 前先查读取面（方案写 29，现取 **31** 个引用文件：`tests/run_all_tests.py` / `tests/test_affected_selection.py` / `tests/test_ci_only_guards_locally.py` / `tests/test_gate_coverage.py` / `tests/test_signing.py` / `tools/_gitea_ci_status.py` / `tools/_guard_registry.py` / `tools/_guards.toml` / `tools/_mutation_pilot.py` / `tools/_no_mojibake.py` / `tools/_publish_public.py` / `tools/_verify_archive_scope_coverage.py` / `tools/_verify_channel_reconciliation.py` / `tools/_verify_ci_fixture_sync.py` / `tools/_verify_ci_forms.py` / `tools/_verify_ci_static_guard_coverage.py` / `tools/_verify_cov_thresholds_locked.py` / `tools/_verify_devlog_volumes.py` / `tools/_verify_doc_links.py` / `tools/_verify_doc_meta.py` / `tools/_verify_doc_meta_suite_discriminates.py` / `tools/_verify_frontend_coverage_ratchet.py` / `tools/_verify_frozen_layer_coverage.py` / `tools/_verify_ledger_claims.py` / `tools/_verify_pack_freshness.py` / `tools/_verify_pinned_deps.py` / `tools/_verify_secret_baseline.py` / `tools/_verify_wps_idle.py` / `tools/_write_e2e_evidence.py` / `tools/dev.py` / `tools/sign_dist.py`）——`dev.py precheck` 依赖 `-m pytest --cov=... --cov-report=json` 与 `_verify_diff_coverage.py` 行保持内联；`_verify_ci_forms` 依赖静态守卫步骤形态与签名步 `--expect-thumbprint`；`_verify_ci_static_guard_coverage` 依赖非注释行里的静态守卫脚本名；`_verify_pinned_deps` 同时审计 `ci_venv_bootstrap.py` 的 lock+hash 字面量；`_verify_pack_freshness` 解析 `release-gate` 的 `if` 与两处 `args=`。
+
+### 2.2 本地守卫分级（43 条 local，逐条评审）
+
+> 级别含义：**A** = 真机/产物/外部环境依赖（本地、发版前或夜间）；**B** = 一次性判别力实证（注入/变异/恢复演练，改对应判据时手跑）；**C** = 业务数据/模板对账（依赖 `data/` 或真产物；模板变更时手跑）；**D** = 开发期钩子/外部工具与取证（pre-commit、自举、安全取证/同步器）。注册表 `tools/_guards.toml` 的每条 `scope = "local"` 都带 `grade` 字段（43/43），与下表同源。
+> 分级口径：**不强行把 A 类挪进 CI**（需要真机 WPS/浏览器/dist/业务数据，CI 上必然假绿或长期 SKIP）；B 类是「判据自身的判别力证明」，属建立/变更时手跑；C 类可在模板变更时本地对账，其中可由 `_verify_data_selfcheck` 覆盖的纯模板子集已在 `gate-static`；D 类服务于开发期/安全取证。CI 常驻的 60 条 static 守卫保持不动。
+
+| 级别 | 守卫 | 依据（首句） |
+|---|---|---|
+| C | `_verify_p1_write_plan` | P1 写入计划对账（2026-11-09 §290 建立 / §291 归因纠正）：把 MF_FixRateFormula 该写的每个格… |
+| C | `_verify_fix_rate` | MF_FixRateFormula 规则对账（2026-11-08 §285）：把宏第三件算法搬成纯函数，与真跑过的表逐格比公式文本 |
+| B | `_verify_fill_plan` | 预填/滚动计划的判别力自检（2026-11-08 §283）：把宏 _mfShiftCurrentToPrevious / _mfPre… |
+| C | `_verify_formula_eval` | 公式复算判据：用受限求值器（_formula_eval.py，支持四则/幂/括号/引用/区间/ABS/ROUND/SIGN/CEILIN… |
+| C | `_verify_gen_value_oracle` | 生成值复算器（只读）：自检 4 条（种子可复现 / 换行不同 / RAND 形态如实返回算不了 / 种子化可复算且落盘值落在噪声区间内）… |
+| C | `_verify_derived_delta` | 派生量逐值对账：解析模板各表第 2 行的变化量（=(X2-Y2)*k）与速率（=N2/(U2-T2)）公式，用缓存值算一遍并与模板缓存逐… |
+| C | `_verify_alert_limits` | 报警阈值基线对账：解析模板各表第 2 行的 IF(AND(x>=lo,x<=hi),正常,累计\|速率报警) 公式，与 tools/_al… |
+| C | `_verify_weather_tables_sync` | 天气码表对账：src/monitor_tool/core/weather_text.py 的 WMO_CN / DESC_STANDAR… |
+| C | `_verify_sheet_profile` | 表结构画像纯函数探针：--selftest 14 格（日期归一 / 四族判定 / 连续段裁剪 / 追加列退化） |
+| B | `_verify_refactor_equivalence` | 需 --before <重构前 worktree>（git worktree add --detach 造） |
+| A | `_verify_template_health` | 模板体检（幻影 UsedRange：WPS UsedRange 列数 vs openpyxl 内容列数） |
+| A | `_verify_manifest` | 需 dist/*.exe |
+| B | `_verify_s10_discriminates` | S10 上传名分配判别力独立复核（注入去 O_EXCL，ast.parse 校验 + no:cacheprovider，须 3 条判红）… |
+| B | `_verify_settings_test_discriminates` | Settings.tsx 测试判别力（逐个注入缺陷→vitest 判红→还原→复绿 |
+| B | `_verify_doc_meta_suite_discriminates` | P0-3 套件数漂移端到端判别力：把磁盘真实行改回陈旧数字后守卫必须判红 |
+| B | `_verify_doc_meta_version_discriminates` | P0-1 版本指针三轴端到端判别力：改坏真实行后守卫必须判红 |
+| B | `_verify_frontend_coverage_ratchet` | 证明前端覆盖率阈值真的会阻断（注入抬到 99 → vitest 必红 → 还原复绿） |
+| A | `_verify_theme_switch` | UAT-E，需 tkinter GUI 真机跑（验主题切换运行时生效） |
+| A | `_verify_ui_hierarchy` | UAT-F，需 tkinter GUI 真机跑（验视觉层级落地） |
+| D | `_verify_docstring_new_defs` | docstring 增量守卫（本次暂存新增的函数/类按 CONTRIBUTING §6.3 判定 |
+| A | `_verify_webview_exe` | A2 外壳 exe 验收，需 dist/监测数据自动添加工具.exe（先跑 PyInstaller 的 WebView spec） |
+| A | `_verify_ui_web` | Web 面板 UI 门禁（布局溢出/可访问名/真渲染/引擎徽标 + 对比度硬门禁），需先起后端 |
+| A | `_verify_web_rounds` | Web 侧真机逐轮+PDF 端到端（需后端 --wps com + 真机 WPS，约 30s） |
+| A | `_verify_res_matrix` | 分辨率×比例矩阵门禁（29 档，需先起后端 + 本机 Edge，约 1 分钟） |
+| A | `_verify_random_com` | 每表参数真机 COM 写回闸门（需真机 WPS，约 10s） |
+| A | `_verify_dual_track_equivalence` | 双轨等价闸 CLI（T2 阶段 0）：比较两条产出路径的产品 |
+| A | `_verify_acceptance_ws_e2e` | 验收补验 5 条真机项（A4/A5/A6/A11/A12，需真机 WPS，约 1 分钟） |
+| A | `_verify_concurrency_limits` | 并发与边界 UAT（并发建任务/上传、大文件、超长名，约 20s） |
+| A | `_verify_ui_interactions` | 界面真点击走查（11 段交互因果，需后端 + venv 解释器，约 16s） |
+| A | `_verify_failure_modes` | 失败模式与剩余能力面（A 段需 pywebview，约 30s） |
+| A | `_verify_remaining_aspects` | 最后一批未覆盖项 G1-G5（需 venv 解释器 + 后端，约 45s） |
+| A | `_verify_icon_contrast` | 图标对比度门禁（WCAG 2.1，需隔离 venv 的 Pillow） |
+| A | `_verify_shell_wps_e2e` | A2 外壳→真机 WPS 端到端（外壳链路，需 --wps com 起后端） |
+| A | `_visual_regression` | 视觉回归 runner（W1-5）：Playwright + 系统 Edge 截图 5 场景×2 主题，与 tests/visual_b… |
+| D | `_sync_ci_fixtures` | CI 基准夹具镜像的显式同步器（§159，dev.py sync-fixtures 透传）：plan()/apply_sync() 用守… |
+| D | `_verify_weather_upstream` | 真机批次判红时的第一步取证 + 「上游恢复了没有」的判定：判据 = HTTP 200 且 daily 里有非 null 值 |
+| A | `_fe_flow_e2e` | 前端跨页交互 E2E（W3-1 ‖ §216 加 J4）：自起后端（--demo --wps simulated，绝不驱动 WPS）+ … |
+| A | `_verify_pdf_fidelity` | 路线图 S8 / 手册 T05（§370 建立）：把『PDF 与人工导出像素差 0.0000%』从一次性实测升级成可重复判据 |
+| D | `_bootstrap_external_tools` | §372 修 §371 查出的『目录曾经在过』病根：把 gitleaks/osv-scanner 从会话态 tools/bin/ 变成入… |
+| D | `_verify_gitleaks` | 路线图 S7 / 手册 T08（§372 建立）：补 detect-secrets 当初关掉两个高熵插件时留下的『无具名格式不透明串』盲… |
+| D | `_verify_osv` | 路线图 S6 / 手册 T06（§373 建立）：完全离线扫依赖漏洞 |
+| D | `_probe_job_object` | §374 把『win32job KILL_ON_JOB_CLOSE 能否杀整棵 WPS 树』做成可复现机器判据 |
+| A | `_verify_m1a_live` | §375 真机闭环：独占 WPS 下验证超时清场能秒级 kill WPS 进程树 |
+
 ## 3. 防假绿机制（别绕过）
 
 1. **孤儿闸门**：`tests/` 与 `tools/` 下未被任何清单收录的测试资产 ⇒ `run_all_tests.py` 直接 `REFUSE(2)`。新增 `tests/test_*.py` 必须登记 `SUITES`（或文件内加 `NOT_IN_SUITES` 说明）**并在文件末尾加 `__main__` 入口**（缺入口 ⇒ 主套件里该套件零输出被判 EMPTY 红，而 `pytest tests` 聚合数照样正常）。
@@ -42,6 +102,18 @@
 
 - 选错后果：拿通道一登记"只在本机全跳过"的文件 ⇒ 开发机反向校验判红（越登记越红）；手工写 skip 却漏标记 ⇒ CI 判"凭据不齐"。
 - 凭据**双向校验**：登记了但其实执行了 ⇒ 判红（陈旧凭据必须清掉）；真全跳了但没登记 ⇒ 判红。`when` 到期即失效。
+
+4. **部分跳过也要凭据**（2026-12-27 · A-37 的 WP-05）：文件里**有用例执行、也有用例被跳过**时，每一条 skip 都得有凭据，否则判红。此前只要有一条执行就算绿——新加一个 `skipif` 就能把一条用例永远静默跳过，而门禁照绿。
+
+| | CI 通道（`tools/_verify_ci_executed_count.py` 读 junit） | 本地通道（`run_all_tests.py::run_one` 读 `-rs` 摘要） |
+|---|---|---|
+| 认什么 | 文案内联四要素，**或** `tests/_skip_declared.py::SKIP_SITES` 里登记的已知跳过点（键 `文件::用例名`；所在组的 `when` 到期作废） | 文案内联四要素，或 `SKIP_REASON_PREFIXES` 里登记过的文案前缀 |
+| 为什么不一样 | junit 带用例名，查得了表 | 摘要只有 `文件:行号`，查不了表——本机看得见、当场修 |
+| 新加跳过点 | 判红；要放行就登记进 `SKIP_SITES`（写清归哪一组）或把四要素内联进文案 | 判红；把四要素内联进文案 |
+
+- 存量 97 个跳过点 / 46 个文件已按 AST 盘点登记（117 个用例键、6 组）。`tests/test_inline_skip_credential.py` 带一条反向校验：登记指向的用例改名或删除 ⇒ 判红。
+- 常驻 skip 已清零：`tests/test_dep_direction.py` 的磁盘级自检不再进默认收集（`--selftest` 或 `DEP_DIRECTION_SELFTEST=1` 时才成为用例）⇒ 主套件在本机恒为 0 skipped。
+- 测试专用的**外部参照工具**（2026-12-28 · WP-04b）：`tests/test_xml_entity_hardening.py` 的参照解析器 lxml 钉在 `tools/external_tools.json`，自举到 `tools/bin/lxml-ref`（不入库）。它🔴**不进 venv、不进产品**（openpyxl 见到 lxml 就换解析器），只在测试子进程的 `sys.path` 里出现；未自举时该用例带内联四要素跳过（两条通道都认），目录在场但被换过（`HASH_MISMATCH`）则判红。**CI**：`gate-test` 在统一测试门禁前执行 `tools/ci_bootstrap_lxml.py`（内部调用 `_bootstrap_external_tools.ensure("lxml-ref")`，只认 READY，失败即阻断）⇒ CI 上活性用例真跑，不再固定跳过；本地开发机未自举时仍按内联四要素显式跳过。`tools/bin` 是不入库的外部工具落点，bandit（CI 的 SAST 步与本地消费者）用 `-x tools/bin` 跳过它——扫的是本仓代码，不是第三方包。
 
 ## 4. 真机 E2E 纪律（每个真机用例都必须遵守）
 
@@ -66,7 +138,7 @@
 
 ## 6. 覆盖率与变异
 
-- **总量棘轮只升不降**：阈值现读 `.gitea/workflows/ci.yml` 的 `--cov-fail-under`（2026-12 文档记载 src 76 / web 85；§209 由 74 升上来）。**增量覆盖率（本次变更行 ≥ 90%）**默认只在 CI 执行；本地必须先产 CI 同形态产物，再由 `guards --base` 消费（陷阱 B-n17）。
+- **总量棘轮只升不降**：阈值现读 `.gitea/workflows/ci.yml` 的 `--cov-fail-under`（2026-12-28 A-37 WP-11 第二步 src 86 / web 90；§209 由 74 升上来）。**增量覆盖率（本次变更行 ≥ 90%）**默认只在 CI 执行；本地必须先产 CI 同形态产物，再由 `guards --base` 消费（陷阱 B-n17）。
 - 本地全量补跑：先 `py -3 tools/dev.py precheck --base <上一发版提交> --keep`，再 `py -3 tools/dev.py guards --base <上一发版提交>`。`precheck` 按 ci.yml 单源生成三份 coverage JSON 与两份 junit，并逐条执行增量覆盖率、冻结层覆盖率、执行计数；产物缺失时 guards 仍显式 SKIP(2)，不会伪造 PASS。基线要取上一发版提交，不是 `HEAD~1`。
 - 单路复现：`py -3 tools/dev.py diffcov --base <上一发版提交>`；契约/外壳两路用 `--scope web/backend/app` / `--scope desktop_shell`。
 - 逐文件下限由 `tools/_verify_frozen_layer_coverage.py::FILE_FLOORS` 判（唯一真值源，现值以文件为准）；冻结层（`app_window.py`/`app_helpers.py`）行数预算只减不增。
@@ -74,7 +146,7 @@
 
 ## 7. 前端与浏览器级验证
 
-- CI 阻断：`tsc --noEmit` + ESLint 9 + `vitest`（数字以 `npm test` 输出为准，不抄）。
+- CI 阻断：`tsc --noEmit` + ESLint（版本以 `web/frontend/package.json` 为准）+ `vitest`（数字以 `npm test` 输出为准，不抄）。
 - 本机三把（都**不在 CI**，需本机 Edge + 构建产物）：
   - `web/backend/.venv/Scripts/python.exe tools/_visual_regression.py`：5 场景 × 2 主题逐像素比对（阈值 8 灰阶 / 5e-5）；有意变更才 `--update --reason "为什么改"`（理由进 `logs/visual_env/update_history.jsonl`）；源码改了没重建前端 ⇒ rc=2。
   - `web/backend/.venv/Scripts/python.exe tools/_fe_flow_e2e.py`：自起后端（`--demo --wps simulated`，绝不驱动 WPS），J1 生成全旅程 / J2 跨页与持久 / J3 设置跨层对账（§216 起含 J4 键盘可达与焦点顺序）。
@@ -112,7 +184,7 @@ PYTHONPATH= py -3 tools/_verify_shell_wps_e2e.py --base http://127.0.0.1:8790 --
 | 1 | **Web 后端契约**（不在统一入口、也不在孤儿扫描根内；项数现取 `dev.py contract`） | `py -3 tools/dev.py contract` |
 | 2 | **前端组件行为未全覆盖**；浏览器级三把都不在 CI | `cd web/frontend && npx tsc --noEmit && npm run lint && npm test` ‖ 本机跑 §7 三把 |
 | 3 | **打包产物 exe**（push 门禁不构建产物；只有 `release-gate` 跑 `--with-pack`） | `tests/verify_exe_pyz.py` ‖ `dev.py test --full` |
-| 4 | **函数级延迟 import 未清零**（白名单门禁；处数以守卫实时统计为准） | `py -3 -m pytest tests/test_dep_direction.py -k g3b -s`（须带 `-s`） |
+| 4 | **函数级延迟 import 未清零**（白名单门禁；处数以守卫实时统计为准） | `py -3 -m pytest tests/test_dep_direction.py -k g3b -s`（须带 `-s`）；磁盘级判别力自检另需 `DEP_DIRECTION_SELFTEST=1`（2026-12-27 起不进默认收集） |
 | 5 | ~~桌面↔Web 配置校验口径~~ **已收敛**（`core/config_validate` 单一源） | `pytest web/backend/tests/test_config_validate_cross.py` |
 | 6 | ~~每表随机参数 token 值域~~ **已收敛**（`RANDOM_PARAM_DOMAIN` 单一源） | `pytest web/backend/tests/test_random_param_domain.py` |
 

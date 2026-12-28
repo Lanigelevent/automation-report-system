@@ -25,63 +25,14 @@
 ;   · **用户数据绝不随卸载删除**：运行期数据在
 ;     %LOCALAPPDATA%\MonitorReportShell（store.json / uploads / reports / backups），
 ;     属用户业务数据，卸载只移除程序本体。
-;   · 版本单一源仍是 utils/version.py —— 本文件默认值仅为兜底，
-;     发版时用 /DAppVersion=... 传入，**禁止**两处各自漂移。
+;   · 版本单一源 = utils/version.py；本文件**不写兜底版本号**，构建时必须传 /DAppVersion=...（漏传即 #error 失败，A-37 WP-12）。
 ; ═════════════════════════════════════════════════════════════════════════
 
 #ifndef AppVersion
-  ; 与 src/monitor_tool/utils/version.py 的 __version__ 同源（三段式）。
-  ; ⚠ 本值**只能手工同步**，故由 tools/_verify_installer_version.py 在 CI 阻断漂移
-  ;   （S18 · 2026-10-15）：建守卫时此处为 2026.9.25，比单一源落后 19 天且无人察觉。
-  ;   改了 version.py 的 __version__ 记得回来改这一行（或直接用 /DAppVersion= 覆盖）。
-  ;   【2026-07-20】随 2026.10.20 同步（本轮改了随 exe 发布的代码 ⇒ 必须重建安装器）。
-  ; 【2026-10-21】随 2026.10.21 同步（A 层切片②接线 + 开关升档为默认开 ⇒
-  ;   生产行为有一处**用户可见**变化 ⇒ 必须重建安装器）。
-  ; 【2026-11-21 · §383】随 2026.11.21 同步（仅 FE-1 依赖修正 + 前端测试/注释，无功能变化）。
-  ; 【2026-10-23】随 2026.10.23 同步（天气根因修复轮：跑宏前激活天气表 +
-  ;   实体解码 + 外链缓存表名同步 ⇒ 报告天气从「恒为空」变为真实值）。
-  ; 【2026-10-24】随 2026.10.24 同步（日报表**内容级发现**轮：日报表不再必须
-  ;   改名（含「日报表/日报」字样）才能被扫到 ⇒ 生产行为有**用户可见**变化）。
-  ;   【2026-10-25】随 2026.10.25 同步（T2 阶段 2 · B 层切片①：新路径自己插列
-  ;   **默认关** ⇒ 生产行为**逐字未变**；但改了随 exe 发布的代码 ⇒ 仍须重建安装器）。
-  ;   【2026-10-26】随 2026.10.26 同步（§120 轮：模板 autofill 写前备份**失败即拒绝
-  ;   写入** ⇒ **保护性收紧**，属用户可见行为变化）。
-  ;   【2026-10-27】随 2026.10.27 同步（§125 轮：Mimosa L3 门清零 ⇒ 新增 HTTP 出口
-  ;   白名单 / 不可信 XML 拒 DTD / 运行记录文件名纯名化 ⇒ **三处收紧**，其中
-  ;   「HTTP 出口只放行本机后端与维护者 Gitea」属**用户可见**行为变化）。
-  ;   ⚠ 这一行**必须与 `src/monitor_tool/utils/version.py` 的 `__version__` 一致**
-  ;   （守卫 `tools/_verify_installer_version.py` 逐字比对 ⇒ 漏改即判红）。
-  ;   ⚠ **跨零点发版时别忘了改它**：只 bump version.py 会让安装器兜底版本落后
-  ;   ⇒ 「最近正式发版」的解析会指向旧版本（§120 轮真机批次实测踩到）。
-  ;   ⚠【2026-10-27 实测】§125 轮只 bump 了 version.py、**漏了这一行** ⇒
-  ;   `test_ci_only_guards_locally` 的「安装器兜底版本与单一源一致性」当场判红
-  ;   ⇒ **守卫又一次替人抓到了漂移**（实际安装器用的是产物真值，不受影响）。
-  ;   【2026-10-29】随 2026.10.29 同步（§128 轮：规范债 N1–N8 闭合 ⇒ 新增
-  ;   `core/column_ref.py` 随 exe 发布 ⇒ 运行时行为**逐字未变**，但代码变了 ⇒ 重建安装器。
-  ;   ⚠ 本轮**同一提交里同时改了两处**（version.py + 这一行），正是为了不再踩上面
-  ;   §125 轮那次漏改 ⇒ 发版前先跑 `tools/_verify_installer_version.py` 自证一致）。
-  ;   【2026-10-30】随 2026.10.30 同步（§129–§133 规范债收口：随 exe 发布的代码有三笔——
-  ;   N11 小写 OFFSET 引用不再静默算错列 / N12 日期序列号区间接单源（对齐宏）/
-  ;   N9 LineChart 仅注释 ⇒ 前端产物逐字节相同 ⇒ 仍需重建安装器）。
-  ;   【2026-10-31】随 2026.10.31 同步（§153 轮**功能大版**：Wave 0/1/2 一次出包 —— 定时执行 /
-  ;   自动更新 / 批量删除+撤销 / 崩溃回路 / 首启引导与导入向导与命令面板 / 孤儿上传件清理 /
-  ;   签名与验签 helper ⇒ 前后端代码与前端产物都变了 ⇒ 重建 exe + 安装器；T6 债就此结清）。
-  ;   【2026-11-01】随 2026.11.01 同步（本仓**第一个正式签名件**：签名运维三步落地 ⇒ exe 与
-  ;   安装器带 Authenticode 签名 + 时间戳。随包代码相对 2026.10.31 只有 netguard 的注释/行级
-  ;   `# nosec`（§160）⇒ 行为逐字未变，但改了随 exe 发布的文件 **必须**重建 exe + 安装器）。
-  ;   【2026-11-07】随 2026.11.07 同步（§254~§260 天气软件接管链路首次进交付字节：
-  ;   纯计算/格式/写侧三个新 core 模块 + weather_sync 判据认软件成功结论 + web 层生产取数
-  ;   与 run_single 注入回调；**运行期开关 MONITOR_WEATHER_TAKEOVER 默认 0** ⇒ 生产行为逐字未变，
-  ;   但改了随 exe 发布的代码 ⇒ 仍须重建 exe + 安装器（T6 第九笔就此结清）。
-  ;   【2026-11-22】随 2026.11.22 同步（§386 toast 多行报错变体 + 补 toast 组件测试 ⇒
-  ;   前端产物变了 ⇒ 重建安装器）。
-  ;   🔴 **bump 版本是三步、不是一步**：① `version.py` 的 `__version__` ② 本行 AppVersion
-  ;   ③ 文档「当前开发版本」指针。§383 与 §386 **连着两轮都漏了 ②**，两次都是到 `dev.py gate`
-  ;   才发现 —— 那时 exe 已重建完，等于白跑一次构建。⇒ bump 完**立刻**跑
-  ;   `py -3 -X utf8 tools/_verify_installer_version.py`（毫秒级，纯文本比对）自证一致。
-  ;   【2026-12-03 · §496】同步到 2026.12.3：TM-01b 步长判据修正（只改一半的半参数化不再漏判）
-  ;   ⇒ `core/param_shape.py` 变了 ⇒ 必须重建 exe 与安装器（清 T6 债）。
-  #define AppVersion "2026.12.16"
+  ; 【A-37 · WP-12（2026-12-28】本文件不再写死兜底版本号：
+  ; 版本单一源 = src/monitor_tool/utils/version.py，构建时必须显式传 /DAppVersion=<年.月.日.HHMM>。
+  ; 漏传 ⇒ 预处理期 #error 直接失败（维护者 §九·9 拍板接受「漏传版本即构建失败」）。
+  #error AppVersion 未定义：请用 ISCC /DAppVersion=<年.月.日.HHMM> packaging\installer.iss 构建
 #endif
 
 #define AppName "监测数据自动添加工具"
@@ -139,3 +90,22 @@ Filename: "{app}\{#AppExe}"; Description: "立即运行 {#AppName}"; Flags: nowa
 
 ; 刻意**没有** [UninstallDelete] / [InstallDelete] 段：
 ; 卸载只移除程序本体，%LOCALAPPDATA%\MonitorReportShell 下的用户数据一律保留。
+
+; 【A-37 · WP-15（2026-12-28）】安装器检测 WebView2 运行时（缺失时提示，不阻断安装——
+; 应用本身有四层渲染降级：WebView2 → 系统 Edge --app= → 仅后端 → 内置 Tk 界面）。
+; 静默安装（WizardSilent）下不弹窗，只写 Log，避免阻塞 /SILENT 流水线。
+[Code]
+#include "webview2_check.iss"
+
+procedure InitializeWizard();
+var
+  Ver: String;
+begin
+  Ver := DetectWebView2Version();
+  Log('WebView2 Runtime version: ' + Ver);
+  if (Ver = '') and (not WizardSilent()) then
+    MsgBox('未检测到 Microsoft Edge WebView2 运行时。' + #13#10#13#10 +
+      '本工具会按设计自动降级：优先使用系统 Edge 应用窗口，再降级到内置传统界面（功能一致）。' + #13#10 +
+      '如需最佳界面体验，请先安装 Microsoft Edge WebView2 Runtime 后重新运行本安装程序。',
+      mbInformation, MB_OK)
+end;

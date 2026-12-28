@@ -108,6 +108,7 @@ from monitor_tool.app_helpers import (
     _startup_wps_missing,
     _tooltip,
 )
+from monitor_tool.utils.applog import app_logger
 
 
 def _geometry_size_ok(geom: str, min_w: int, min_h: int) -> bool:
@@ -2678,7 +2679,7 @@ class App:
         except Exception as e:
             err = e
             _log_thread_exc("run", e)
-            print(f"运行异常：{e}")
+            app_logger.info(f"运行异常：{e}")
             # 【2026-09-06 审查 P0-1】宏失败但前若干轮已落盘时，run_core 把
             # RunResult 挂在异常上带回——部分成功的轮次信息不能因报错而丢。
             _result = getattr(e, "run_result", None)

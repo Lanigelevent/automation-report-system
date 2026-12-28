@@ -43,9 +43,10 @@ if _PARENT not in sys.path:
     sys.path.insert(0, _PARENT)
 
 import openpyxl  # noqa: E402
-from monitor_tool.core.template_recog import detect_data_sheets  # noqa: E402
-from monitor_tool.core.macro_patch import _save_xlsm_preserve_macro  # noqa: E402
+
 from monitor_tool.core.constants import SWITCH_KEYWORD  # noqa: E402
+from monitor_tool.core.macro_patch import _save_xlsm_preserve_macro  # noqa: E402
+from monitor_tool.core.template_recog import detect_data_sheets  # noqa: E402
 
 SRC = os.path.join(_PARENT, "data", "fixtures", "_测试基准", "汇总表.xlsm")
 DST_OFF = os.path.join(_PARENT, "data", "fixtures", "_测试基准", "开关全关_RECOG.xlsm")

@@ -3,6 +3,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
 import { Button, Card, Chip, PageHeader, StateBlock } from '../components/ui'
+import { registerNavGuard } from '../hooks'
 import { api } from '../lib/api'
 import { errorMessage } from '../lib/errors'
 import { useToast } from '../toast'
@@ -232,6 +233,13 @@ export function Points({ data }: { data: AppData }) {
     return () => window.removeEventListener('beforeunload', guard)
   }, [edits])
 
+  /** 应用内改 hash 切页（侧栏 / 快捷键 / 后退）同样会卸载本页，必须先确认。 */
+  useEffect(() => {
+    if (!Object.keys(edits).length) return
+    return registerNavGuard(() =>
+      window.confirm('还有未保存的测点改动，离开本页会丢弃它们。确定继续吗？'))
+  }, [edits])
+
   const sheets = useMemo(() => payload?.sheets ?? [], [payload])
   const activeTab = Math.min(tab, Math.max(0, sheets.length - 1))
   const sheet = sheets[activeTab]
@@ -361,8 +369,12 @@ export function Points({ data }: { data: AppData }) {
       // 带模板名：多份汇总表导出的清单不会互相覆盖（原实现只有日期）。
       const safeName = templateName.replace(/[\\/:*?"<>|]/g, '_')
       a.download = `测点参数_${safeName}_${new Date().toISOString().slice(0, 10)}.csv`
+      // 挂到 DOM 再点（Firefox/部分 WebView 要求节点在文档里）；URL 延迟回收：
+      // 立即 revoke 可能中断 WebView2 的下载（与 Dashboard 导出口径一致）。
+      document.body.appendChild(a)
       a.click()
-      URL.revokeObjectURL(url)
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
       show(r.exists ? '已导出当前测点参数 CSV' : '当前没有逐点配置，导出的是空清单', 'ok')
     } catch (e) {
       show(errorMessage(e), 'error')
@@ -582,7 +594,7 @@ export function Points({ data }: { data: AppData }) {
                      onChange={(e) => setQuery(e.target.value)} />
             </div>
             <label className="flex items-center gap-1.5 t-caption">
-              <input type="checkbox" checked={onlyConfigured}
+              <input type="checkbox" className="h-6 w-6 accent-blue" checked={onlyConfigured}
                      onChange={(e) => setOnlyConfigured(e.target.checked)} />
               只看已配置
             </label>

@@ -15,10 +15,10 @@ A1/A2 的收益来自"把 N 次写触发 N 次增量重算压成 1 次"。这个
 
 跑法：`py -3 tests/bench_write_scaling.py`（约 30~60s，需真机 WPS，必须串行）
 """
+from __future__ import annotations
+
 NOT_IN_SUITES = ("基准脚本：量「逐格写 vs 数组写」随规模的成本比，用于确认批量化优势不随规模退化。"
                  "结论已记录（100/500/2000 格 ⇒ 98x/522x/1111x），无需每次回归重跑，故不进门禁。")
-
-from __future__ import annotations
 
 import os
 import sys
@@ -36,6 +36,7 @@ SIZES = (100, 500, 2000)
 def main():
     import pythoncom
     import win32com.client
+
     from monitor_tool.core.com_support import ensure_late_binding
 
     ensure_late_binding()

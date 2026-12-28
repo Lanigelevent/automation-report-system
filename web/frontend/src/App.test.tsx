@@ -128,6 +128,7 @@ interface TaskDetailProps {
   onNavigate: (r: string) => void
   onChanged: () => void
   onRetry: (task: Task) => void
+  onBatchRerun?: (tasks: Task[]) => void | Promise<void>
   setActionBar: (cfg: ActionBarConfig | null) => void
 }
 
@@ -226,7 +227,7 @@ function ImportDataStub({
   )
 }
 
-function TaskDetailStub({ taskId, data, onNavigate, onChanged, onRetry, setActionBar }: TaskDetailProps) {
+function TaskDetailStub({ taskId, data, onNavigate, onChanged, onRetry, onBatchRerun, setActionBar }: TaskDetailProps) {
   // 「原任务」：批次取当前数据里的第一条（这样"批次还在/已删"两种夹具都造得出来），
   // 标题与运行参数固定为**当初那一次**的值 —— 与当前设置刻意不同，好分辨取的是哪一套。
   const task = makeTask({
@@ -236,11 +237,19 @@ function TaskDetailStub({ taskId, data, onNavigate, onChanged, onRetry, setActio
     templateId: 'tpl-original',
     runParams: OLD_RUN_PARAMS,
   })
+  const task2 = makeTask({
+    id: 'k-old-2',
+    datasetId: data.datasets[0]?.id ?? 'd-gone',
+    title: '十一月报表',
+    templateId: 'tpl-original',
+    runParams: OLD_RUN_PARAMS,
+  })
   return (
     <section aria-label="任务详情页面">
       <p>{`页面数据·任务：${taskId ?? '无'}`}</p>
       <DataPanel data={data} />
       <button onClick={() => onRetry(task)}>重新执行原任务</button>
+      <button onClick={() => void onBatchRerun?.([task, task2])}>批量重跑原任务</button>
       <button onClick={() => onChanged()}>刷新任务数据</button>
       <button onClick={() => setActionBar({ label: '重新执行', onClick: noop })}>挂载操作栏</button>
       <button onClick={() => onNavigate('home')}>跳转工作台</button>
@@ -1061,6 +1070,39 @@ describe('批量生成（多选批次逐个提交）', () => {
 // --------------------------------------------------------------------------- //
 // 6. 全局动作：重新执行（TaskDetail 的 onRetry）
 // --------------------------------------------------------------------------- //
+describe('任务列表批量重跑（C-6）', () => {
+  it('逐个新建并复用原模板/数据批次/运行参数', async () => {
+    const user = userEvent.setup()
+    await renderTask('#/task')
+    mocked.createTask.mockClear()
+
+    await user.click(screen.getByRole('button', { name: '批量重跑原任务' }))
+
+    await waitFor(() => expect(mocked.createTask).toHaveBeenCalledTimes(2))
+    expect(mocked.createTask).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      datasetId: 'd1', title: '十月报表', templateId: 'tpl-original', rounds: 7,
+    }))
+    expect(mocked.createTask).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      datasetId: 'd1', title: '十一月报表', templateId: 'tpl-original', rounds: 7,
+    }))
+    await waitFor(() => expect(toastText()).toContain('已提交 2 个重跑任务'))
+  })
+
+  it('遇 409 停止后续提交并如实报告已受理数量', async () => {
+    const user = userEvent.setup()
+    mocked.createTask
+      .mockResolvedValueOnce(makeTask({ id: 'k-new', status: 'queued', progress: 0 }))
+      .mockRejectedValueOnce(new ApiError('同时只能执行一个任务', 409))
+    await renderTask('#/task')
+
+    await user.click(screen.getByRole('button', { name: '批量重跑原任务' }))
+
+    await waitFor(() => expect(toastText()).toContain('已提交 1/2 个重跑任务'))
+    expect(mocked.createTask).toHaveBeenCalledTimes(2)
+    expect(toastText()).toContain('同时只能执行一个任务')
+  })
+})
+
 describe('重新执行原任务', () => {
   it('复现的是**原任务**的标题/模板/运行参数，而不是当前设置', async () => {
     const user = userEvent.setup()

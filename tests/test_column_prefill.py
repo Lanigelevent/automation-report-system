@@ -35,6 +35,7 @@ for _p in (_ROOT, os.path.join(_ROOT, "src"), _HERE):
 from monitor_tool.core import column_prefill as cp  # noqa: E402
 from monitor_tool.core import sampling  # noqa: E402
 
+
 # --------------------------------------------------------------------------- #
 # 假 COM：只实现本模块与 A 层用到的几个口子
 # --------------------------------------------------------------------------- #
@@ -723,3 +724,78 @@ def test_base_column_works_with_exactly_two_date_columns():
     """恰好两列日期时也要给基值（`len(run) >= 2` 写成 `> 2` 会让增量族退化成累计）。"""
     ws = _FakeWs({(1, 1): "点号", (1, 2): 44047, (1, 3): 44048}, {}, ncol=10, nrow=6)
     assert cp.base_column_of(ws, 3) == 2
+
+# --------------------------------------------------------------------------- #
+# ⑨ A-1 目标形态：生成列为空且上期有值 ⇒ 沿用上期值（与宏预填兜底同口径）
+# --------------------------------------------------------------------------- #
+def test_carry_previous_when_generated_cell_empty(monkeypatch):
+    """合成目标形态：生成列为空、上一期有值 ⇒ 新列沿用上期值（覆盖范围两轨一致）。"""
+    monkeypatch.setattr(cp, "B_LAYER_PREFILL_ENABLED", True)
+    ws = _monitor_ws(formula_rows=(2,), lz=(1.0,))
+    # 三行都是有效数据行（点号）；行 3 生成列为空、上一期有值
+    ws.values.update({(2, 1): "A1", (3, 1): "A2", (4, 1): "A3", (3, BASE_COL): 7.5})
+    rep = cp.fill_new_column(ws, SHEET, TARGET_COL, seed=SEED)
+    assert rep.ok, rep.summary()
+    assert rep.carried == 1, "应记录沿用上期值 1 格：%s" % rep.summary()
+    assert rep.written == 2, "行 2 抽样 + 行 3 沿用上期值：%s" % rep.summary()
+    assert ws.values.get((3, TARGET_COL)) == 7.5
+    assert ws.values.get((4, TARGET_COL)) is None, "上期也为空的行不得写值"
+    assert ws.formulas.get((2, SOURCE_COL), "").startswith("="), "生成列公式不得被改"
+
+
+def test_carry_previous_non_numeric_refuses(monkeypatch):
+    """沿用上期值但上期是非数值 ⇒ fail-closed 拒绝写（不写半截、不猜）。"""
+    monkeypatch.setattr(cp, "B_LAYER_PREFILL_ENABLED", True)
+    ws = _monitor_ws(formula_rows=(2,), lz=(1.0,))
+    ws.values.update({(2, 1): "A1", (3, 1): "A2", (4, 1): "A3", (3, BASE_COL): "坏值"})
+    rep = cp.fill_new_column(ws, SHEET, TARGET_COL, seed=SEED)
+    assert not rep.ok and rep.written == 0
+    assert "非数值" in (rep.error or "")
+    assert ws.values.get((3, TARGET_COL)) is None
+
+
+def test_carry_helper_boundaries_and_fail_closed(monkeypatch):
+    """沿用上期值辅助：base_col=0 / 小表 / 读不到源列或上一期列 均按预期处理。"""
+    # base_col=0 ⇒ 不启用沿用（直接空，且不得读列）
+    ws = _monitor_ws(formula_rows=(2,), lz=(1.0,))
+    ws.values.update({(2, 1): "A1", (3, 1): "A2", (3, BASE_COL): 7.5})
+    orig_com_col = cp.sampling_plan._com_col
+
+    def _must_not_read(*_a, **_k):
+        raise AssertionError("base_col=0 不得读列")
+
+    monkeypatch.setattr(cp.sampling_plan, "_com_col", _must_not_read)
+    assert cp._carry_previous_cells(ws, SHEET, SOURCE_COL, TARGET_COL, 0, {2}) == ([], None)
+    monkeypatch.setattr(cp.sampling_plan, "_com_col", orig_com_col)
+
+    # 小表 nrow=2：行 2 生成列为空、上一期有值 ⇒ 仍能沿用
+    small = _FakeWs({(1, 1): "点号", (1, 2): 44047, (1, 3): 44048,
+                     (1, 4): 44049, (1, 5): 44050,
+                     (2, 1): "A1", (2, 4): 7.5}, {}, ncol=10, nrow=2)
+    cells, err = cp._carry_previous_cells(small, SHEET, SOURCE_COL, TARGET_COL, BASE_COL, set())
+    assert err is None and len(cells) == 1 and cells[0].value == 7.5
+
+    # UsedRange.Row/Count 缺失按 1 兜底（不崩）
+    class _Used:
+        Row = None
+        Columns = type("C", (), {"Count": 10})()
+        Rows = type("R", (), {"Count": None})()
+
+    class _Ws2(_FakeWs):
+        @property
+        def UsedRange(self):
+            return _Used()
+
+    ws2 = _Ws2({}, {}, ncol=10, nrow=2)
+    assert cp._carry_previous_cells(ws2, SHEET, SOURCE_COL, TARGET_COL, BASE_COL, set()) == ([], None)
+
+    # 源列读失败 ⇒ fail-closed 返回错误
+    class _FailSource(_FakeWs):
+        def Range(self, *args):
+            if len(args) == 2 and getattr(args[0], "_col", None) == SOURCE_COL:
+                raise RuntimeError("读不到源列")
+            return super().Range(*args)
+
+    bad = _FailSource({(1, 1): "点号", (2, 1): "A1", (2, 4): 7.5}, {}, ncol=10, nrow=2)
+    cells, err = cp._carry_previous_cells(bad, SHEET, SOURCE_COL, TARGET_COL, BASE_COL, set())
+    assert cells is None and "读取生成列/上一期列失败" in (err or "")

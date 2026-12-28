@@ -7,6 +7,8 @@ import os
 import sys
 from pathlib import Path
 
+from monitor_tool.utils.applog import app_logger
+
 # 【2026-09-06 P2-6】可写性探测缓存与 %LOCALAPPDATA% 回退：exe 放进 Program Files
 # 等不可写目录时，其旁的 backups/logs/config 会全部静默失效——此前无任何回退。
 _DIR_OK_CACHE: dict[str, bool] = {}
@@ -95,7 +97,7 @@ def _resolve_base_dir() -> str:
             # 同理不得用 print：exe 形态 console=False，print 不可达，等于没留痕。
             with contextlib.suppress(OSError):
                 os.makedirs(fb, exist_ok=True)
-            print(f"! exe 所在目录不可写（{d}），数据目录（backups/logs/config）已回退到：{fb}")
+            app_logger.info(f"! exe 所在目录不可写（{d}），数据目录（backups/logs/config）已回退到：{fb}")
             d = fb
         _BASE_DIR_CACHE = d
         return _BASE_DIR_CACHE

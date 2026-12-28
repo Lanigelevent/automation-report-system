@@ -61,6 +61,7 @@ from monitor_tool.core.sampling_wiring import (
     date_run_columns_of,
     sampling_source_column_of,
 )
+from monitor_tool.core.sheet_profile import _is_empty
 
 #: **默认关**（阶段纪律：新路径一律有开关，默认走现路径；回退是一行开关）。
 #:
@@ -82,6 +83,8 @@ class PrefillReport:
     written: int = 0
     #: 跳过的格与原因（**不静默**）。
     skipped: list[tuple[str, str, str]] = field(default_factory=list)
+    #: 其中「生成列为空且上期有值 ⇒ 沿用上期值」的格数（与宏预填兜底同口径）。
+    carried: int = 0
     #: 失败原因（``None`` = 成功）。
     error: str | None = None
     #: 该表是否为**双块表**（A 列有「方向」标签）—— ⚠ 不是「被拒」的同义词，见 fill_new_column。
@@ -98,7 +101,8 @@ class PrefillReport:
             return "B 层填值：未启用（开关关闭）"
         if self.error:
             return "B 层填值：**失败**（%s）" % self.error
-        return "B 层填值：写入 %d 格（逐格校验通过）" % self.written
+        extra = "，其中沿用上期值 %d 格" % self.carried if self.carried else ""
+        return "B 层填值：写入 %d 格（逐格校验通过）%s" % (self.written, extra)
 
 
 def base_column_of(ws: Any, target_col: int) -> int:
@@ -119,6 +123,46 @@ def base_column_of(ws: Any, target_col: int) -> int:
     if len(run) >= 2 and int(run[-2]) == int(target_col) - 1:
         return int(target_col) - 1
     return 0
+
+
+def _carry_previous_cells(ws: Any, sheet: str, source_col: int, target_col: int,
+                          base_col: int, planned_rows: set[int]):
+    """生成列为空且上一期有值的行 ⇒ 沿用上期值（与宏 ``_mfPrefillFromPreviousDate`` 同口径）。
+
+    返回 ``(cells, error)``；cells 追加进 ``SamplingPlan.cells`` 走同一套写值/校验。
+    """
+    if base_col <= 0:
+        return [], None
+    try:
+        used = ws.UsedRange
+        nrow = (used.Row or 1) + (used.Rows.Count or 1) - 1
+    except Exception as exc:  # noqa: BLE001 - 读不到 ⇒ fail-closed
+        return None, "读取 UsedRange 失败：%r" % (exc,)
+    if nrow < 2:
+        return [], None
+    src = sampling_plan._com_col(ws, source_col, nrow, "Value2")
+    prev = sampling_plan._com_col(ws, base_col, nrow, "Value2")
+    if src is None or prev is None:
+        return None, "读取生成列/上一期列失败（沿用上期值无法判定）"
+    rows = sampling_plan._effective_data_rows(ws, nrow, target_col, {})
+    out = []
+    for r in range(2, nrow + 1):
+        if r in planned_rows:
+            continue
+        if rows is not None and r not in rows:
+            continue
+        if not _is_empty(src.get(r)):
+            continue
+        pv = prev.get(r)
+        if _is_empty(pv):
+            continue
+        if isinstance(pv, bool) or not isinstance(pv, (int, float)):
+            return None, "沿用上期值遇到非数值（第 %d 行 %r）⇒ 拒绝写" % (r, pv)
+        out.append(sampling_plan.SamplingCellPlan(
+            sheet=sheet, cell=sampling_plan.cell_ref(r, target_col), row=r,
+            col=target_col, formula="", shape="沿用上期值", value=float(pv),
+            source_col=source_col))
+    return out, None
 
 
 def fill_new_column(ws: Any, sheet: str, target_col: int, *, seed: str,
@@ -182,6 +226,15 @@ def fill_new_column(ws: Any, sheet: str, target_col: int, *, seed: str,
                      % (len(plan.skipped),
                         "；".join("%s %s" % (c, why) for _s, c, why in plan.skipped[:3])))
         return rep
+    planned = {int(c.row) for c in plan.cells}
+    carry, carry_err = _carry_previous_cells(ws, sheet, int(source), int(target_col),
+                                             int(base or 0), planned)
+    if carry_err:
+        rep.error = carry_err
+        return rep
+    if carry:
+        plan.cells.extend(carry)
+        plan.shapes["沿用上期值"] = len(carry)
     if not plan.cells:
         rep.error = "计划里一格都没有（生成列没有可算的抽样格）⇒ 拒绝写"
         return rep
@@ -190,6 +243,8 @@ def fill_new_column(ws: Any, sheet: str, target_col: int, *, seed: str,
     rep.written = res.written
     rep.skipped.extend(res.skipped)
     rep.error = res.error
+    if res.error is None:
+        rep.carried = len(carry)
     return rep
 
 

@@ -50,6 +50,8 @@ except Exception:
 
 # 窗口枚举/控件点击基础设施来自 wps_window（避免重复实现 Win32 交互）。
 # COM 安全包装来自 wps_com（export_pdf_via_com 复用其重试/清弹窗逻辑 + 渲染常量）。
+from monitor_tool.utils.applog import app_logger
+
 from .wps_com import XL_QUALITY_STANDARD, XL_TYPE_PDF, _safe_com_op
 
 # 【2026-09-05 架构债 P1-6 / ADR-4 补齐】PDF 导出特征的单源是 wps_registry 的
@@ -383,7 +385,7 @@ def _click_export_button_fallback(hwnd, auto):
                     cx = (r.left + r.right) // 2
                     cy = (r.top + r.bottom) // 2
                     if _win_click(cx, cy) or _safe_auto_click(auto, cx, cy):
-                        print(f"已通过几何兜底（右下按钮，控件名={cand[-1][2]!r}）点击导出按钮。")
+                        app_logger.info(f"已通过几何兜底（右下按钮，控件名={cand[-1][2]!r}）点击导出按钮。")
                         return True
     # B 类：键盘兜底失败 → 进入坐标兜底。
     with contextlib.suppress(Exception):
@@ -392,7 +394,7 @@ def _click_export_button_fallback(hwnd, auto):
         win32api.keybd_event(0x0D, 0, 0, 0)
         _ssleep(0.05)
         win32api.keybd_event(0x0D, 0, win32con.KEYEVENTF_KEYUP, 0)
-        print("已通过键盘（Enter）触发导出按钮。")
+        app_logger.info("已通过键盘（Enter）触发导出按钮。")
         return True
     # B 类：坐标兜底失败 → 返回 False（全部兜底均未成功，如实上抛）。
     with contextlib.suppress(Exception):
@@ -402,7 +404,7 @@ def _click_export_button_fallback(hwnd, auto):
         _bring_to_front(hwnd)
         _ssleep(0.2)
         if _safe_auto_click(auto, cx, cy) or _win_click(cx, cy):
-            print("已通过坐标兜底（对话框右下）点击导出按钮。")
+            app_logger.info("已通过坐标兜底（对话框右下）点击导出按钮。")
             return True
     return False
 
@@ -461,14 +463,14 @@ def _click_export_button_via_uia(dlg, timeout=EXPORT_BTN_TIMEOUT):
                 btn_via = "递归"
         if btn is not None:
             if _try_click(btn, auto):
-                print(f"已通过 UIA（{btn_via}）点击导出按钮。")
+                app_logger.info(f"已通过 UIA（{btn_via}）点击导出按钮。")
                 return True
             return False
         if not waited_once:
-            print("对话框已打开，等待内部「开始输出」按钮就绪（Qt 加载中）...")
+            app_logger.info("对话框已打开，等待内部「开始输出」按钮就绪（Qt 加载中）...")
             waited_once = True
         _ssleep(0.15)
-    print("UIA 按名查找按钮超时，启用兜底方案...")
+    app_logger.info("UIA 按名查找按钮超时，启用兜底方案...")
     try:
         hwnd2 = getattr(dlg, "NativeWindowHandle", None)
     except Exception:
@@ -509,12 +511,12 @@ def _dismiss_dialog_via_uia(keywords, main_hwnd=None, pid_set=None):
             with contextlib.suppress(Exception):
                 wh = int(getattr(w, "NativeWindowHandle", 0) or 0)
             if not _hwnd_in_scope(wh, pid_set, main_hwnd):
-                print(f"[UIA] 跳过非本次会话窗口（防跨应用误操作）：{name}")
+                app_logger.info(f"[UIA] 跳过非本次会话窗口（防跨应用误操作）：{name}")
                 continue
             b = _walk_find_button(w, button_names)
             if b is not None:
                 _try_click(b, auto)
-                print(f"UIA 已关闭对话框：{name}")
+                app_logger.info(f"UIA 已关闭对话框：{name}")
                 return True
     hwnd = _find_dialog_hwnd_by_title(keywords, pid_set=pid_set, main_hwnd=main_hwnd)
     if hwnd is not None:
@@ -523,7 +525,7 @@ def _dismiss_dialog_via_uia(keywords, main_hwnd=None, pid_set=None):
             b = _walk_find_button(ctrl, button_names)
             if b is not None:
                 _try_click(b, auto)
-                print(f"UIA（Win32 兜底）已关闭对话框 hwnd=0x{hwnd:08X}")
+                app_logger.info(f"UIA（Win32 兜底）已关闭对话框 hwnd=0x{hwnd:08X}")
                 return True
         # A 类：已按标题确认存在「完成/成功」类模态框，却连发一次回车都做不到
         # ⇒ 对话框**留在屏幕上**。两个调用方（export_pdf_via_wps_ui 收尾、
@@ -536,7 +538,7 @@ def _dismiss_dialog_via_uia(keywords, main_hwnd=None, pid_set=None):
             win32api.keybd_event(0x0D, 0, 0, 0)
             _ssleep(0.05)
             win32api.keybd_event(0x0D, 0, win32con.KEYEVENTF_KEYUP, 0)
-            print(f"键盘（Enter）已关闭对话框 hwnd=0x{hwnd:08X}")
+            app_logger.info(f"键盘（Enter）已关闭对话框 hwnd=0x{hwnd:08X}")
             return True
         except Exception as exc:
             _disk_log(f"! [pdf] 回车兜底关闭对话框失败（弹窗将残留，后续 COM 调用可能被拒）："
@@ -769,7 +771,7 @@ def _close_wps_export_dialogs():
             # 2026-10-15（S14 留痕）：原先 except pass——关闭失败意味着导出
             # 对话框残留，后续 Save/导出被拒时难归因。与 wps_com._safe_com_op
             # 同范式：print 异常 repr，行为不变。
-            print(f"[导出对话框] PostMessage(WM_CLOSE) 失败：{exc!r} hwnd={hwnd}")
+            app_logger.info(f"[导出对话框] PostMessage(WM_CLOSE) 失败：{exc!r} hwnd={hwnd}")
         _ssleep(0.4)
         try:
             if win32gui.IsWindow(hwnd) and win32gui.IsWindowVisible(hwnd):
@@ -779,7 +781,7 @@ def _close_wps_export_dialogs():
                 win32api.keybd_event(0x0D, 0, win32con.KEYEVENTF_KEYUP, 0)
         except Exception as exc:
             # 同上：回车兜底失败原先无痕——窗口仍在 = 导出流程可能卡住。
-            print(f"[导出对话框] 回车兜底失败：{exc!r} hwnd={hwnd}")
+            app_logger.info(f"[导出对话框] 回车兜底失败：{exc!r} hwnd={hwnd}")
         _ssleep(0.3)
     return len(seen)
 
@@ -799,14 +801,14 @@ def export_pdf_via_wps_ui(app, main_hwnd, pid_set, pdf_path, wb_target):
     try:
         check_pdf_upgrade_warning()
     except Exception as e:
-        print(f"[WPS PDF 特征自检] 跳过（自检失败不影响导出）：{e!r}")
+        app_logger.info(f"[WPS PDF 特征自检] 跳过（自检失败不影响导出）：{e!r}")
 
     if os.path.exists(pdf_path):
         try:
             os.remove(pdf_path)
-            print(f"已删除旧 PDF：{pdf_path}")
+            app_logger.info(f"已删除旧 PDF：{pdf_path}")
         except Exception as e:
-            print(f"删除旧 PDF 失败（可能被占用，继续尝试）：{e}")
+            app_logger.info(f"删除旧 PDF 失败（可能被占用，继续尝试）：{e}")
 
     # 确保要导出的工作簿为当前活动窗口，避免导错文件
     if wb_target is not None:
@@ -827,7 +829,7 @@ def export_pdf_via_wps_ui(app, main_hwnd, pid_set, pdf_path, wb_target):
     _open_export_dialog(main_hwnd)
     dlg = _wait_export_dialog(EXPORT_OPEN_TIMEOUT)
     if dlg is None:
-        print("首次打开「输出为PDF」对话框失败，重试一次...")
+        app_logger.info("首次打开「输出为PDF」对话框失败，重试一次...")
         _open_export_dialog(main_hwnd)
         dlg = _wait_export_dialog(EXPORT_OPEN_TIMEOUT)
     if dlg is None:
@@ -835,7 +837,7 @@ def export_pdf_via_wps_ui(app, main_hwnd, pid_set, pdf_path, wb_target):
         raise RuntimeError("未能打开/识别 WPS「输出为PDF」对话框。请确认 uiautomation 已安装，"
                            "且 WPS 弹窗确实已出现（标题仍为“输出为PDF”）。")
 
-    print("已打开 WPS「输出为PDF」对话框，准备点击导出按钮...")
+    app_logger.info("已打开 WPS「输出为PDF」对话框，准备点击导出按钮...")
 
     # 2. 精准点击“开始输出/确认输出”按钮（位置取自按钮自身矩形）
     clicked = _click_export_button_via_uia(dlg)
@@ -843,7 +845,7 @@ def export_pdf_via_wps_ui(app, main_hwnd, pid_set, pdf_path, wb_target):
         for label in GENERATE_BUTTON_NAMES:
             if _click_button_by_label(dlg, label):
                 clicked = True
-                print(f"（Win32 回退）点击导出按钮：{label}")
+                app_logger.info(f"（Win32 回退）点击导出按钮：{label}")
                 break
     if not clicked:
         raise RuntimeError("未能定位到 WPS「输出为PDF」的“开始输出”按钮（UIA 与 Win32 均失败）。"
@@ -858,7 +860,7 @@ def export_pdf_via_wps_ui(app, main_hwnd, pid_set, pdf_path, wb_target):
         _dismiss_dialog_via_uia(COMPLETION_DIALOG_TITLES,
                                 main_hwnd=main_hwnd, pid_set=pid_set)
         if _is_valid_pdf(pdf_path):
-            print(f"PDF 已生成且校验通过：{pdf_path}")
+            app_logger.info(f"PDF 已生成且校验通过：{pdf_path}")
             result = pdf_path
             break
         found = _find_new_pdf(start_time, pdf_path)
@@ -869,11 +871,11 @@ def export_pdf_via_wps_ui(app, main_hwnd, pid_set, pdf_path, wb_target):
                 if os.path.exists(pdf_path):
                     os.remove(pdf_path)
                 shutil.move(found, pdf_path)
-                print(f"已将 PDF 移动到预期路径：{pdf_path}")
+                app_logger.info(f"已将 PDF 移动到预期路径：{pdf_path}")
                 result = pdf_path
                 break
             except Exception as e:
-                print(f"PDF 移动失败：{e}")
+                app_logger.info(f"PDF 移动失败：{e}")
         _ssleep(0.5)
 
     if result is None:
@@ -886,7 +888,7 @@ def export_pdf_via_wps_ui(app, main_hwnd, pid_set, pdf_path, wb_target):
     # 【2026-09-05 P0】限定在本会话 WPS 进程内清弹窗（防跨应用误操作）
     _dismiss_dialog_via_uia(COMPLETION_DIALOG_TITLES,
                             main_hwnd=main_hwnd, pid_set=pid_set)
-    print("已确认 PDF 生成并完成弹窗清理。")
+    app_logger.info("已确认 PDF 生成并完成弹窗清理。")
     return result
 
 
@@ -915,9 +917,9 @@ def export_pdf_via_com(app, main_hwnd, pid_set, pdf_path, wb_target):
     if os.path.exists(pdf_path):
         try:
             os.remove(pdf_path)
-            print(f"已删除旧 PDF：{pdf_path}")
+            app_logger.info(f"已删除旧 PDF：{pdf_path}")
         except Exception as e:
-            print(f"删除旧 PDF 失败（可能被占用，继续尝试）：{e}")
+            app_logger.info(f"删除旧 PDF 失败（可能被占用，继续尝试）：{e}")
 
     # 确保导出目标为活动工作簿，避免导到别的文件上
     if wb_target is not None:
@@ -953,5 +955,5 @@ def export_pdf_via_com(app, main_hwnd, pid_set, pdf_path, wb_target):
 
     if _wait_pdf_stable(pdf_path) is False:
         _disk_log("! [pdf] 落盘稳定判据未在超时内成立（文件可能未写完）：%s\n" % pdf_path)
-    print(f"COM 直出 PDF 完成（无对话框）：{pdf_path}")
+    app_logger.info(f"COM 直出 PDF 完成（无对话框）：{pdf_path}")
     return pdf_path

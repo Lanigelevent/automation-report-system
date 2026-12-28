@@ -29,7 +29,9 @@ HEAD 净检出上跑 CI 原样命令（`py -3` + ruff 0.16.2）报 1 条 F401
 再做三条判别力自检，钉死"断言不是恒真"：
   · 扫到的文件数必须 ≥ 一个下限（否则 include 写空了也是绿）；
   · 每个交付根目录都必须有文件被扫到；
-  · `tests/` 下的文件**必须不被** include 覆盖（证明这不是"什么都匹配"）。
+  · `tests/` 与 `tools/` 下的文件**必须被** include 覆盖（A-37 · WP-06，2026-12-28 起由反向断言翻转：
+    此前写「tests 不纳入」，于是 tests/tools 只有 pre-commit 拦三个规则，死变量 / 重名 / 坏格式串没人看）；
+  · `tools/bin/`（外部工具落点，不入库）**必须被** pyproject 显式排除，且不得被扫到（证明这不是"什么都匹配"）。
 
 运行： py -3 tests/test_gate_coverage.py
 
@@ -67,9 +69,12 @@ try:
 except ImportError:  # pragma: no cover - py<3.11
     tomllib = None
 
-# 交付物实际包含 Python 的顶层目录。
+# 交付物 + 测试/工具脚本实际包含 Python 的顶层目录（tests / tools 自 A-37 · WP-06 起）。
 # ⚠ 新增这样一个目录时，必须同步加进本列表 **并且** 加进 pyproject 的 ruff include。
-SHIPPED_ROOTS = ("src", "web")
+SHIPPED_ROOTS = ("src", "web", "tests", "tools")
+
+# 落在这些前缀下的文件按 pyproject 的 extend-exclude 排除（现值只有 tools/bin：外部工具落点）。
+# 现取而不写死：写死就会和 pyproject 漂移。
 
 # 分发/缓存目录，不属于"随交付物发布的源码"（与 ruff 内置默认 exclude 口径一致）
 SKIP_PARTS = {".venv", "node_modules", "__pycache__", ".data", ".ruff_cache", "build", "dist"}
@@ -104,12 +109,12 @@ def _is_test_path(abs_path, root):
     return any(seg in _TEST_DIR_PARTS for seg in parts[:-1])
 
 
-def _read_ruff_include():
-    """读取 [tool.ruff] include；缺失即视为**没有扫描范围**（而非默认全扫）。"""
+def _read_ruff_list(key):
+    """读取 [tool.ruff] 里的列表项（include / extend-exclude）；缺失即视为空（而非默认全扫）。"""
     with open(_PYPROJECT, encoding="utf-8") as fh:
         text = fh.read()
     if tomllib is None:                      # 兜底：极简解析，够本项目用
-        inc, in_sec = [], False
+        got, in_sec = [], False
         for line in text.splitlines():
             s = line.strip()
             if s.startswith("[tool.ruff]"):
@@ -117,14 +122,29 @@ def _read_ruff_include():
                 continue
             if s.startswith("[") and in_sec:
                 break
-            if in_sec and s.startswith("include"):
+            if in_sec and s.startswith(key + " ") or (in_sec and s.startswith(key + "=")):
                 body = s.split("=", 1)[1].strip()
                 if body.startswith("[") and body.endswith("]"):
-                    inc = [x.strip().strip('"').strip("'")
+                    got = [x.strip().strip('"').strip("'")
                            for x in body[1:-1].split(",") if x.strip()]
-        return inc
+        return got
     cfg = tomllib.loads(text)
-    return list(cfg.get("tool", {}).get("ruff", {}).get("include") or [])
+    return list(cfg.get("tool", {}).get("ruff", {}).get(key) or [])
+
+
+def _read_ruff_include():
+    """include：没有它就是**没有扫描范围**（g1 会红）。"""
+    return _read_ruff_list("include")
+
+
+def _read_ruff_excludes():
+    """extend-exclude：目录前缀（posix 风格）。"""
+    return [x.replace("\\", "/").rstrip("/") for x in _read_ruff_list("extend-exclude")]
+
+
+def _is_excluded(rel_posix, excludes):
+    """路径是否落在某个排除前缀之下（目录语义：``tools/bin`` 排除它里面的一切）。"""
+    return any(rel_posix == x or rel_posix.startswith(x + "/") for x in excludes)
 
 
 def _scan(patterns):
@@ -133,13 +153,17 @@ def _scan(patterns):
     用 glob 的 `**`（零层或多层目录都匹配）对齐 ruff 的 globset 语义，
     并同步剔掉缓存/分发目录 —— 与 ruff 内置默认 exclude 的口径一致。
     """
+    excludes = _read_ruff_excludes()
     out = set()
     for pat in patterns:
         for hit in glob.glob(pat, root_dir=_ROOT, recursive=True):
-            parts = hit.replace("\\", "/").split("/")
+            rel = hit.replace("\\", "/")
+            parts = rel.split("/")
             if SKIP_PARTS & set(parts):
                 continue
-            out.add(hit.replace("\\", "/"))
+            if _is_excluded(rel, excludes):
+                continue
+            out.add(rel)
     return out
 
 
@@ -149,6 +173,7 @@ def test_g1_shipped_python_fully_covered():
     assert include, "pyproject.toml 有 [tool.ruff] include"   # 缺失=门禁没有扫描范围
 
     scanned = _scan(include)
+    excludes = _read_ruff_excludes()
     on_disk, missing_roots = set(), []
     for root in SHIPPED_ROOTS:
         base = os.path.join(_ROOT, root)
@@ -162,6 +187,8 @@ def test_g1_shipped_python_fully_covered():
                     continue
                 rel = os.path.relpath(os.path.join(dirpath, fn), _ROOT).replace("\\", "/")
                 if SKIP_PARTS & set(rel.split("/")):
+                    continue
+                if _is_excluded(rel, excludes):
                     continue
                 on_disk.add(rel)
 
@@ -184,14 +211,18 @@ def test_g2b_every_shipped_root_covered():
     assert not absent, "每个交付根目录都被覆盖"                 # 局部 absent 带未覆盖根
 
 
-def test_g2c_tests_not_included():
-    """g2c：`tests/` 下的文件**必须不被** include 覆盖（证明这不是"什么都匹配"）。
+def test_g2c_tests_and_tools_included_and_tools_bin_excluded():
+    """g2c：`tests/` 与 `tools/` **必须被** include 覆盖；`tools/bin/` **必须被**显式排除且扫不到。
 
-    PASS 文案（迁移前 `_ok` 记录）：tests/ 未纳入 ruff 范围（断言具备区分度）
+    2026-12-28（A-37 · WP-06）由反向断言翻转：原断言「tests/ 不纳入」是在证明 include 不是
+    "什么都匹配"；现在那一半改由 tools/bin 承担（它是第三方包源码，不是本仓代码）。
     """
     scanned = _scan(_read_ruff_include())
-    probe = "tests/run_all_tests.py"
-    assert probe not in scanned, "tests/ 不纳入 ruff 范围"      # 断言失去区分度
+    for probe in ("tests/run_all_tests.py", "tools/dev.py"):
+        assert probe in scanned, probe + " 必须落在 ruff 范围内"      # 断言失去区分度
+    excludes = _read_ruff_excludes()
+    assert "tools/bin" in excludes, "tools/bin 必须在 extend-exclude 里（外部工具落点，不是本仓代码）"
+    assert not any(p.startswith("tools/bin/") for p in scanned)
 
 
 def test_g3_ci_command_matches_assumption():
@@ -1017,6 +1048,7 @@ def test_wps_com_guard_probe_independent_of_prod_constants():
     探测会跟着失败 ⇒ 守卫把回归归类为"环境问题" ⇒ 静默放行。
     """
     import conftest as _cg
+
     from monitor_tool.core import constants as _c
     assert isinstance(_cg._PROG_IDS, tuple) and all(isinstance(x, str) for x in _cg._PROG_IDS)
     assert _cg._PROG_IDS is not _c.PROG_IDS, (

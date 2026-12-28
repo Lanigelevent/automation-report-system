@@ -671,6 +671,7 @@ def test_weather_judgement_detects_na_regression():
 def test_check_macro_current_detects_missing_new_markers(tmp_path):
     """缺**新**标记（如 ``[WEATHER-HISTORY-V1]``）的老模板 ⇒ 判据必须认出。"""
     import zipfile
+
     from monitor_tool.core.template_recog import check_macro_current
 
     p = tmp_path / "不是zip.xlsm"

@@ -9,29 +9,32 @@ export { ValidationPanel, ProgressPanel, ProgressRing, ResultSummaryBar, Timelin
 /* --------------------------------------------------------------------------- */
 /* 拖拽上传区                                                                     */
 /* --------------------------------------------------------------------------- */
-export function Dropzone({ onPick, onFiles }: { onPick: () => void; onFiles?: (files: FileList) => void }) {
+export function Dropzone({ onPick, onFiles, disabled = false }: {
+  onPick: () => void; onFiles?: (files: FileList) => void; disabled?: boolean
+}) {
   // 2026-10-04 R1 修复 F5：标题宣称「拖到这里」但此前无任何拖拽处理——拖文件上去
   // 是浏览器默认行为（部分情况直接导航打开该文件）。现实现 HTML5 拖放；
   // onDragOver 必须 preventDefault 才允许 drop。
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
-    if (!onFiles) return
+    if (disabled || !onFiles) return
     e.preventDefault()
     e.dataTransfer.dropEffect = 'copy'
   }
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    if (!onFiles) return
+    if (disabled || !onFiles) return
     e.preventDefault()
     if (e.dataTransfer.files.length) onFiles(e.dataTransfer.files)
   }
   return (
     <div
-      className="dropzone h-auto px-6 py-7 md:h-[188px] md:px-6 md:py-0"
+      aria-disabled={disabled || undefined}
+      className={`dropzone h-auto px-6 py-7 md:h-[188px] md:px-6 md:py-0${disabled ? ' pointer-events-none opacity-60' : ''}`}
       // 【2026-10-17 P1-2 · a11y 修复】原为 role="button" + tabIndex={0}，但内部
       // 还有一个真实的「选择文件」按钮 —— axe 判 `nested-interactive`（serious）：
       // 读屏/键盘用户会遇到"按钮里的按钮"，外层会把内层按钮的文字算进自己的可访问名，
       // 部分 AT 无法激活内层。现改为：外层只承担**鼠标**点击（无 role、不占 Tab 序），
       // 键盘可达性由内部真实按钮提供（少一次空 Tab，是改进而非回退）。
-      onClick={onPick}
+      onClick={disabled ? undefined : onPick}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     >
@@ -45,7 +48,7 @@ export function Dropzone({ onPick, onFiles }: { onPick: () => void; onFiles?: (f
       <div className="mt-1.5 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
         {/* 2026-09-25 审查：曾并排一个「从项目模板导入」，实际与「选择文件」共用同一
             文件选择器——标签承诺了不存在的功能。删除，只留真实可用的入口。 */}
-        <Button variant="primary" onClick={(e) => { e.stopPropagation(); onPick() }}>选择文件</Button>
+        <Button variant="primary" disabled={disabled} onClick={(e) => { e.stopPropagation(); onPick() }}>选择文件</Button>
       </div>
     </div>
   )

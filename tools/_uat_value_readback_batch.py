@@ -45,9 +45,9 @@ import argparse
 import json
 import os
 import subprocess
-from pathlib import Path
 import sys
 from datetime import datetime
+from pathlib import Path
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)

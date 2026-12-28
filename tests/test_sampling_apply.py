@@ -17,31 +17,13 @@
 ⚠ 本守卫用**假 COM**（不碰 WPS）：真机验证在 ``tests/verify_sampling_wiring.py``。
 """
 
-from __future__ import annotations
-
-import os
-import sys
-from typing import Any
-
-import pytest
-
-_HERE = os.path.dirname(os.path.abspath(__file__))
+from __future__ import annotationsimport osimport sysfrom typing import Anyimport pytest_HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
 for _p in (os.path.join(_ROOT, "src"), _ROOT):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from monitor_tool.core.sampling import CorrectionInfo  # noqa: E402
-from monitor_tool.core.sampling_apply import (  # noqa: E402
-    T2_SAMPLING_ENABLED,
-    T2_SAMPLING_SHEETS,
-    apply_sampling_plan,
-    sheet_allowed,
-)
-from monitor_tool.core.sampling_plan import SamplingCellPlan, SamplingPlan  # noqa: E402
-
-
-class _FakeCell:
+from monitor_tool.core.sampling import CorrectionInfo  # noqa: E402from monitor_tool.core.sampling_apply import (  # noqa: E402    T2_SAMPLING_ENABLED,    T2_SAMPLING_SHEETS,    apply_sampling_plan,    sheet_allowed,)from monitor_tool.core.sampling_plan import SamplingCellPlan, SamplingPlan  # noqa: E402class _FakeCell:
     """假 COM 单元格（记录被写过什么）。"""
 
     def __init__(self, row: int, col: int, book: "_FakeSheet") -> None:

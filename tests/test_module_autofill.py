@@ -735,6 +735,7 @@ def test_append_rows_dimension_covers_appended_columns(tmp_path):
 def test_read_entries_exact_single_limit_is_allowed(tmp_path, monkeypatch):
     """单件解压后恰好等于上限 ⇒ 允许（闸门是 `>` 不是 `>=`）。"""
     import zipfile as _zf
+
     from monitor_tool.core import zip_entries as _ze
 
     p = tmp_path / "exact.xlsm"
@@ -749,6 +750,7 @@ def test_read_entries_exact_single_limit_is_allowed(tmp_path, monkeypatch):
 def test_read_entries_exact_total_limit_is_allowed(tmp_path, monkeypatch):
     """整包合计恰好等于上限 ⇒ 允许；再多半字节就拒。"""
     import zipfile as _zf
+
     from monitor_tool.core import zip_entries as _ze
 
     p = tmp_path / "total.xlsm"
@@ -767,6 +769,7 @@ def test_read_entries_exact_total_limit_is_allowed(tmp_path, monkeypatch):
 def test_read_entries_exact_actual_length_is_allowed(tmp_path, monkeypatch):
     """读后复核也用 `>`：实际长度恰好等于上限不得误拒。"""
     import zipfile as _zf
+
     from monitor_tool.core import zip_entries as _ze
 
     p = tmp_path / "actual.xlsm"

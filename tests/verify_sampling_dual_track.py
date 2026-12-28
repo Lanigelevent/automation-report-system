@@ -82,18 +82,9 @@ for _p in (_ROOT, os.path.join(_ROOT, "src"), _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-import openpyxl  # noqa: E402
-
-from _wps_quiesce import quiesce_wps  # noqa: E402
-
 import _e2e_fixture as fx  # noqa: E402
-
-import monitor_tool.core.sampling_apply as _sap  # noqa: E402
-from monitor_tool.core.dual_track import (  # noqa: E402  （统计口径的**单源**）
-    stat_equivalent,
-    stat_verdict_stability,
-)
-from monitor_tool.core.run_core import RunConfig, run_core  # noqa: E402
+import openpyxl  # noqa: E402
+from _wps_quiesce import quiesce_wps  # noqa: E402
 
 # 结构判据与 A1 不变量：**复用** T1 双轨套件的同一份实现
 # （两处各写一份 ⇒ 口径漂移 ⇒ 本仓明令禁止）。
@@ -103,6 +94,13 @@ from verify_t1_dual_track import (  # noqa: E402
     _snapshot,
     _structural_diff,
 )
+
+import monitor_tool.core.sampling_apply as _sap  # noqa: E402
+from monitor_tool.core.dual_track import (  # noqa: E402  （统计口径的**单源**）
+    stat_equivalent,
+    stat_verdict_stability,
+)
+from monitor_tool.core.run_core import RunConfig, run_core  # noqa: E402
 
 MACRO = "一键合并执行"
 

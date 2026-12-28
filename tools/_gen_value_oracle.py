@@ -32,7 +32,10 @@ from typing import Any
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 from monitor_tool.core.limit_judge import (  # noqa: E402
-    LimitSpec, _predict_landed, _rule_correction, parse_limit_spec,
+    LimitSpec,
+    _predict_landed,
+    _rule_correction,
+    parse_limit_spec,
 )
 
 #: 种子化伪随机（与 `run_core._SEEDED_RAND` 同一形态，参数化 seed）

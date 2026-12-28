@@ -72,6 +72,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CI_REL = os.path.join(".gitea", "workflows", "ci.yml")
+BOOT_REL = os.path.join("tools", "ci_venv_bootstrap.py")
 LOCK_REL = "requirements.lock"
 VENV_REL = os.path.join("web", "backend", ".venv")
 
@@ -197,8 +198,13 @@ def interpreter_matches_venv(venv_dir: str) -> bool:
     return prefix == want or prefix.startswith(want + os.sep)
 
 
-def check_ci_installs(ci_text: str) -> list[str]:
-    """判据①：CI 里装 requirements 的命令必须用 lock + ``--require-hashes``。"""
+def check_ci_installs(ci_text: str, bootstrap_text: str = "") -> list[str]:
+    """判据①：CI 里装 requirements 的命令必须用 lock + ``--require-hashes``。
+
+    WP-08 起内部脚本下沉：CI 各 job 的内联安装改为调用 `tools/ci_venv_bootstrap.py`
+    （一处实现多处复用）。本判据同时审计该脚本的可执行字面量（引号形态，避免被
+    docstring 里的反引号说明满足）—— 旧内联形态仍逐块检查，两条路径都不许逃。
+    """
     problems: list[str] = []
     blocks = RE_INSTALL_BLOCK.findall(ci_text)
     checked = 0
@@ -216,6 +222,23 @@ def check_ci_installs(ci_text: str) -> list[str]:
             problems.append(
                 "CI 里有 pip install 装 requirements 但**缺 --require-hashes** ⇒ "
                 "锁里的 sha256 不会被校验")
+    if "ci_venv_bootstrap.py" in ci_text:
+        if not (bootstrap_text or "").strip():
+            problems.append(
+                "CI 调用 tools/ci_venv_bootstrap.py，但脚本不在场/为空 ⇒ "
+                "安装判据失去对象（不得读成通过）")
+        else:
+            if '"--require-hashes"' not in bootstrap_text:
+                problems.append(
+                    "tools/ci_venv_bootstrap.py 的 pip install **缺 \"--require-hashes\"** ⇒ "
+                    "锁里的 sha256 不会被校验")
+            if '"requirements.lock"' not in bootstrap_text:
+                problems.append(
+                    "tools/ci_venv_bootstrap.py 安装目标不是 \"requirements.lock\" ⇒ "
+                    "锁未被使用")
+            if ('"--require-hashes"' in bootstrap_text
+                    and '"requirements.lock"' in bootstrap_text):
+                checked += 1
     if checked == 0:
         problems.append("CI 里一处 pip install 装 requirements 都没找到 ⇒ 判据可能失效")
     return problems
@@ -297,7 +320,7 @@ def tag_drift(notes: list[str]) -> list[str]:
 
 def check_text(ci_text: str, lock_text: str,
                installed: dict[str, str] | None,
-               venv_dir: str) -> tuple[list[str], list[str]]:
+               venv_dir: str, bootstrap_text: str = "") -> tuple[list[str], list[str]]:
     """返回 ``(阻断问题, 环境观察项)``（纯函数 ⇒ 可在内存里注入做判别力自检）。
 
     ⚠ **两类问题分开**（这是本守卫最关键的设计）：
@@ -309,7 +332,7 @@ def check_text(ci_text: str, lock_text: str,
       也不该挡别人的门禁 ⇒ 显式 SKIP + **如实报出差异与同步命令**。
       （口径同仓内既有约定：退出码 2 = 显式跳过，**绝不**读成 PASS。）
     """
-    blocking = check_ci_installs(ci_text) + check_ci_audit(ci_text)
+    blocking = check_ci_installs(ci_text, bootstrap_text) + check_ci_audit(ci_text)
     # ⚠ 空锁兜底（§128 轮补的**守卫自身的洞**）：判据①只看 CI 文本、**不看** lock，
     # 而 `_read` 缺文件返回空串 ⇒ `requirements.lock` 不在场时"阻断问题 = 0"⇒
     # 守卫 rc 0 = **假绿**（本轮实测复现）。⇒ 空锁必须是**阻断问题**，不是"没得比"。
@@ -400,6 +423,7 @@ def main(argv=None) -> int:
 
     print("===== _verify_pinned_deps =====")
     ci_text = _read(os.path.join(root, CI_REL))
+    boot_text = _read(os.path.join(root, BOOT_REL))
     lock_text = _read(os.path.join(root, LOCK_REL))
     venv = os.path.join(root, VENV_REL)
 
@@ -421,10 +445,10 @@ def main(argv=None) -> int:
                  else "%d 个已装包" % len(installed)))
 
     if args.config_only:
-        problems = check_ci_installs(ci_text) + check_ci_audit(ci_text)
+        problems = check_ci_installs(ci_text, boot_text) + check_ci_audit(ci_text)
         env_notes: list[str] = []
     else:
-        problems, env_notes = check_text(ci_text, lock_text, installed, venv)
+        problems, env_notes = check_text(ci_text, lock_text, installed, venv, boot_text)
 
     shadow = shadow_versions(venv) if not args.config_only else {}
     if shadow:
@@ -442,17 +466,28 @@ def main(argv=None) -> int:
         ok = True
 
         def probe_ci_unpinned() -> bool:
-            """把 CI 里某处安装改成未钉版清单 ⇒ 必须判红。"""
-            bad = ci_text.replace("-r \"$GITHUB_WORKSPACE/repo/requirements.lock\"",
-                                  "-r \"$GITHUB_WORKSPACE/repo/requirements-dev.txt\"")
-            return bad != ci_text and bool(check_ci_installs(bad))
+            """把安装目标改成未钉版清单（内联块或下沉脚本）⇒ 必须判红。"""
+            old_inline = "-r \"$GITHUB_WORKSPACE/repo/requirements.lock\""
+            if old_inline in ci_text:
+                bad = ci_text.replace(old_inline,
+                                      "-r \"$GITHUB_WORKSPACE/repo/requirements-dev.txt\"")
+                return bad != ci_text and bool(check_ci_installs(bad, boot_text))
+            if '"requirements.lock"' in boot_text:
+                bad = boot_text.replace('"requirements.lock"', '"requirements-dev.txt"')
+                return bad != boot_text and bool(check_ci_installs(ci_text, bad))
+            return False
 
         def probe_ci_no_hash() -> bool:
-            """把 CI 里的哈希校验去掉 ⇒ 必须判红。"""
-            # 去掉**全部** `--require-hashes`（只去掉第一处可能落在判据外的块上
-            # ⇒ 探针会**打不坏** ⇒ 实测踩过：判别力自检必须让注入**必然**命中判据）
-            bad = ci_text.replace("--require-hashes", "")
-            return bad != ci_text and bool(check_ci_installs(bad))
+            """把哈希校验去掉（内联块或下沉脚本）⇒ 必须判红。"""
+            has_inline_install = any(
+                RE_REQ_ARG.findall(b) for b in RE_INSTALL_BLOCK.findall(ci_text))
+            if has_inline_install:
+                bad = ci_text.replace("--require-hashes", "")
+                return bad != ci_text and bool(check_ci_installs(bad, boot_text))
+            if '"--require-hashes"' in boot_text:
+                bad = boot_text.replace('"--require-hashes"', '"--no-hashes"')
+                return bad != boot_text and bool(check_ci_installs(ci_text, bad))
+            return False
 
         def _audit_line(text: str) -> str:
             """取 CI 里那行真正的 pip_audit 命令（自检只做**行内**替换，不动别处）。"""
@@ -493,7 +528,7 @@ def main(argv=None) -> int:
             ⚠ 必须走 `check_text`（端到端的那支纯函数），只调 `check_ci_installs`
               的话本探针与洞无关 ⇒ 恒红/恒绿都证明不了任何东西。
             """
-            blocking, _notes = check_text(ci_text, "", installed, venv)
+            blocking, _notes = check_text(ci_text, "", installed, venv, boot_text)
             return bool(blocking)
 
         def _base_installed(lock: dict[str, str]) -> dict[str, str]:
@@ -581,7 +616,7 @@ def main(argv=None) -> int:
                 return False
             _bad = dict(_lock)
             _bad[sorted(_bad)[0]] = "0.0.0-not-a-real-version"
-            _b, _notes = check_text(ci_text, lock_text, _bad, venv)
+            _b, _notes = check_text(ci_text, lock_text, _bad, venv, boot_text)
             return (not _b) and any(n.startswith(DRIFT_TAG) for n in _notes)
 
         def probe_tag_preserves_text() -> bool:

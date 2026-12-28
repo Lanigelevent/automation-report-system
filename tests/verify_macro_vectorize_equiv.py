@@ -67,12 +67,12 @@ for _p in (os.path.join(_ROOT, "src"), _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+import _e2e_fixture as fx  # noqa: E402
 import openpyxl  # noqa: E402
 from _wps_quiesce import quiesce_wps  # noqa: E402
 
-import _e2e_fixture as fx  # noqa: E402
-
 import monitor_tool.core.run_core as _rc  # noqa: E402
+
 # 列号→列字母：§128 · N2 收敛到 `core/column_ref.py`（单一事实源，本文件只转发）。
 # 名字保持 `_col_letters`（既有调用点引它）⇒ 别名指向**同一个对象**，不是第二份实现。
 from monitor_tool.core.column_ref import col_letter as _col_letters  # noqa: E402

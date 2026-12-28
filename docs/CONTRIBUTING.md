@@ -11,7 +11,7 @@
 3. **ADR-6**：禁新增"读源码文本做字面断言"的守卫；行为判据（真实调用/产物读回/数据级）优先。
 4. **孤儿闸门**：`tests/` 与 `tools/` 下新的测试资产必须登记进 `run_all_tests.py`（`SUITES` / `_TOOLS_DECLARED`），否则主入口直接 REFUSE(2)。
 5. **行为变更要显式更新对应测试/快照并写明理由**（T13）；改 `src/**` 或 `web/**` 后**发版前必须重建 exe + 安装器**（T6）。
-6. **覆盖率棘轮只升不降**（阈值现读 ci.yml；2026-12 记载 src 76 / web 85）；**增量覆盖率**（本次变更行 ≥ 90%）才是"不误伤加代码"的那条。
+6. **覆盖率棘轮只升不降**（阈值现读 ci.yml；2026-12-28 A-37 WP-11 第二步 src 86 / web 90）；**增量覆盖率**（本次变更行 ≥ 90%）才是"不误伤加代码"的那条。
 7. 注释与文档用**中文**；新增函数/类必须写 docstring（pre-commit 会拦）。
 
 ## 2. 三条红线（交付相关，违反=用户拿到错的程序）
@@ -52,9 +52,7 @@
 ## 5. 提交前门禁（按顺序跑完再提交）
 
 ```bash
-py -3 -m ruff check --select F,I         # 硬门禁：F + I 必须 0
-files=$(git ls-files 'tests/*.py' 'tools/*.py')
-py -3 -m ruff check $files --select F401 # tests/tools 未用导入必须 0（fixture/副作用导入行内 noqa）
+py -3 -m ruff check --select F,I         # 硬门禁：F + I 必须 0（2026-12-28 WP-06 起 tests/ tools/ 已纳入 include；fixture/副作用导入行内 noqa）
 web/backend/.venv/Scripts/python.exe -m mypy   # 静态类型全量 0 issues（Tk 按 ADR-7 排除）
 py -3 tests/run_all_tests.py             # 主套件（纯 CPU，不需 WPS；条数现取）
 cd web/frontend && npx tsc --noEmit && npm run lint && npm run build   # 改了前端必须跑
@@ -95,7 +93,8 @@ py -3 tests/run_all_tests.py --with-e2e --with-pack --with-web
 | 改 `web/frontend/**` 源码 | `npx tsc --noEmit && npm run build`（产物落 `web/backend/app/static`，不入库；node 不在 PATH 时用便携版并先加 PATH） | exe 里的界面仍是旧代码 |
 | 新增/修改全局快捷键 | 只改 `lib/shortcuts.ts` 登记表 + `App.tsx` 的 `Record<ShortcutId,…>`；跑 `shortcuts.test.tsx` / `ShortcutMap.test.tsx` / `_uat_keyboard.py` | 漏绑 tsc 红；地图与绑定漂移；单键快捷键误抢输入框 |
 | 改导入页「自由填写/按步骤」两模式 | 两者共用同一 `handleFiles`/`runValidate`/生成回调（向导只做编排）；跑 `ImportWizard.test.tsx` / `ImportData.test.tsx` / `_uat_keyboard.py`（K11） | 两套口径漂移；向导静默放过未校验批次 |
-| 改批量删除/撤销窗口 | 排程只在服务端 `web/backend/app/undo.py`（先摘条目再执行、退出不补删）；前端只做乐观隐藏 + 5 秒 toast；跑契约 `-k batch_delete` | 撤销做成前端 setTimeout ⇒ 刷新即丢窗口；定时器照删 |
+| 改桌面日志输出 | 用 `from monitor_tool.utils.applog import app_logger`（stdlib logging；勿直接 `print`）；处理器动态取当前 stdout/stderr，不得把 `sys.stdout` 缓存在 handler 里；需 stderr 时 `extra={"stream":"stderr"}`；跑 `test_logging_bridge.py` / `test_log_redirect.py` / `test_log_sanitize_rotate.py` | 桌面 GUI 队列/时间戳丢失、Web SSE 看不到日志、同一条重复落盘或测试捕获失效 |
+| 改批量删除/撤销窗口 | 排程只在服务端 `web/backend/app/undo.py`（先摘条目再执行；待删除排程原子落盘到 store 同目录 `pending_deletes.json`，重启后未到期按原 token 恢复、已到期补执行、损坏状态不删任何数据）；前端只做乐观隐藏 + 5 秒 toast；跑契约 `-k batch_delete` | 撤销做成前端 setTimeout ⇒ 刷新即丢窗口；定时器照删；重启补删不得碰坏状态文件 |
 | 改「设置 → 数据校验」子卡 | 四处保存都必须在 PATCH 成功后调 `onChanged(['settings'])` 走定向重拉；失败不得请求重拉也不许静默 | 后端已改、界面坚持说没改（陷阱 A33；E2E 第一跑抓到的正是这个） |
 | 改前端主 JS 体积 | 重建前端后跑 `tools/_verify_bundle_budget.py`；变大须在单源显式上调预算并回填基线（写理由） | B 通道判红；偷偷放宽余量 = 病灶复发 |
 | SVG 图表上色 | 走 `style={{…}}` 而非 `fill=`/`stroke=`（Chromium 对 SVG 表现属性里的 `var()` 一律无效）；主题变量是裸 RGB 三元组，必须包 `rgb(var(--c-*))` | 整图退化黑填充/无描边；DOM 断言全绿也抓不到，必须目视 |
@@ -118,7 +117,7 @@ py -3 tests/run_all_tests.py --with-e2e --with-pack --with-web
 - **一律中文**；API 名/模块名/路径/标准术语保留原文。写**为什么**，不复述做什么。
 - **模块 docstring 强制**（现状 100%）：至少一句职责；绕坑/依赖方向关键位置/对外契约须补背景段（写坑的编号与代价）。
 - **函数/类 docstring 分级**：强制 = 公开 API、≥10 行函数、含隐藏约束/顺序依赖/副作用、跨模块调用（点明副作用/前置条件/为何不能换顺序）；建议 = 5–10 行含分支；免写 = dunder/单行 getter/纯转发/回调/测试函数。判据：删掉它读者会不会少知道一件事。
-- **行内注释必须写**：常量阈值来源、绕过具体缺陷的原因（附陷阱名或日期）、顺序不可交换、刻意的性能取舍。禁止逐字翻译代码。
+- **行内注释必须写**：常量阈值来源、绕过具体缺陷的原因（附陷阱名或日期）、顺序不可交换、刻意的性能取舍。禁止逐字翻译代码。**新注释写自解释理由**：不写裸 `§123` 轮次引用当理由，说明为什么这样做/不这样做；轮次号只作可选附注。
 - **两条硬约束**：ADR-7 冻结层（`app_window.py` + `app_helpers.py`）不得因注释增行（守卫只减不增）；注释与代码同批修改。
 - docstring 覆盖率统计**刻意不进门禁**（可选手跑，脚本见根 CONTRIBUTING §6.6）。
 
@@ -146,7 +145,7 @@ py -3 tests/run_all_tests.py --with-e2e --with-pack --with-web
 
 | # | 坑（摘要） | 拦截机制 |
 |---|---|---|
-| A1 | tests/tools 的 F821 无人守（ruff 排除这两目录 ⇒ pre-commit 与 CI 双不查） | pre-commit + CI 同改 `--select F401,F821` |
+| A1 | tests/tools 的 F821 无人守（曾因 ruff 排除这两目录 ⇒ 只有 pre-commit 拦 F401/F821） | 历史：pre-commit + CI 同改 `--select F401,F821`；2026-12-28 A-37·WP-06 扩面后 tests/tools 纳入 pyproject ruff include，由 F,I 硬门禁统一覆盖 |
 | A2 | 交付前 exe 与安装器构建号不一致 | `_verify_dist_hygiene.py` |
 | A3 | 覆盖率棘轮只降不升（阈值是装饰） | `_verify_frontend_coverage_ratchet.py` |
 | A4 | 孤儿套件：新增测试忘登记 ⇒ "崩了还报 ALL PASS" | 孤儿闸门（增量 + 全量） |

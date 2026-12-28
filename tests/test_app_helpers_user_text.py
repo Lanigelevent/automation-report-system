@@ -35,7 +35,6 @@ for _p in (_ROOT, os.path.join(_ROOT, "src"), _HERE):
 
 import pytest  # noqa: E402
 
-
 # --------------------------------------------------------------------------- #
 # 转发契约：app_helpers 必须仍导出同名入口（app_window 从它导入）
 # --------------------------------------------------------------------------- #
@@ -46,8 +45,8 @@ def test_app_helpers_forwards_to_core_errors():
     ⚠ 冻结层下沉后**不能**留两份实现（ADR-7 决策②：单一权威源在 core/）
     ⇒ 断言二者是**同一个函数对象**，而不是"行为一致的两份代码"。
     """
-    from monitor_tool.core.errors import friendly_error as _friendly_error
     from monitor_tool.core.errors import friendly_error
+    from monitor_tool.core.errors import friendly_error as _friendly_error
 
     assert _friendly_error is friendly_error, (
         "app_helpers._friendly_error 必须是 core.errors.friendly_error 的转发，"

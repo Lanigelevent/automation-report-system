@@ -68,7 +68,7 @@ import win32process
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_HERE)
 sys.path.insert(0, _HERE)
-from _cleanup_mei import verify_dir, mei_dirs  # noqa: E402
+from _cleanup_mei import mei_dirs, verify_dir  # noqa: E402
 
 EXE = os.path.join(_ROOT, "dist", "监测数据自动添加工具.exe")
 EXE_NAME = os.path.basename(EXE)

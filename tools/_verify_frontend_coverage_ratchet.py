@@ -22,10 +22,10 @@ except Exception:  # noqa: BLE001 — 启动期兜底，失败不影响脚本本
 
 import os
 import pathlib
-from pathlib import Path
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 # 从 __file__ 推导项目根（2026-10-17 L1）：原写死本机绝对路径，换机/换用户名即
 # 「找不到路径」——而本守卫刻意不进 CI（要连跑两遍全量覆盖率），写错的代价不会被
@@ -46,7 +46,13 @@ def _find_node() -> str:
     env = os.environ.get("NODE_DIR")
     if env:
         cands.append(os.path.join(env, "node.exe"))
-    cands.append(r"<user>\AppData\Local\node-portable\node-v26.13.1-win-x64\node.exe")
+    # 【2026-12-25 审查轮】按当前用户 home + 便携目录 glob 定位（不再写死 /Users/ZCX）
+    home = os.path.expanduser("~")
+    cands.append(os.path.join(home, "AppData", "Local", "node-portable",
+                              "node-v26.13.1-win-x64", "node.exe"))
+    import glob
+    cands += sorted(glob.glob(os.path.join(
+        home, "AppData", "Local", "node-portable", "node-v*", "node.exe")))
     for c in cands:
         if os.path.isfile(c):
             return c

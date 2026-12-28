@@ -18,6 +18,8 @@ import threading
 import time
 from typing import Any
 
+from monitor_tool.utils.applog import app_logger
+
 # 2026-10-16 S110/S112 清理：唯一落盘口。wps 层此前的「留痕」全是 print，而打包 exe
 # 里 stdout/stderr 都被重定向到 os.devnull —— print 在交付形态下**不可达**，不是日志
 # 通道。凡是「吞掉异常会让用户以为成功」的路径，一律改走 _disk_log。
@@ -45,7 +47,7 @@ try:
     HAS_COM = True
 except Exception as _e:
     HAS_COM = False
-    print(f"[警告] 未安装 pywin32，WPS 自动化将不可用：{_e}")
+    app_logger.info(f"[警告] 未安装 pywin32，WPS 自动化将不可用：{_e}")
 
 
 DEADLINE_SECONDS = 4 * 3600  # 2026-08-30：原 600s 会让多轮/大表任务在 10 分钟后
@@ -197,7 +199,7 @@ def _record_watchdog_exit(deadline: float, elapsed: float) -> None:
         _WATCHDOG_EXIT.update(rec)
     # 同时打一行响亮告警：即便上层没读这份记录（例如异常路径），
     # 运行日志里也留得下"看门狗何时、因何退出"。
-    print("! 看门狗超时退出（已运行 %.0f 秒 > 上限 %.0f 秒）：%s"
+    app_logger.info("! 看门狗超时退出（已运行 %.0f 秒 > 上限 %.0f 秒）：%s"
           % (elapsed, deadline, rec["hint"]))
 
 
@@ -327,7 +329,7 @@ def _click_control(hwnd):
             win32gui.SendMessage(hwnd, win32con.BM_CLICK, 0, 0)
             return True
         except Exception as exc:
-            print(f"[点击确认] BM_CLICK 失败：{exc!r}")
+            app_logger.info(f"[点击确认] BM_CLICK 失败：{exc!r}")
     try:
         rect = win32gui.GetWindowRect(hwnd)
         cx = (rect[0] + rect[2]) // 2
@@ -338,7 +340,7 @@ def _click_control(hwnd):
         win32api.mouse_event(win32con.MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
         return True
     except Exception as exc:
-        print(f"[点击确认] 鼠标点击失败：{exc!r}")
+        app_logger.info(f"[点击确认] 鼠标点击失败：{exc!r}")
     try:
         _bring_to_front(hwnd)
         _ssleep(0.1)
@@ -347,8 +349,8 @@ def _click_control(hwnd):
         win32api.keybd_event(win32con.VK_RETURN, 0, win32con.KEYEVENTF_KEYUP, 0)
         return True
     except Exception as exc:
-        print(f"[点击确认] 回车失败：{exc!r}")
-    print(f"[点击确认] 三策略全败：hwnd={hwnd} cls={cls!r}——弹窗可能残留，"
+        app_logger.info(f"[点击确认] 回车失败：{exc!r}")
+    app_logger.info(f"[点击确认] 三策略全败：hwnd={hwnd} cls={cls!r}——弹窗可能残留，"
           f"后续 COM 调用有阻塞风险")
     return False
 
@@ -417,7 +419,7 @@ def _click_affirmative(hwnd):
                 title = win32gui.GetWindowText(hwnd)
             except Exception:
                 title = "?"
-            print(f"! 看门狗拒绝点击：弹窗「{title}」的默认按钮是「{t}」（反向/破坏性语义），"
+            app_logger.info(f"! 看门狗拒绝点击：弹窗「{title}」的默认按钮是「{t}」（反向/破坏性语义），"
                   "已跳过并留待人工处理。")
             return False
     for h, t, s in buttons:
@@ -435,7 +437,7 @@ def _click_affirmative(hwnd):
         title = win32gui.GetWindowText(hwnd)
     except Exception:
         title = "?"
-    print(f"! 看门狗未找到可确认的正向按钮（弹窗「{title}」，按钮：{[b[1] for b in buttons]}），"
+    app_logger.info(f"! 看门狗未找到可确认的正向按钮（弹窗「{title}」，按钮：{[b[1] for b in buttons]}），"
           "已跳过以避免误点反向选项。")
     return False
 
@@ -640,7 +642,7 @@ def _try_handle_wps_alert(main_hwnd: Any, pid_set: Any = None) -> bool:
         # 上方的主窗口类/标题/可见性检查保留为廉价前置过滤，不改变判定结果。
         if not _is_dialog(hwnd, main_hwnd):
             continue
-        print(f"发现弹窗：title={title} class={cls}，尝试确认...")
+        app_logger.info(f"发现弹窗：title={title} class={cls}，尝试确认...")
         _record_alert(title, cls, "alert")  # K8：消纳前留痕，供上层判定是否假成功
         if _click_affirmative(hwnd):
             _ssleep(0.3)
@@ -758,10 +760,10 @@ def _watcher(pid_set, main_hwnd, stop_event, deadline_seconds=None):
                     has_btn = _has_button(hwnd)
                     likely = _is_dialog(hwnd, main_hwnd)
                     if DEBUG_WATCHER:
-                        print(f"[W] hwnd={hwnd} title={title} class={cls} has_button={has_btn} likely_dialog={likely}")
+                        app_logger.info(f"[W] hwnd={hwnd} title={title} class={cls} has_button={has_btn} likely_dialog={likely}")
                     if not has_btn or not likely:
                         continue
-                    print(f"看门狗发现弹窗：{title}，尝试点击确定...")
+                    app_logger.info(f"看门狗发现弹窗：{title}，尝试点击确定...")
                     _record_alert(title, cls, "watcher")  # K8：同上
                     if _click_affirmative(hwnd):
                         _ssleep(0.3)
@@ -769,15 +771,15 @@ def _watcher(pid_set, main_hwnd, stop_event, deadline_seconds=None):
                         # 2026-10-15（S14）：点击失败原先无记录——「看门狗发现弹窗」
                         # 与「到底点掉没有」之间断链，弹窗残留导致 app.Run 阻塞时
                         # 无法归因（K8 只记录"发现"，不记录"点击结果"）。
-                        print(f"[看门狗] 确认按钮点击失败：hwnd={hwnd} title={title} "
+                        app_logger.info(f"[看门狗] 确认按钮点击失败：hwnd={hwnd} title={title} "
                               f"cls={cls}——弹窗可能残留")
                 except Exception as e:
                     if DEBUG_WATCHER:
-                        print(f"[W] 扫描窗口异常：{e}")
+                        app_logger.info(f"[W] 扫描窗口异常：{e}")
                     continue
         except Exception as e:
             if DEBUG_WATCHER:
-                print(f"[W] 看门狗循环异常：{e}")
+                app_logger.info(f"[W] 看门狗循环异常：{e}")
         _ssleep(0.1)
 
 
@@ -886,7 +888,7 @@ def _get_wps_pids(app, paths):
     # K10 真值基准：COM 实例的映像名（被 COM 驱动者按定义即 WPS 本体）
     ref_image = _pid_image_name(com_pid) if com_pid else None
     if DEBUG_WATCHER:
-        print(f"[W] COM 实例 pid={com_pid} 映像名={ref_image}")
+        app_logger.info(f"[W] COM 实例 pid={com_pid} 映像名={ref_image}")
     names = [os.path.basename(p) for p in paths]
     rejected = {}   # pid -> 映像名，仅用于排障输出
     shell_pids = set()  # K11：拥有 WPS 主窗口的进程（真正渲染 UI 者）
@@ -922,7 +924,7 @@ def _get_wps_pids(app, paths):
             # 否则看门狗会在它的窗口上点「确定」/ 发 WM_CLOSE。
             rejected[pid] = _pid_image_name(pid) or "<unknown>"
             if DEBUG_WATCHER:
-                print(f"[W] K10 排除非 WPS 进程 pid={pid} img={rejected[pid]} title={title}")
+                app_logger.info(f"[W] K10 排除非 WPS 进程 pid={pid} img={rejected[pid]} title={title}")
             return True
         pids.add(pid)
         if visible_hwnd is None:
@@ -942,7 +944,7 @@ def _get_wps_pids(app, paths):
     pids |= shell_pids
     if rejected:
         imgs = sorted({str(v) for v in rejected.values()})
-        print("看门狗：已按进程归属排除 %d 个非 WPS 窗口（%s），避免跨应用误操作"
+        app_logger.info("看门狗：已按进程归属排除 %d 个非 WPS 窗口（%s），避免跨应用误操作"
               % (len(rejected), "、".join(imgs)))
     main_hwnd = visible_hwnd if visible_hwnd else com_hwnd
     return pids, main_hwnd
@@ -950,7 +952,7 @@ def _get_wps_pids(app, paths):
 
 def _dump_windows_snapshot(tag=""):
     """调试辅助：打印当前所有可见顶层窗口标题，帮助定位“找不到导出对话框”的根因。"""
-    print("=== 窗口快照%s ===" % ((f"（{tag}）") if tag else ""))
+    app_logger.info("=== 窗口快照%s ===" % ((f"（{tag}）") if tag else ""))
     rel = []
     def _cb(hwnd, _):
         # B 类：单个窗口查不到标题/可见性（枚举后已销毁）→ 跳过，无影响。
@@ -979,8 +981,8 @@ def _dump_windows_snapshot(tag=""):
     if fg_title is None:
         fg_title = ""
     for t in hits:
-        print("  [相关]{} {}".format(" <前台>" if t == fg_title else "", t))
+        app_logger.info("  [相关]{} {}".format(" <前台>" if t == fg_title else "", t))
     if not hits:
-        print("  （未发现含 pdf/输出/导出/打印/wps 的窗口）")
-    print("  共 %d 个可见窗口，其中相关 %d 个。" % (len(rel), len(hits)))
-    print("=== 快照结束 ===")
+        app_logger.info("  （未发现含 pdf/输出/导出/打印/wps 的窗口）")
+    app_logger.info("  共 %d 个可见窗口，其中相关 %d 个。" % (len(rel), len(hits)))
+    app_logger.info("=== 快照结束 ===")

@@ -77,7 +77,7 @@ In one sentence: **the upstream system computes data into the summary workbook; 
 | Configuration write-back | Panel parameters are written back to `_WeatherConfig` and synced to sheet-level switches | `core/config_io.py` |
 | Date column append and linking | Appends N observation-date columns → opens the daily report → refreshes external links → saves | `core/module_autofill.py` / `core/run_shift.py` |
 | Random data injection | Injects per-sheet parameter families (noise range / tolerance / step / unit); formula parsing accepts only fully understood shapes | `core/random_inject.py` / `core/limit_judge.py` |
-| PDF export | Reuses the native WPS "Export to PDF" path to preserve automatic orientation; supports per-round export | `core/export_pdf.py` (COM worker-thread timeout guard) |
+| PDF export | Reuses the native WPS "Export to PDF" path to preserve automatic orientation; supports per-round export | `wps/wps_pdf.py` (COM worker-thread timeout guard) |
 | Read-back reconciliation | Cell-by-cell verification after writing; partial or missing appends never display "completed" | `core/readback.py` |
 
 ### Known Limitations

@@ -11,6 +11,7 @@ import hashlib
 import os
 import re
 import secrets
+import threading
 import time
 from pathlib import Path
 
@@ -52,17 +53,22 @@ _CSP_TEMPLATE = ("default-src 'self'; "
 # （放在鉴权所在处，单一源）。种/校验逻辑见下方 ``/`` 路由与 ``api._guard``。
 
 
-def _build_csp(static_root: Path) -> str:
+def _build_csp(static_root: Path, *, frozen: bool | None = None) -> str:
     """组装 CSP；首屏 FOUC 内联脚本的 sha256 白名单**从 index.html 实时算出**。
 
     为什么不在常量里写死：内联脚本一改（哪怕只加一行注释），写死的 hash 立刻失效，
     表现为**自家脚本被 CSP 拦截 → 白屏**，而服务端毫无报错。实时计算让二者不可能漂移。
 
-    读不到 index.html / 内联脚本（纯源码开发、尚未 ``npm run build``）→ 回落
-    ``'unsafe-inline'``：此时页面由 Vite dev server 提供（会注入多处内联脚本），
-    严格白名单无从谈起。
+    【A-37 · WP-15（2026-12-28）】退回 `'unsafe-inline'` 只在**开发形态**允许：
+    读不到 index.html / 内联脚本（纯源码开发、尚未 ``npm run build``）时页面由 Vite dev
+    server 提供（会注入多处内联脚本），严格白名单无从谈起。**冻结态（exe 交付面）绝不
+    回退 `'unsafe-inline'`**：交付形态只跑构建产物；读不到 index.html 说明产物缺失或
+    损坏，此时保持 ``script-src 'self'``（fail-closed）—— 不能因为"读不到"而把内联放行。
+    ``frozen`` 可显式注入（自检/测试用）；缺省读 ``config.FROZEN``。
     """
-    fouc = " 'unsafe-inline'"
+    if frozen is None:
+        frozen = bool(getattr(config, "FROZEN", False))
+    fouc = "" if frozen else " 'unsafe-inline'"
     try:
         text = (static_root / "index.html").read_text(encoding="utf-8")
     except OSError:
@@ -139,7 +145,10 @@ def create_app(store_path: Path | None = None,
     app.config["MAX_CONTENT_LENGTH"] = int(config.MAX_REQUEST_MB * 1024 * 1024)
 
     # 【2026-07-20 D1】一次性 bootstrap 令牌的"已用"集合（**按 app 隔离**）。
+    # 配套锁：并发两个请求带同一 `?bt=` 时，「查已用 → 加入」必须同锁完成，
+    # 否则两个请求都能各兑换一次（一次性语义被并发打穿）。
     app.extensions["monitor_bootstrap_used"] = set()
+    app.extensions["monitor_bootstrap_lock"] = threading.Lock()
 
     @app.errorhandler(413)
     def _request_too_large(_e):
@@ -150,13 +159,13 @@ def create_app(store_path: Path | None = None,
 
     store = Store(store_path, demo=demo)
     _converge_orphan_tasks(store)
+    # 【W2-2】延迟删除排程（按 app 隔离）：从 store 同目录 pending_deletes.json 恢复（到期补删/未到期可撤）。
+    undo = UndoQueue.for_store(store)
     ctx = {
         "store": store,
         "registry": RuntimeRegistry(),
         "engine": detect_engine(wps_mode),
-        # 【W2-2】延迟删除排程（撤销窗口）。**按 app 隔离**：契约测试各自一套，
-        # 窗口内的 Timer 只认得自己那个 store，不会跨用例误删。
-        "undo": UndoQueue(),
+        "undo": undo,
     }
     # 【W2-6 · F-2】每日计划任务调度器（按 app 隔离）。**惰性起线程**：reload 仅在
     # schedule.enabled=True 时起 daemon tick 线程 ⇒ 默认关闭零额外线程（同
@@ -194,12 +203,15 @@ def create_app(store_path: Path | None = None,
             # 【§369 · S3/F2】桌面外壳签发的引导令牌只接受**本机回环**兑换
             #   （浏览器就在本机，没有理由让局域网地址换到 cookie）。手工 `--serve`
             #   模式不设这个开关 ⇒ 局域网演示路径不受影响。
-            if bt and _bootstrap_source_ok(request.remote_addr) \
-                    and _consume_bootstrap(bt, app.extensions["monitor_bootstrap_used"]):
-                resp = redirect("/", code=303)
-                resp.set_cookie(api.TOKEN_COOKIE, token, httponly=True,
-                                samesite="Strict", path="/")
-                return resp
+            if bt and _bootstrap_source_ok(request.remote_addr):
+                with app.extensions["monitor_bootstrap_lock"]:
+                    consumed = _consume_bootstrap(
+                        bt, app.extensions["monitor_bootstrap_used"])
+                if consumed:
+                    resp = redirect("/", code=303)
+                    resp.set_cookie(api.TOKEN_COOKIE, token, httponly=True,
+                                    samesite="Strict", path="/")
+                    return resp
             if index_file.exists():
                 return _token_hint(), 401          # 未带凭证：给可照做的指引，不出白屏
         if index_file.exists():

@@ -220,6 +220,7 @@ def test_a1_judgement_power(monkeypatch):
     import tempfile
 
     from monitor_tool.core import run_core as rc
+
     # 【§102 行数债轮 · 2026-10-24】逐轮执行链搬到 core/run_rounds.py ⇒
     #   `should_intermediate_save` 的**调用点**在 `_maybe_intermediate_save` 内，
     #   而它现在住在 **run_rounds** ⇒ 名字在 run_rounds 的命名空间里解析
@@ -427,7 +428,7 @@ def test_clamp_gen_ints_clamps_out_of_range_and_reports(capsys):
         （值不变但刷一条"超出合法范围"的假告警），**越界值**反而原样放行。
     """
     from monitor_tool.core import run_session as rs
-    from monitor_tool.core.config_validate import INT_BOUNDS   # 单一源在 config_validate
+    from monitor_tool.core.config_validate import INT_BOUNDS  # 单一源在 config_validate
 
     lo, hi = INT_BOUNDS["GEN_INTERVAL_DAYS"]
     out = rs._clamp_gen_ints({"GEN_INTERVAL_DAYS": str(hi + 1000)})
@@ -453,7 +454,7 @@ def test_clamp_gen_ints_boundary_values_are_legal(capsys):
     （值没变、却说自己改了）。
     """
     from monitor_tool.core import run_session as rs
-    from monitor_tool.core.config_validate import INT_BOUNDS   # 单一源在 config_validate
+    from monitor_tool.core.config_validate import INT_BOUNDS  # 单一源在 config_validate
 
     for key in ("GEN_PERIODS", "GEN_INTERVAL_DAYS"):
         lo, hi = INT_BOUNDS[key]
@@ -880,3 +881,80 @@ def test_prepare_execution_mode_and_notices(monkeypatch, capsys):
     assert "未提供日报表路径" in out
     assert "未勾选「导出日报表 PDF」" not in out, (
         "勾了 PDF 却报未勾选（`if not export_pdf` 删掉 `not` 的典型形态）")
+
+
+def test_a1_intermediate_save_restores_silent_mode_around_save(tmp_path, monkeypatch):
+    """中间落盘不得把运行期强制的 SILENT_MODE=true 写进用户文件。
+
+    判别力：去掉 Save 前的暂还原 ⇒ 保存时看到的格子是 "true"（用户文件被永久静默）。
+    """
+    from monitor_tool.core import run_rounds as rr
+    from monitor_tool.core.run_core import _maybe_intermediate_save
+
+    cells: dict[tuple[int, int], object] = {}
+
+    class _Sheet:
+        def Cells(self, r, c):  # noqa: N802 - COM 接口名
+            class _Cell:
+                def __init__(self): self.r, self.c = r, c
+                @property
+                def Value2(self): return cells.get((self.r, self.c))
+                @Value2.setter
+                def Value2(self, v): cells[(self.r, self.c)] = v
+            return _Cell()
+
+    seen: dict[tuple[int, int], object] = {}
+
+    class _Wb(_FakeWb):
+        def Save(self):  # noqa: N802
+            super().Save()
+            seen.update(cells)
+
+    monkeypatch.setattr(rr, "_backup_template_before_write", lambda p: "fake-bk")
+    # ① 原本有键：保存期间是用户原值 "0"，保存后恢复运行期 "true"
+    ctx, _tpl = _mk_ctx(str(tmp_path), _Wb(), cfg_sheet=_Sheet(),
+                        _silent_row=5, _silent_orig="0", _silent_created=False)
+    ctx.result.rounds_done = 10
+    assert _maybe_intermediate_save(ctx) is True
+    assert seen.get((5, 2)) == "0", "保存瞬间 SILENT_MODE 应为用户原值，实为 %r" % (seen.get((5, 2)),)
+    assert cells.get((5, 2)) == "true", "保存后必须恢复运行期 true（后续轮仍静默）"
+    # ② 运行期补建的键：保存期间整行置空（等价于无此键），保存后恢复
+    cells.clear(); seen.clear()
+    ctx2, _tpl2 = _mk_ctx(str(tmp_path), _Wb(), cfg_sheet=_Sheet(),
+                          _silent_row=5, _silent_orig=None, _silent_created=True)
+    ctx2.result.rounds_done = 10
+    assert _maybe_intermediate_save(ctx2) is True
+    assert seen.get((5, 1)) == "" and seen.get((5, 2)) == "", "补建键在保存瞬间必须清空"
+    assert cells.get((5, 1)) == "SILENT_MODE" and cells.get((5, 2)) == "true"
+
+
+def test_rounds_non_timeout_exception_becomes_fatal_err(tmp_path, monkeypatch):
+    """逐轮中非超时异常必须转 fatal_err 交给保存块（不得跳过保存丢前几轮数据）。
+
+    判别力：去掉循环体 except ⇒ 异常直接上抛，前几轮已追加数据不落盘。
+    """
+    from monitor_tool.core import run_rounds as rr
+    from monitor_tool.core.run_core import RunResult
+    from monitor_tool.wps.com_guard import ComCallTimeout
+
+    ctx, _tpl = _mk_ctx(str(tmp_path), _FakeWb(), rounds=3,
+                        result=RunResult(mode="rounds", rounds_requested=3))
+    monkeypatch.setattr(rr, "_backup_template_prerun", lambda p: "bk")
+    calls = {"n": 0}
+
+    def _boom(ctx_, idx, rounds, tmr):
+        calls["n"] += 1
+        raise ValueError("模拟非超时异常")
+
+    monkeypatch.setattr(rr, "_round_append", _boom)
+    fatal = rr._run_rounds(ctx)
+    assert fatal and "第 1 轮执行异常" in fatal and "模拟非超时异常" in fatal, fatal
+    assert ctx.result.stop_reason == "round_error"
+
+    # 反向对照：ComCallTimeout（WPS 已无响应）仍原样上抛，不伪装成可保存的普通异常
+    def _timeout(ctx_, idx, rounds, tmr):
+        raise ComCallTimeout("执行宏", 1.0)
+
+    monkeypatch.setattr(rr, "_round_append", _timeout)
+    with pytest.raises(ComCallTimeout):
+        rr._run_rounds(ctx)

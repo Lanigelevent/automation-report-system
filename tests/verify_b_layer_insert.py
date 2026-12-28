@@ -67,11 +67,9 @@ for _p in (_ROOT, os.path.join(_ROOT, "src"), _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-import openpyxl  # noqa: E402
-
-from _wps_quiesce import quiesce_wps  # noqa: E402
-
 import _e2e_fixture as fx  # noqa: E402
+import openpyxl  # noqa: E402
+from _wps_quiesce import quiesce_wps  # noqa: E402
 
 from monitor_tool.core import column_insert as ci  # noqa: E402
 from monitor_tool.core import column_prefill as cp  # noqa: E402
@@ -143,6 +141,7 @@ def _cell_text(v) -> str:
 def _run_macro_track(path: str) -> tuple[str | None, str]:
     """A 轨：跑逐轮宏（宏自己插列）。返回 (宏追加的日期, 说明)。"""
     import win32com.client
+
     from monitor_tool.core.com_support import ensure_late_binding
 
     ensure_late_binding()
@@ -194,6 +193,7 @@ def _run_python_track(path: str, date_str: str) -> tuple[list, str, dict]:
     ⇒ 可比的只有「**哪些行有值**」（预填覆盖范围）。
     """
     import win32com.client
+
     from monitor_tool.core.com_support import ensure_late_binding
 
     try:
@@ -487,6 +487,37 @@ def _selftest() -> int:
     #   本自检当场判红（改 `DATE_SERIAL_MIN` 同理）。
     if _first_date_run([20000, 80000]) != []:
         problems.append("序列号边界开区间失效（20000/80000 本身被当成日期列）")
+
+    # A-1 目标形态「生成列为空且上期有值」：合成双轨工作簿，验证判据能抓到
+    # B 轨未沿用上期值（有值行集合不一致），补齐后放行。
+    tmpd = tempfile.mkdtemp(prefix="_blayer_selftest_")
+    try:
+        def _write(path, new_value):
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.title = "位移"
+            ws.append(["点号", 44047, 44048, 44049, 44050])
+            ws.append(["A1", 1.0, 1.0, 1.0, 1.0])
+            ws.append(["A2", 7.5, 7.5, 7.5, new_value])
+            wb.save(path)
+            wb.close()
+
+        pa = os.path.join(tmpd, "a.xlsx")
+        pb_miss = os.path.join(tmpd, "b_miss.xlsx")
+        pb_fill = os.path.join(tmpd, "b_fill.xlsx")
+        _write(pa, 7.5)
+        _write(pb_miss, None)
+        _write(pb_fill, 7.5)
+        rep_miss = compare_products(pa, pb_miss)
+        if not any("有值的行集合" in h for h in rep_miss.get("hard", [])):
+            problems.append("A-1 目标形态：B 轨未沿用上期值时未判红（覆盖范围判据失效）")
+        rep_fill = compare_products(pa, pb_fill)
+        if rep_fill.get("hard"):
+            problems.append("A-1 目标形态：补齐沿用上期值后竟判红：%r"
+                            % (rep_fill.get("hard"),))
+    finally:
+        import shutil
+        shutil.rmtree(tmpd, ignore_errors=True)
 
     if problems:
         for p in problems:

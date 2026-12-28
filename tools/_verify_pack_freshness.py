@@ -97,14 +97,35 @@ def parse_ci(root: str) -> tuple[dict | None, str | None]:
     return job, None
 
 
-def ci_pack_claims(job: dict) -> tuple[str, list[str]]:
-    """从 `release-gate` 里取「触发条件」与「两处 args 输出」。"""
+def ci_pack_claims(job: dict, root: str | None = None) -> tuple[str, list[str]]:
+    """从 `release-gate` 里取「触发条件」与两处 args 输出。
+
+    WP-08 把 WPS 探针步下沉到 `tools/ci_wps_probe.sh`（args 输出去脚本里了）⇒
+    有 ``root`` 时同时读该脚本的 ``args=`` 行；仍要求 ci.yml 的 release-gate
+    确实引用它（否则「脚本写着」不等于「这班在跑」）。
+    """
     cond = str(job.get("if") or "")
     args_out = []
+    job_steps_text = ""
     for step in job.get("steps") or []:
         if not isinstance(step, dict):
             continue
-        for line in str(step.get("run") or "").splitlines():
+        run = str(step.get("run") or "")
+        job_steps_text += run + "\n"
+        for line in run.splitlines():
+            if "GITHUB_OUTPUT" in line and "args=" in line:
+                args_out.append(line.strip())
+    if root and "ci_wps_probe.sh" in job_steps_text:
+        helper = os.path.join(root, "tools", "ci_wps_probe.sh")
+        try:
+            with open(helper, "rb") as fh:
+                helper_text = fh.read().decode("utf-8", errors="replace")
+        except OSError:
+            helper_text = ""
+        if not helper_text:
+            # fail-closed：CI 调用该脚本但脚本不在场 ⇒ 判据失去对象（不静默通过）
+            args_out.append("MISSING tools/ci_wps_probe.sh")
+        for line in helper_text.splitlines():
             if "GITHUB_OUTPUT" in line and "args=" in line:
                 args_out.append(line.strip())
     return cond, args_out
@@ -185,11 +206,14 @@ def judge(root: str, now: _dt.datetime | None = None) -> tuple[int, list[str], l
 
     job, cwhy = parse_ci(root)
     if cwhy == "NO_YAML":
-        notes.append("F5 记 SKIP：本机没有 PyYAML ⇒ 解析不了 ci.yml（不 grep 注释充数）")
+        # fail-closed：缺 PyYAML ⇒ 这条判据根本没跑（不是通过）。本仓门禁用 venv 解释器，
+        # 它装得起 PyYAML；若走到了这里，应补装/换解释器而不是把 F5 静默跳过。
+        reds.append("F5 本机没有 PyYAML ⇒ 解析不了 ci.yml（不 grep 注释充数）"
+                    "—— 判据没跑成，按 fail-closed 判红；请用带 PyYAML 的 venv 解释器")
     elif cwhy:
         reds.append("F5 %s" % cwhy)
     else:
-        cond, outs = ci_pack_claims(job or {})
+        cond, outs = ci_pack_claims(job or {}, root)
         if "schedule" not in cond or "workflow_dispatch" not in cond:
             reds.append("F5 release-gate 的触发条件变了（%r）⇒ 文档那句「夜间/手动那一班」不再成立" % cond)
         if not any("--with-pack" in o for o in outs):

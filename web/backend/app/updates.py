@@ -236,7 +236,11 @@ def parse_manifest(data: Any, cfg: dict[str, Any]) -> dict[str, Any]:
     if min_supported:
         _remote_version(min_supported, "minSupported")
     notes_url = _str_field(data, "notesUrl", required=True)
-    _remote_url(notes_url, "notesUrl", cfg)
+    _scheme, notes_host = _remote_url(notes_url, "notesUrl", cfg)
+    if notes_host not in allowed_hosts(cfg):
+        raise UpdateError(
+            "发布说明主机 %r 不在允许列表 %s（可设 %s 显式登记）"
+            % (notes_host, list(allowed_hosts(cfg)), ENV_HOSTS), 502)
 
     installer = data.get("installer")
     if not isinstance(installer, dict):

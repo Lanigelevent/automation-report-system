@@ -67,8 +67,8 @@ import os
 import re
 import shutil
 import sys
-from pathlib import Path
 import tempfile
+from pathlib import Path
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BE_SRC = os.path.join("web", "backend", "app", "status_labels.py")

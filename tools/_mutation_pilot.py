@@ -497,7 +497,8 @@ _MODULES = {
         "path": "web/backend/app/undo.py",
         "target": "app.undo",
         "tests": ["web/backend/tests/test_api_contract.py",
-                  "web/backend/tests/test_hardening_p2.py"],
+                  "web/backend/tests/test_hardening_p2.py",
+                  "web/backend/tests/test_undo_persistence.py"],
     },
     "app_weather_offline": {
         "path": "web/backend/app/weather_offline.py",
@@ -962,6 +963,8 @@ _MODULES = {
             "tests/test_find_open_workbook.py",
             "tests/test_zombie_diagnose.py",
             "tests/test_start_failure_hint.py",
+            # 【A-37 · WP-07（2026-12-28）】行覆盖前置 + 存活体击杀（独立新套件）。
+            "tests/test_wp07_coverage.py",
         ],
     },
     # 【§409 扩面 · 21 ⇒ 22】`core/template_recog.py` = **模板/宏识别层**（认配置表、天气表、
@@ -994,6 +997,7 @@ _MODULES = {
             "tests/test_resolve_macro_entry.py",
             "tests/test_affected_selection.py",
             "tests/test_dep_direction.py",
+            "tests/test_wp07_template_donor.py",
         ],
     },
     # 【§407 扩面 · 19 ⇒ 20】`core/run_session.py` = **一次运行的编排层**（开簿/准备/收尾/回读/停机）。
@@ -1231,14 +1235,15 @@ KNOWN_HANGS: dict[tuple[str, int, str], str] = {
     # 【§489】`events_since` 的 `if remain <= 0: break` 改成 `>=` ⇒ 超时到点时不 break，
     # 转而 `cv.wait(负数或 0)` 立即返回后继续循环 ⇒ **真实活锁**（180s 超时）。
     # 生产写法正确（`<=` 是"到点即退出"）；本轮新增 `events_since(timeout=0)` 判据后才被驱动到。
-    ("app_engine", 519, "LtE->GtE"): (
+    ("app_engine", 518, "LtE->GtE"): (
         "`if remain <= 0: break` 改成 `>=` ⇒ 到点不退出，`cv.wait(<=0)` 立即返回后继续循环，"
         "形成**真实活锁**（180s 超时）。生产写法正确；§489 补 `events_since(timeout=0)` "
         "判据后首次驱动到该行。若将来把该判据删掉，本轮排除会失效 ⇒ 该变异体重新变成 timeout。"),
     # ⚠ 行号随源码改动漂移（§429 顶部加一行 import ⇒ 841→842；2026-12-11 F1-1′ 加
-    #   import + ctx 槽位 + 采集调用 ⇒ 842→**848**）：锚点以 **`hooks = _hooks`
-    #   这一行**为准，改源码后按该行重新定位，否则排除失效 ⇒ 该变异体拖到 180s 超时。
-    ("run_core", 848, "IsNot->Is"): (
+    #   import + ctx 槽位 + 采集调用 ⇒ 842→**848**；2026-12-26 C-1 加 app_logger import ⇒ 848→**865**；
+    #   2026-12-27 竞品探测 helper 加行 ⇒ 865→**940**；2026-12-28 WP-07 拆分 helper ⇒ 940→**1191**）：
+    #   锚点以 **`hooks = _hooks` 这一行**为准，改源码后按该行重新定位，否则排除失效 ⇒ 该变异体拖到 180s 超时。
+    ("run_core", 1191, "IsNot->Is"): (
         "`hooks = _hooks if _hooks is not None else RunHooks()` 的 `is not` 写成 `is` ⇒ "
         "fake 测试传入的假 hooks 被丢弃、改用默认 `RunHooks()` ⇒ 测试路径直接去起真 WPS/COM，"
         "180s 超时。影响面：调用方无法注入 hooks ⇒ 整个测试替身体系失效、真机表现为"
@@ -1257,24 +1262,24 @@ KNOWN_HANGS: dict[tuple[str, int, str], str] = {
         "「被检出」就得给 `stop()` 的加锁路径加上界（改 `web/**`），代价远大于收益。"
         "⚠ 人工复核过：把整份 `test_schedule.py` 逐个用例跑一遍，挂点是"
         "`stop()` 抢锁 + `test_patch_*` 三个 HTTP 用例（请求线程里 stop）。"),
-    ("app_engine", 617, "Not->删除"): (
+    ("app_engine", 616, "Not->删除"): (
         "`while not self._hb_stop.wait(interval):` 去掉 `not` ⇒ 置停事件后 wait 立即返回 True，"
         "循环条件恒真；巡检线程每轮还持 `_hb_lock` 读时钟，形成构造性活锁。"
         "生产写法本身正确，离线套件要判它必须给巡检线程加上界停止（改 web/**），"
         "代价大于收益 ⇒ 只排除、不谎称覆盖。"),
-    ("app_engine", 1269, "Gt->GtE"): (
+    ("app_engine", 1347, "Gt->GtE"): (
         "`while remain > 0 and not self.cancelled:` 的 `>` 写成 `>=` ⇒ remain 归零后仍进循环，"
         "`chunk = min(0.1, 0) = 0`、`sleep(0)`、`remain -= 0` ⇒ 下一轮仍满足，永久空转。"
         "这是构建性活锁，非业务分支缺失；离线判据不能以挂死 180s 作为判红口径。"),
-    ("app_engine", 1269, "And->Or"): (
+    ("app_engine", 1347, "And->Or"): (
         "同一处 `and`→`or` 后，取消置位时 `not cancelled` 为假但 `remain > 0` 仍真 ⇒ "
         "循环无视取消继续 sleep；remain 归零后 `not cancelled` 为真又会因 remain=0 停住。"
         "两种错法都是控制流活锁/提前退出的构造体，登记排除而非补不可判的超时断言。"),
-    ("app_engine", 1435, "Not->删除"): (
+    ("app_engine", 1513, "Not->删除"): (
         "`while not self._sweep_stop.wait(interval):` 去掉 `not` ⇒ 置停即恒真，清扫线程"
         "按 300s 周期空转且无法停止。与 scheduler/app_engine:617 同族：属测试如何观测挂死，"
         "不是产品缺陷；生产写法正确，排除分母并如实留痕。"),
-    ("random_inject", 671, "NotIn->In"): (
+    ("random_inject", 672, "NotIn->In"): (
         "`if dep not in reach:` 写成 `in` ⇒ 依赖闭包每轮都把**已可达**的 dep 重新 add 一次"
         "并置 changed=True ⇒ 永不退出。影响面：参数可达性判定（`MaxDeviation` / "
         "`MaxDeviationNow` 双维度）一旦写反不是判错而是**挂死**，真机表现为"
@@ -1282,6 +1287,40 @@ KNOWN_HANGS: dict[tuple[str, int, str], str] = {
         "**worklist 有界推进**（每次只消费一个待查节点，上界 = |names|）—— 该改动落 "
         "`src/**`，须重建 exe + 真机证据，故本轮只登记（见 §405 日志「诚实边界③」）。"),
 }
+
+#: KNOWN_HANGS 的**源码锚点文本**（按登记时的语句片段）。仅校验「行号上恰好也有一个同
+#: 算子 `<=`/`not`」不够：engine.py 前部插行后 `519 LtE->GtE` 会静默命中另一条
+#: `while self._seq <= since`，真正的活锁行（521）反而被放跑。开跑前同时核对锚点。
+KNOWN_HANG_ANCHORS: dict[tuple[str, int, str], str] = {
+    ("app_engine", 518, "LtE->GtE"): "if remain <= 0:",
+    ("app_engine", 616, "Not->删除"): "while not self._hb_stop.wait(",
+    ("app_engine", 1347, "Gt->GtE"): "while remain > 0 and not self.cancelled:",
+    ("app_engine", 1347, "And->Or"): "while remain > 0 and not self.cancelled:",
+    ("app_engine", 1513, "Not->删除"): "while not self._sweep_stop.wait(",
+    ("run_core", 1191, "IsNot->Is"): "hooks = _hooks if _hooks is not None else RunHooks()",
+    ("app_scheduler", 236, "Not->删除"): "while not self._stop.wait(self._tick):",
+    ("random_inject", 672, "NotIn->In"): "if dep not in reach:",
+}
+
+
+def _known_hang_drift(name: str, mutants: list["Mutant"], source: str) -> list[tuple[tuple[str, int, str], str]]:
+    """返回该模块 KNOWN_HANGS 的漂移清单（无对应变异体 / 缺锚点 / 锚点文本不符）。"""
+    mod_hangs = sorted(k for k in KNOWN_HANGS if k[0] == name)
+    matched = {(name, m.line, m.detail) for m in mutants}
+    src_lines = source.splitlines()
+    drift: list[tuple[tuple[str, int, str], str]] = []
+    for key in mod_hangs:
+        if key not in matched:
+            drift.append((key, "no-mutant"))
+            continue
+        anchor = KNOWN_HANG_ANCHORS.get(key)
+        line_no = key[1]
+        text = src_lines[line_no - 1] if 1 <= line_no <= len(src_lines) else ""
+        if not anchor:
+            drift.append((key, "no-anchor"))
+        elif anchor.strip() not in text:
+            drift.append((key, "anchor-mismatch: %r" % anchor))
+    return drift
 
 #: 单个变异体的超时（秒）。正常目标测试 10s 内跑完；超时说明变异体把代码拖死了。
 _TIMEOUT = 180
@@ -1598,6 +1637,15 @@ def run_module(name: str, module: dict, python: str, jobs: int, out_path: str) -
         source = fh.read()
     module_sha = _sha256(path)
     mutants = enumerate_mutants(source)
+    # 【2026-12-25 审查轮】KNOWN_HANGS 按字面行号记账 ⇒ 源码行位移会让排除静默失效
+    # （实测：engine.py 前部插行后 3 条已知活锁重新被跑，且同算子的别行会假匹配）。
+    # 开跑前同时校验「行号+算子有对应变异体」与「该行仍含源码锚点」⇒ 漂移即拒跑。
+    _stale = _known_hang_drift(name, mutants, source)
+    if _stale:
+        raise SystemExit(
+            "[%s] KNOWN_HANGS 行号漂移：%d 条登记与当前源码不符，拒绝开跑"
+            "（否则这些已知活锁会被静默放跑）：%s —— 请按锚点行重新校准。"
+            % (name, len(_stale), _stale))
     skipped = [(m, KNOWN_HANGS[(name, m.line, m.detail)])
                for m in mutants if (name, m.line, m.detail) in KNOWN_HANGS]
     for m, why in skipped:

@@ -118,7 +118,7 @@ _测试输出_验收补验/
 .tmp_*
 *_dbg*.xlsx
 
-# 2026-10-06：工作区临时探针/中间产物不得入库（.workbuddy/memory/ 仍需跟踪）
+# 2026-10-06：工作区临时探针/中间产物不得入库（旧 .workbuddy/memory/ 已于 2026-12-28 WP-13 归档到 records/archive-2026-12-03-doc-restructure/workbuddy-memory/）
 .workbuddy/tmp_*/
 
 # 2026-10-16：把「QA 工作目录不入库」的既有**惯例**落成规则。
@@ -158,7 +158,7 @@ id_ed25519*
 *.cer
 *.key
 
-# --- SSH ????????2026-10-19?????? ---
+# --- SSH 中继相关临时物（2026-10-19 新增；原注释因编码损坏，2026-12-27 重写）---
 SSH_RELAY*
 *_WITH_KEYS*
 win_key

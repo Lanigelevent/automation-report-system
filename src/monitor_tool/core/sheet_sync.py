@@ -11,6 +11,7 @@ from typing import Any
 from monitor_tool.core.common import is_plausible_switch_key as _is_plausible_switch_key
 from monitor_tool.core.common import switch_section_title
 from monitor_tool.core.constants import APPEND_MARKER, SWITCH_KEYWORD, XL_UP
+from monitor_tool.utils.applog import app_logger
 
 # 2026-09-02（ADR-3）：_try_handle_wps_alert 为 wps_window 的**运行时弹窗消纳函数**
 # （行为依赖，非纯常量）；XL_UP/SWITCH_KEYWORD 纯常量直连 core.constants。
@@ -146,7 +147,7 @@ def _write_sheet_switches(ws: Any, sheet_values: dict[str, bool]) -> list[str]:
             ws.Cells(r, 2).Value2 = newval
             changed.append(newval)
         except Exception as e:
-            print("  ! 写入开关失败 row %d: %s" % (r, e))
+            app_logger.info("  ! 写入开关失败 row %d: %s" % (r, e))
     # 模板里没有、用户希望启用的工作表 → 写入开关区
     if missing_on:
         n = len(missing_on)
@@ -171,10 +172,10 @@ def _write_sheet_switches(ws: Any, sheet_values: dict[str, bool]) -> list[str]:
                         _ins_ok = True
                         break
                     except Exception as e:
-                        print("  ! 插入空行失败（第 %d/3 次）：%s" % (_try + 1, e))
+                        app_logger.info("  ! 插入空行失败（第 %d/3 次）：%s" % (_try + 1, e))
                         time.sleep(0.4)
                 if not _ins_ok:
-                    print("! 已放弃追加 %d 个缺失开关：开关区块下方第 %d 行起有内容且"
+                    app_logger.info("! 已放弃追加 %d 个缺失开关：开关区块下方第 %d 行起有内容且"
                           "插入失败。本次运行按现有开关执行；如需启用新表，请手动在"
                           "区块内加行后重新「读取配置」。" % (n, section_end_row + 1))
                     missing_on = []
@@ -191,9 +192,9 @@ def _write_sheet_switches(ws: Any, sheet_values: dict[str, bool]) -> list[str]:
                 # 直接写进 Value2 会成为单元格可见内容的一部分。
                 ws.Cells(base, 1).NumberFormat = "@"
                 ws.Cells(base, 1).Value2 = switch_section_title(SWITCH_KEYWORD)
-                print("! 配置表缺少「%s」区块，已在第 %d 行新建。" % (SWITCH_KEYWORD, base))
+                app_logger.info("! 配置表缺少「%s」区块，已在第 %d 行新建。" % (SWITCH_KEYWORD, base))
             except Exception as e:
-                print(f"  ! 新建工作表开关区块失败：{e}")
+                app_logger.info(f"  ! 新建工作表开关区块失败：{e}")
         for i, name in enumerate(missing_on, start=1):
             r = base + i
             try:
@@ -201,7 +202,7 @@ def _write_sheet_switches(ws: Any, sheet_values: dict[str, bool]) -> list[str]:
                 ws.Cells(r, 2).Value2 = "true"
                 changed.append("true")
             except Exception as e:
-                print(f"  ! 追加工作表开关失败 {name}: {e}")
+                app_logger.info(f"  ! 追加工作表开关失败 {name}: {e}")
     return changed
 
 class _ComSheet:
@@ -251,7 +252,7 @@ class _ComSheet:
             else:
                 self.ws.Cells(r, c).Value2 = v
         except Exception as e:
-            print("  ! 写入单元格(%d,%d)失败: %s" % (r, c, e))
+            app_logger.info("  ! 写入单元格(%d,%d)失败: %s" % (r, c, e))
 
 class _OpxSheet:
     """openpyxl 后端工作表适配器：以 .cell().value 读写并屏蔽异常。"""
@@ -277,7 +278,7 @@ class _OpxSheet:
                 cell.data_type = 's'
             self._mr = max(self._mr, r)
         except Exception as e:
-            print("  ! 写入单元格(%d,%d)失败: %s" % (r, c, e))
+            app_logger.info("  ! 写入单元格(%d,%d)失败: %s" % (r, c, e))
 
 def _sync_config(sheet: Any, values: dict[str, str], label_map: dict[str, str]) -> tuple[int, int]:
     """
@@ -387,7 +388,7 @@ def run_macro_robust(app: Any, wb: Any, template_path: str, macro: str, main_hwn
     # 而空转全部变体，掩盖真实原因）。
     _ambiguous = any(ch in workbook_name for ch in "'!")
     if _ambiguous:
-        print(f"! 汇总表文件名「{workbook_name}」含「'」或「!」，限定工作簿名的宏调用会产生解析"
+        app_logger.info(f"! 汇总表文件名「{workbook_name}」含「'」或「!」，限定工作簿名的宏调用会产生解析"
               "歧义：本次仅尝试裸宏名（依赖当前活动工作簿）。建议把文件重命名为"
               "不含这两类字符后再运行。")
         variants = [macro, f"Module1.{macro}", f"ThisWorkbook.{macro}"]
@@ -404,7 +405,7 @@ def run_macro_robust(app: Any, wb: Any, template_path: str, macro: str, main_hwn
         ]
     for attempt in range(2):
         for v in variants:
-            print(f"尝试调用宏：{v}")
+            app_logger.info(f"尝试调用宏：{v}")
             try:
                 # 【W0-3】宏调用接入生产 COM 超时护栏：WPS 在宏里卡死时，
                 # 超过 MONITOR_COM_MACRO_TIMEOUT（默认 1200s）即放弃并抛
@@ -412,7 +413,7 @@ def run_macro_robust(app: Any, wb: Any, template_path: str, macro: str, main_hwn
                 ret = guard_com_call(app, ("Run",), v,
                                      timeout=macro_timeout(),
                                      operation="执行宏 %s" % macro)
-                print(f"宏调用成功：{v}")
+                app_logger.info(f"宏调用成功：{v}")
                 return ret if capture_return else True
             except ComCallTimeout:
                 # ⚠ **不得**落到下面的 return False：那会被当成“宏失败”，
@@ -420,17 +421,17 @@ def run_macro_robust(app: Any, wb: Any, template_path: str, macro: str, main_hwn
                 # 原样上抛，让 run_core 走异常出口（带 run_result 载荷）。
                 raise
             except Exception as e:
-                print(f"  失败：{e!s}")
+                app_logger.info(f"  失败：{e!s}")
                 _try_handle_wps_alert(main_hwnd, pid_set)
                 if not _is_macro_resolve_error(e):
                     # 宏可能已执行（执行期异常 / COM 瞬时故障）：换变体会导致重复写入
-                    print(f"  [安全] 「{macro}」可能已执行，停止重试以避免重复写入。")
+                    app_logger.info(f"  [安全] 「{macro}」可能已执行，停止重试以避免重复写入。")
                     return False
                 _sleep(0.5)
         if attempt == 0:
             # 走到这里说明本轮所有变体都失败，且每个变体的失败都已被判定为
             # 『宏名未解析到』——宏确定从未执行，重试一轮是安全的。
-            print("第一次尝试全部失败，等待弹窗清理后重试...")
+            app_logger.info("第一次尝试全部失败，等待弹窗清理后重试...")
             _sleep(2)
             _try_handle_wps_alert(main_hwnd, pid_set)
     return False

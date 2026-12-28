@@ -222,6 +222,14 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="P1 写入计划 ⇄ 表内公式逐格对账")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--file", default=DEFAULT)
+    ap.add_argument("--min-cells", type=int, default=MIN_CELLS,
+                    help="覆盖下限（默认 %d；小模板夹具可显式下调）" % MIN_CELLS)
+    ap.add_argument("--min-sheets", type=int, default=MIN_SHEETS,
+                    help="表覆盖下限（默认 %d）" % MIN_SHEETS)
+    ap.add_argument("--min-gap", type=int, default=MIN_GAP,
+                    help="宽/严格口径差异下限（默认 %d；无历史残留样本可设 0）" % MIN_GAP)
+    ap.add_argument("--min-residue", type=int, default=MIN_RESIDUE,
+                    help="历史残留下限（默认 %d）" % MIN_RESIDUE)
     args = ap.parse_args(argv)
 
     if args.selftest:
@@ -243,24 +251,24 @@ def main(argv: list[str] | None = None) -> int:
     print("  核对 %d 格 / %d 张表；差异 %d；表内为空 %d；历史残留 %d；反解失败 %d 张"
           % (cells, sheets_ok, diffs, len(_UNCOVERED), len(_BLOCK_DIFF), len(unsolved)))
     print("  行范围判别力：宽口径多写 %d 格，其中会改写历史残留 %d 格（下限 %d）"
-          % (gap, residue, MIN_RESIDUE))
+          % (gap, residue, args.min_residue))
     for d in _BLOCK_DIFF[:2]:
         print("     历史残留形态（如实列出）：%s" % d)
     for s in samples:
         _lib.bad(s)
     if diffs:
         _lib.bad("共 %d 格计划与表内公式不一致" % diffs)
-    elif cells < MIN_CELLS:
-        _lib.bad("只核到 %d 格（下限 %d）⇒ 判据形同虚设" % (cells, MIN_CELLS))
-    elif sheets_ok < MIN_SHEETS:
-        _lib.bad("只有 %d 张表反解成功（下限 %d）" % (sheets_ok, MIN_SHEETS))
+    elif cells < args.min_cells:
+        _lib.bad("只核到 %d 格（下限 %d）⇒ 判据形同虚设" % (cells, args.min_cells))
+    elif sheets_ok < args.min_sheets:
+        _lib.bad("只有 %d 张表反解成功（下限 %d）" % (sheets_ok, args.min_sheets))
     elif _UNCOVERED:
         _lib.bad("严格模式下仍有 %d 格表内为空 ⇒ 行范围口径回退到 §290 宽口径"
                  % len(_UNCOVERED))
     elif len(_BLOCK_DIFF) > MAX_BLOCK_DIFF:
         _lib.bad("历史残留 %d 格 > 上限 %d ⇒ 严格模式不该碰宏不写的行，请重新归因"
                  % (len(_BLOCK_DIFF), MAX_BLOCK_DIFF))
-    elif gap < MIN_GAP or residue < MIN_RESIDUE:
+    elif gap < args.min_gap or residue < args.min_residue:
         _lib.bad("样本已归一（宽/严格口径差 %d 格、历史残留 %d 格）⇒ "
                  "行范围判别力失效，§291 的归因证据不再成立" % (gap, residue))
     else:

@@ -35,8 +35,8 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(_ROOT, "src"))
 os.chdir(_ROOT)
 
-from monitor_tool.app_window import App                      # noqa: E402
-from monitor_tool.ui import theme as theme_mod               # noqa: E402
+from monitor_tool.app_window import App  # noqa: E402
+from monitor_tool.ui import theme as theme_mod  # noqa: E402
 
 PASS = 0
 FAIL = 0

@@ -30,17 +30,18 @@ for _p in (_ROOT, _ROOT / "src"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from monitor_tool.core.run_core import RunResult  # noqa: E402
 # 【§103 行数债轮 · 2026-10-24】会话生命周期搬到 core/run_session.py ⇒ 契约检查的
 #   **接线点**（`_prepare_execution`）在 run_session，名字在**它**的命名空间里解析
 #   ⇒ 打桩必须打在 run_session（打在 run_core 上是**空转**：射针不响）。
 from monitor_tool.core import run_session as _rsn  # noqa: E402
+from monitor_tool.core.run_core import RunResult  # noqa: E402
 from monitor_tool.core.template_contract import (  # noqa: E402
     ContractView,
     build_view,
     check_contract,
     contract_state,
 )
+
 
 # --------------------------------------------------------------------------- #
 # ① 判据本身

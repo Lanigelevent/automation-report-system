@@ -8,15 +8,18 @@ A 臂 = 开关关（宏写，现状）；B 臂 = ``MONITOR_P1_FORMULA_TAKEOVER=1
 ----------------------
   ① 两臂都 ``macro_ok and saved_ok``（否则 rc=2，判据不成立）；
   ② A 臂 ``last_stats()["enabled"] is False`` —— 开关确实关；
-  ③ B 臂 ``enabled=True`` 且 ``written >= MIN_WRITES`` 且无失败表 ——
-     **证明 Python 真的写了**（只设环境变量、执行器降级空转不算数）；
-  ④ ``_verify_fix_rate --file A --compare B`` 逐格 0 差异（§289 两臂尺子）；
-  ⑤ ``_verify_p1_write_plan --file B`` rc=0 —— B 臂产物仍符合宏口径写入计划。
+  ③ B 臂 ``enabled=True`` 且按 A 臂结构计划（``build_book_plan``）足量实写、无失败表 ——
+     **证明 Python 真的写了**（只设环境变量、执行器降级空转不算数；小模板不靠写死的 1000 格下限）；
+  ④ ``_verify_fix_rate --file A --compare B`` 逐格 0 差异（§289 两臂尺子；下限随计划规模缩放）；
+  ⑤ ``_verify_p1_write_plan --file B`` rc=0 —— B 臂产物仍符合宏口径写入计划
+     （小模板无历史残留样本时，行范围判别下限显式按模板结构降为 0，其余逐格判据不变）。
 
 ⚠ 宏已经写好同值公式 ⇒ Python 是在宏**之后**重写；若 Python 写错，④/⑤ 会抓到。
 ⚠ 两臂必须串行、各自完全关闭 WPS（同一模板不得重复同时打开，见项目红线）。
 
 跑法：`py -3 -X utf8 tests/verify_p1_two_arm.py`（需真机 WPS）
+      `--suppress-macro-fixrate`：实验模式——B 臂临时关闭宏内 MF_FixRateFormula 调用，
+      验证"Python 独写"能力（默认关，不改生产模板/默认开关）。
 """
 from __future__ import annotations
 
@@ -38,6 +41,7 @@ for _p in (_ROOT, os.path.join(_ROOT, "src"), _HERE, os.path.join(_ROOT, "tools"
         sys.path.insert(0, _p)
 
 import _e2e_fixture as fx  # noqa: E402
+from _p1_write_plan import build_book_plan  # noqa: E402
 
 import monitor_tool.core.run_core as _rc  # noqa: E402
 from monitor_tool.core import p1_formula_apply as _p1  # noqa: E402
@@ -52,9 +56,6 @@ FALLBACK_TPL = os.path.join(_ROOT, "data", "templates", "模板.xlsm")
 FALLBACK_DAILY = os.path.join(_ROOT, "data", "日报表.xlsm")
 SELFCHECK = os.path.join(_ROOT, "tools", "_verify_fix_rate.py")
 PLANCHECK = os.path.join(_ROOT, "tools", "_verify_p1_write_plan.py")
-
-#: B 臂至少要写这么多格（离线判据实测 1919 格）
-MIN_WRITES = 1000
 
 
 def _pick(argv):
@@ -77,10 +78,24 @@ def _quiesce() -> None:
         print("  ! 清场工具不可用：%r（依赖 run_core 自身的关闭）" % (_e,))
 
 
-def _arm(tpl_src: str, daily_src: str, tag: str, enabled: bool):
+def _suppress_macro_fixrate(path: str) -> int:
+    """实验模式：重命名模板副本里的 MF_FixRateFormula（含调用点），使宏跳过速率修正。"""
+    js, _raw = _tp._read_bin_js(path)
+    n = js.count("MF_FixRateFormula")
+    if n:
+        js2 = js.replace("MF_FixRateFormula", "MF_FixRateFormula_SUPPRESSED")
+        _tp.safe_rewrite_zip(path, {_tp.BIN: _tp.encode_bin(js2)})
+    return n
+
+
+def _arm(tpl_src: str, daily_src: str, tag: str, enabled: bool,
+         *, suppress_macro_fixrate: bool = False):
     pair = fx.make_pair(tpl_src, daily_src, tag)
     tpl, daily = pair.tpl, pair.daily
     _tp.repair_macro(tpl)
+    if suppress_macro_fixrate:
+        n = _suppress_macro_fixrate(tpl)
+        print("    宏内 MF_FixRateFormula 调用已关闭（替换 %d 处）" % n)
     os.environ[_p1._ENV_FLAG] = "1" if enabled else "0"
     print("  %s 臂：开关=%s  模板=%s" % (tag, "开" if enabled else "关",
                                        os.path.basename(tpl)))
@@ -104,11 +119,14 @@ def main(argv=None) -> int:
     from monitor_tool.core import sampling_apply as _sa
     _sa.T2_SAMPLING_ENABLED = False
     tpl_src, daily_src = _pick(argv)
-    print("模板对：%s" % os.path.basename(tpl_src))
+    suppress = "--suppress-macro-fixrate" in argv
+    print("模板对：%s%s" % (os.path.basename(tpl_src),
+                          "（实验模式：关闭宏内 MF_FixRateFormula）" if suppress else ""))
 
     tpl_a, res_a, stat_a = _arm(tpl_src, daily_src, "p1armA", False)
     _quiesce()
-    tpl_b, res_b, stat_b = _arm(tpl_src, daily_src, "p1armB", True)
+    tpl_b, res_b, stat_b = _arm(tpl_src, daily_src, "p1armB", True,
+                                suppress_macro_fixrate=suppress)
     os.environ.pop(_p1._ENV_FLAG, None)       # 不留全局变量给后续套件
 
     if not (res_a.macro_ok and res_a.saved_ok and res_b.macro_ok and res_b.saved_ok):
@@ -117,22 +135,36 @@ def main(argv=None) -> int:
     if stat_a.get("enabled") is not False:
         print("!! 判据②失败：A 臂开关没有关 ⇒ 两臂没有差别")
         return 1
-    if not (stat_b.get("enabled") is True and (stat_b.get("written") or 0) >= MIN_WRITES
-            and not (stat_b.get("errors") or [])):
-        print("!! 判据③失败：B 臂没有真的写入（written=%r，errors=%r）"
-              % (stat_b.get("written"), stat_b.get("errors")))
+    plans_a = build_book_plan(tpl_a)
+    expected_cells = sum(len(p.cells) for p in plans_a.values())
+    expected_sheets = len(plans_a)
+    print("  A 臂结构计划：%d 张表 / %d 格（B 臂实写下限）" % (expected_sheets, expected_cells))
+    written_b = stat_b.get("written") or 0
+    if not (stat_b.get("enabled") is True and expected_cells > 0
+            and written_b >= expected_cells and not (stat_b.get("errors") or [])):
+        print("!! 判据③失败：B 臂没有按计划写入（written=%r，计划 %d 格，errors=%r）"
+              % (stat_b.get("written"), expected_cells, stat_b.get("errors")))
         return 1
 
     py = sys.executable
+    sig_floor = min(500, expected_cells)   # 与 _verify_fix_rate.MIN_CELLS 默认口径对齐
     r4 = subprocess.run([py, "-X", "utf8", SELFCHECK,
-                         "--file", tpl_a, "--compare", tpl_b],
+                         "--file", tpl_a, "--compare", tpl_b,
+                         "--min-cells", str(sig_floor)],
                         capture_output=True, text=True, encoding="utf-8", errors="replace")
     print("  ④ 两臂对照 rc=%d：%s" % (r4.returncode, (r4.stdout or "").strip()[-220:]))
     if r4.returncode != 0:
         print("!! 判据④失败：两臂公式形态不一致 ⇒ P1 写入与宏不等价")
         return 1
 
-    r5 = subprocess.run([py, "-X", "utf8", PLANCHECK, "--file", tpl_b],
+    plan_cmd = [py, "-X", "utf8", PLANCHECK, "--file", tpl_b,
+                "--min-cells", str(expected_cells),
+                "--min-sheets", str(expected_sheets)]
+    if expected_sheets < 6:
+        # 小模板（如用户 3 表生产对）没有「地墙应力」历史残留样本；行范围判别下限按实际
+        # 结构降为 0，但逐格计划对账、表覆盖与写入量下限仍按实际计划全量判定。
+        plan_cmd += ["--min-gap", "0", "--min-residue", "0"]
+    r5 = subprocess.run(plan_cmd,
                         capture_output=True, text=True, encoding="utf-8", errors="replace")
     print("  ⑤ B 臂计划对账 rc=%d：%s" % (r5.returncode, (r5.stdout or "").strip()[-220:]))
     if r5.returncode != 0:

@@ -37,7 +37,7 @@ hypothesis==6.170.13   # 属性测试引擎（传递依赖 sortedcontainers 早�
 # 扫描器打进交付 exe）。必需依赖只有 pyyaml + requests，两个都已在锁内 ⇒
 # 不引入新传递依赖；也因此走 `_verify_release_artifacts` 判据 3 的「开发专用直接依赖」豁免通道，
 # 不必等下次发版重做 SBOM（§170 那次 pymupdf 把 CI 一路弄红到发版的坑，这里靠实测依赖闭包避开）。
-detect-secrets==1.5.0   # 具名凭证检测器 + Keyword；两个通用高熵插件在守卫里显式关掉（理由见其 docstring）
+detect-secrets==1.5.0   # 具名凭证检测器 + Keyword；两个通用高熵插件自 §511 起已开启（`DISABLED_PLUGINS = ()`，理由见其 docstring）
 
 # ---- 测试专用、**故意不入清单**的外部件（§392 复核 §170 的决策）----
 # PyMuPDF：`tests/verify_rounds_spec.py` 抽 PDF 首页文本要用。为什么**不**写进本文件：

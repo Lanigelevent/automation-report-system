@@ -38,10 +38,21 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from PIL import Image, ImageDraw                                                # noqa: E402
-
-from _build_icons import (CURVE, CURVE_PTS, DOT_R, FOLD, INK_ON_PAPER, LINES,   # noqa: E402
-                          PAPER, SHEET, SHEET_R, SS, png_size, render)
+from _build_icons import (  # noqa: E402
+    CURVE,
+    CURVE_PTS,
+    DOT_R,
+    FOLD,
+    INK_ON_PAPER,
+    LINES,
+    PAPER,
+    SHEET,
+    SHEET_R,
+    SS,
+    png_size,
+    render,
+)
+from PIL import Image, ImageDraw  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = os.path.join(ROOT, "docs", "reports", "icons")

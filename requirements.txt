@@ -23,6 +23,8 @@
 openpyxl==3.1.5        # xlsx/xlsm 读写（数据三件套 zip 原地替换路径）
 pywin32==312           # WPS COM 自动化 + Win32 窗口/进程 API
 uiautomation==2.0.29   # PDF 导出的 UIA 点击回退路径
+defusedxml==0.7.1      # openpyxl 建树路径的 XML 实体加固（A-37 · WP-04，2026-12-27）：此前只靠 dev 传递依赖「碰巧在场」；
+                       #   有它 openpyxl 一见实体声明就拒，缺它则内部实体会被展开（见 AGENTS.md「安全」②）
 
 # ---- Web 后端 + 桌面外壳（web/backend、web/desktop_shell.py，均打包进 exe）----
 flask==3.1.3           # 后端 API + 托管前端产物

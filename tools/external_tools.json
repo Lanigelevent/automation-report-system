@@ -33,6 +33,17 @@
       "sha256": "ebdd9c9077bc1ec3807d7b054fff2c4a15fe1ac860ad6074d6e6b3f94634b607",
       "target_sha256": "ebdd9c9077bc1ec3807d7b054fff2c4a15fe1ac860ad6074d6e6b3f94634b607",
       "note": "漏洞库快照（会随时间变大/更新）。sha 钉死本次实测值，换库必须显式改这里并在提交写明；离线扫描用 OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY 指向 tools/bin，工具按 osv-scalibr/PyPI/all.zip 找它。"
+    },
+    "lxml-ref": {
+      "version": "6.2.1",
+      "asset": "lxml-6.2.1-cp314-cp314-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/48/35/d901dff630dee146b0c3efeb4d1038c46bb30654bcb021d6f0f797bb4acc/lxml-6.2.1-cp314-cp314-win_amd64.whl",
+      "mirrors": [],
+      "kind": "zip-tree",
+      "target": "lxml-ref",
+      "sha256": "4507e3c6e0586c7d26aae76afe0c397a438f428ec8b9924ed60b2a482b6c24c7",
+      "target_sha256": "632ff6d115b7249b3d839a5bbcfcf44171c7e2ff62e351727114fd118ada42da",
+      "note": "测试专用的参照解析器（A-37 · WP-04b，2026-12-28）：外置 DTD 载荷的「天真解析器」对照。⚠ 不进产品、不进 venv —— openpyxl 一见到 lxml 就切到 LXML 模式；它只在 tests/test_xml_entity_hardening.py 起的子进程里上 sys.path。kind=zip-tree：sha256 是 wheel 字节，target_sha256 是展开后的目录树摘要（178 个文件）。wheel 钉 cp314 win_amd64（venv 实测 3.14.9）；换解释器小版本要连 url 与两个 sha256 一起换。缺它时该套件的「活性」用例带内联四要素跳过，生产侧「被拒」判据照常跑。"
     }
   }
 }

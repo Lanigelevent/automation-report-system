@@ -80,6 +80,7 @@ from monitor_tool.core.template_recog import (
 )
 from monitor_tool.utils import perf_probe as _perf
 from monitor_tool.utils import perf_switches
+from monitor_tool.utils.applog import app_logger
 from monitor_tool.utils.log import _disk_log
 from monitor_tool.wps import com_guard
 from monitor_tool.wps.wps_com import _safe_com_op
@@ -338,7 +339,7 @@ def _open_session(ctx) -> None:
         # 「已打开，是否重新打开？」，看门狗会自动点「是」-> 丢弃用户未保存修改）。
         ctx.wb = _find_open_workbook(app, template_path)
         if ctx.wb is not None:
-            print("! 汇总表已在本 WPS 实例中打开，直接复用（保留未保存修改）。")
+            app_logger.info("! 汇总表已在本 WPS 实例中打开，直接复用（保留未保存修改）。")
         else:
             # 【2026-10-23 · 同名冲突闸】实例里开着**另一个目录下的同名**汇总表
             # ⇒ WPS 认的是"同名文档" ⇒ 继续打开会触发同名冲突（实测形态：
@@ -395,23 +396,23 @@ def _open_session(ctx) -> None:
         try:
             ctx.dwb = _find_open_workbook(app, daily_path)
             if ctx.dwb is not None:
-                print("! 日报表已在本 WPS 实例中打开，直接复用。")
+                app_logger.info("! 日报表已在本 WPS 实例中打开，直接复用。")
             else:
                 # 【2026-10-23】同名另一路径的日报表 ⇒ **不阻断**（日报表是可选件），
                 # 但必须**明说**（否则用户看到的会是后面一句没头没脑的「无法枚举工作表」）。
                 _same_d = _find_same_basename_workbook(app, daily_path)
                 if _same_d is not None:
-                    print("! WPS 里已打开另一个同名的日报表（%s）—— 本次**跳过**日报表"
+                    app_logger.info("! WPS 里已打开另一个同名的日报表（%s）—— 本次**跳过**日报表"
                           "（避免 WPS 同名冲突）；如需联动刷新，请先关闭那个文件。"
                           % _same_d[1])
                     ctx.dwb = None
                 elif _file_is_locked(daily_path):
-                    print(f"! 日报表被其它进程占用，跳过（仅处理汇总表）：{daily_path}")
+                    app_logger.info(f"! 日报表被其它进程占用，跳过（仅处理汇总表）：{daily_path}")
                     ctx.dwb = None
                 else:
                     ctx.dwb = hooks.open_workbook(app, daily_path)
         except Exception as e:
-            print(f"! 日报表打开失败（仅处理汇总表）：{e}")
+            app_logger.info(f"! 日报表打开失败（仅处理汇总表）：{e}")
             ctx.dwb = None
 
     # ---- S4 来回激活两份文件 + 重算 + 清弹窗（必须在宏之前）----
@@ -456,7 +457,7 @@ def _clamp_gen_ints(values: dict[str, str]) -> dict[str, str]:
             # 【2026-10-18】非数字/空串**不能静默放行**：宏里 `parseInt` 会回落成 1，
             # 结果"设了却按 1 跑"且没有任何提示。这里显式改成合法默认值并喊出来。
             out[key] = "1"
-            print(f"! {key}={raw!r} 不是整数，已按 1 处理（否则宏会静默停用该设置）。")
+            app_logger.info(f"! {key}={raw!r} 不是整数，已按 1 处理（否则宏会静默停用该设置）。")
             continue
         lo, hi = INT_BOUNDS.get(key, (None, None))
         if lo is None or hi is None:
@@ -464,10 +465,162 @@ def _clamp_gen_ints(values: dict[str, str]) -> dict[str, str]:
         if not (lo <= iv <= hi):
             fixed = max(lo, min(hi, iv))
             out[key] = str(fixed)
-            print(f"! {key}={iv} 超出合法范围 {lo}~{hi}，已钳到 {fixed}"
+            app_logger.info(f"! {key}={iv} 超出合法范围 {lo}~{hi}，已钳到 {fixed}"
                   "（否则会生成错误日期/期数）")
     return out
 
+
+def _locate_and_check_template(ctx):
+    """S5/S5b/S5c/S5d：按内容指纹定位配置表 + 模板体检/规模护栏/契约前置断言（后三者只告警）。
+
+    返回配置表对象并写回 ``ctx.cfg_sheet``（S7 置静默与 S11 还原都用它）。
+    """
+    wb = ctx.wb
+    # ---- S5 按内容指纹定位配置表 ----
+    # 预置默认值：若 detect_config_sheet / recognition_warnings 自身抛错，
+    # except 分支引用 _cfg_name 会触发 NameError，反而掩盖真实的定位失败原因。
+    _cfg_name = CONFIG_SHEET
+    try:
+        # 【§317】一次遍历的分数供下面两处复用（S5 两探测 + S5d build_view）：
+        # 同一工作簿此前在本函数内被全表枚举 6 遍；此处全程只读，快照可跨段复用。
+        # 【§337】failed 一并收集：build_view 传给 detect_data_sheets 后，S5d 那一次
+        # 全表实算（10 表真模板实测 ≈303ms）也被省掉；打分抛错的表仍在 detect_data_sheets
+        # 里抛错 ⇒ 契约照样标「未验证」。
+        _scores_failed: list[str] = []
+        _scores = score_sheets(wb, failed_out=_scores_failed)
+        _cfg_name = detect_config_sheet(wb, scores=_scores) or CONFIG_SHEET
+        for _w in recognition_warnings(wb, scores=_scores):
+            app_logger.info("⚠ " + _w)
+        cfg_sheet = wb.Worksheets(_cfg_name)
+    except Exception as e:
+        raise RuntimeError(f"未找到配置表（按内容指纹定位：{_cfg_name}）：{e}") from e
+
+    # ---- S5b 模板体检预检（2026-10-19 P7-1②）----
+    # 幻影 UsedRange（WPS 视角列数远超文件真实内容）会让宏全幅扫描，单表从 1.3s
+    # 涨到 61.4s，且不报任何错 —— 只能等跑完才知道慢。这里在**宏之前**读一次
+    # UsedRange 列数（每表一个属性读，便宜），把"跑一半才发现"变成"跑之前就知道"。
+    # ⚠ 体检是诊断，**绝不能**因为它拦住主链路；但失败也**不许静默吞掉** ——
+    #   吞掉之后「没体检」和「体检通过」长得一模一样，正是本仓反复在治的形态。
+    try:
+        for _w in check_phantom_columns(wb, ctx.template_path):
+            app_logger.info("⚠ " + _w)
+            if ctx.result is not None:
+                ctx.result.template_warnings.append(_w)
+    except Exception as _e:
+        app_logger.info("⚠ 模板体检未执行（%r）—— 未验证，非正常" % (_e,))
+
+    # ---- S5c 规模护栏（T3-a · 2026-10-20）----
+    # 幻影列抓的是「列」这一维；「行数 × 轮数」同样能让运行慢到不可用
+    # （P7-2 实测：auto-calc 开启时逐格写约 32ms/格 ⇒ 30 轮可到小时级）。
+    # 这里在**宏之前**只读扫一次模板规模（实测 0.21s），把"跑一半才发现慢"
+    # 变成"跑之前就知道"。⚠ 同上：只告警、不阻断、不改 outcome；
+    #   读不到必须显式说"未验证"，不许静默吞掉。
+    try:
+        for _w in check_scale_budget(ctx.template_path, ctx.rounds):
+            app_logger.info("⚠ " + _w)
+            if ctx.result is not None:
+                ctx.result.template_warnings.append(_w)
+    except Exception as _e:
+        app_logger.info("⚠ 规模护栏未执行（%r）—— 未验证，非正常" % (_e,))
+
+    # ---- S5d 模板契约前置断言（2026-10-23 · 吸收外部经验）----
+    # 幻影列/规模护栏管的是「跑起来慢不慢」；**契约**管的是「跑出来是不是完整的」：
+    # 模板被改过 ⇒ 产出「看起来完整、实际空」，而宏对缺表/缺字段**不报错**（静默跳过）。
+    # ⇒ 这里在宏之前把结构要求逐条断言一次，产出**可行动**的人话清单。
+    # ⚠ 同上：只告警、不阻断（没天气表只是天气栏空，监测数据仍正确）。
+    try:
+        _daily_ok: bool | None = None
+        if ctx.daily_path:
+            _daily_ok = os.path.isfile(ctx.daily_path)
+        _cview = build_view(wb, daily_provided=bool(ctx.daily_path),
+                            daily_readable=_daily_ok, scores=_scores,
+                            failed=set(_scores_failed))
+        _cmsgs = check_contract(_cview)
+        _cstate = contract_state(_cview, _cmsgs)
+        if ctx.result is not None:
+            ctx.result.contract_state = _cstate
+        for _w in _cmsgs:
+            app_logger.info("⚠ " + _w)
+            if ctx.result is not None:
+                ctx.result.template_warnings.append(_w)
+    except Exception as _e:
+        app_logger.info("⚠ 模板契约未执行（%r）—— 未验证，非正常" % (_e,))
+        if ctx.result is not None:
+            ctx.result.contract_state = "未验证"
+
+    # S7 置静默与 S11 还原都要用它，故随 ctx 带走
+    ctx.cfg_sheet = cfg_sheet
+    return cfg_sheet
+
+
+def _write_config_and_switches(ctx, cfg_sheet):
+    """S6：写回面板配置 + 工作表开关，返回写回后的 (启用数, 区块条目数)。"""
+    config_values = ctx.config_values
+    sheet_values = ctx.sheet_values
+    config_label_map = ctx.config_label_map
+    hooks = ctx.hooks
+    # ---- S6 配置/开关写回 ----
+    # 1) 把面板全部配置写回（更新已有 + 补全缺失）
+    # 【2026-10-18 D1】把生成类整数钳进合法区间（运行路径此前完全没有守门）。
+    config_values = _clamp_gen_ints(dict(config_values or {}))
+    # 【2026-10-18 D2】两个期数旋钮**互斥**，此前完全静默。
+    # 实测核实（读 JSA）：逐轮用的是 `MF_AppendNextDateColumn`，它读 GEN_INTERVAL_DAYS
+    # 但**不读 GEN_PERIODS**；单趟批量追加才走 `_mfReadGenParams`（读 GEN_PERIODS）。
+    # ⇒ 两者不会相乘：逐轮模式下 GEN_PERIODS 被**忽略**（Tessa 实测 rounds=1+GEN_PERIODS=3
+    # 出 3 期即单趟路径）；单趟模式下 rounds 恒为 1。
+    # 因此这里只需要把"被忽略的那个旋钮"喊出来，不要编造叠加关系（初版误写成相乘，已更正）。
+    try:
+        _gp = int(str(config_values.get("GEN_PERIODS", "1")).strip() or 1)
+    except (TypeError, ValueError):
+        _gp = 1
+    _rd = int(getattr(ctx, "rounds", 1) or 1)
+    if _rd > 1 and _gp > 1:
+        app_logger.info(f"! 逐轮模式下「连续生成期数」({_gp}) 不生效：逐轮宏每轮只追加 1 期，"
+              f"本次共 {_rd} 期（间隔仍按「每期间隔天数」）。"
+              "如需一次追加多期，请改用单趟模式（轮数=1）。")
+    upd, appd = _sync_config(_ComSheet(cfg_sheet), config_values, config_label_map)
+    app_logger.info("配置写回：更新 %d 项，新增 %d 项。" % (upd, appd))
+    # 2) 工作表开关写回（传入完整 sheet_values，由 _plan_switch_writes 统一规划）
+    ch = _write_sheet_switches(cfg_sheet, sheet_values)
+    app_logger.info("已写入工作表开关 %d 项。" % len(ch))
+    # 【2026-08-31 修复 · 与宏侧语义对齐】判据必须是**写回后的真实启用态**，
+    # 而非"本次请求了多少启用"（传空 sheet_values 是合法场景，后者恒为 0）；
+    # 且必须与宏侧 MF_IsSheetEnabled 的 fail-open 语义一致 ——
+    # 开关区块不存在/为空时宏默认**全部启用**，此时绝不能告警。
+    _enabled_n, _switch_entries = _count_enabled_switches(cfg_sheet)
+    if _switch_entries == 0:
+        app_logger.info("配置表无「工作表开关」区块：宏按默认对所有真实监测表启用"
+              "（与宏侧 MF_IsSheetEnabled 的 fail-open 一致）。")
+    elif _enabled_n == 0:
+        # 纵深防御：区块内条条都是关闭时，宏不会追加任何数据，必须明示
+        app_logger.info("⚠ 警告：工作表开关区块 %d 项全部为关闭，宏不会为任何表追加数据"
+              "（请在「执行开关」页勾选需要添加数据的表）。" % _switch_entries)
+    else:
+        app_logger.info("工作表开关区块：%d 项中启用 %d 项。" % (_switch_entries, _enabled_n))
+    hooks.sleep(0.3)
+    return _enabled_n, _switch_entries
+
+
+def _force_silent_mode(cfg_sheet):
+    """S7：运行期强制 SILENT_MODE=true（缺键自动补建）；返回 (row, orig, created) 供 S11 还原。"""
+    # ---- S7 静默模式（只置位；还原在 S11，必须晚于宏）----
+    # 【静默执行】自动化运行抑制宏内弹窗：逐轮宏每轮会弹「变化速率修复」等
+    # 诊断 MsgBox，成串阻塞 COM 流程。宏侧 MF_IsSilent 已修复为可读取
+    # SILENT_MODE，此处运行期强制置 true（通知改写 _RunLog 表），结束前还原。
+    # 防御性修复（[SILENT-KEY-AUTOBUILD-V1]）：若配置表缺 SILENT_MODE 键
+    # （如用户从模板另存出的新汇总表），旧实现因“仅当键存在才强制”而静默永不起效，
+    # 诊断框成串弹出。现由 _ensure_silent_mode 在缺失时自动补建（值 true），
+    # 还原时整行清空回到“无此键”的等价态，运行结束不在用户文件留 dangling 键。
+    _silent_row = None
+    _silent_orig = None
+    _silent_created = False
+    try:
+        _silent_row, _silent_orig, _silent_created = _ensure_silent_mode(cfg_sheet)
+        app_logger.info("已启用宏静默模式（宏内通知改写 _RunLog 表，不弹窗）。"
+              + ("（配置表原缺 SILENT_MODE 键，运行期已补建）" if _silent_created else ""))
+    except Exception as e:
+        app_logger.info(f"! 启用静默模式失败（继续执行，弹窗由看门狗消纳）：{e}")
+    return _silent_row, _silent_orig, _silent_created
 
 def _prepare_execution(ctx) -> bool:
     """【ADR-6 · R2】定位配置表 → 写回配置/开关 → 置静默 → 判逐轮 → 补齐 ctx（原 S5–S9）。
@@ -488,147 +641,12 @@ def _prepare_execution(ctx) -> bool:
       tests/test_run_core_fake.py::test_s9_switch_counts_reach_rounds_context
       tests/test_run_core_fake.py::test_s9_zero_append_all_switches_off_is_named
     """
-    wb = ctx.wb
     dwb = ctx.dwb
-    hooks = ctx.hooks
     export_pdf = ctx.export_pdf
     rounds = ctx.rounds
-    config_values = ctx.config_values
-    sheet_values = ctx.sheet_values
-    config_label_map = ctx.config_label_map
-
-    # ---- S5 按内容指纹定位配置表 ----
-    # 预置默认值：若 detect_config_sheet / recognition_warnings 自身抛错，
-    # except 分支引用 _cfg_name 会触发 NameError，反而掩盖真实的定位失败原因。
-    _cfg_name = CONFIG_SHEET
-    try:
-        # 【§317】一次遍历的分数供下面两处复用（S5 两探测 + S5d build_view）：
-        # 同一工作簿此前在本函数内被全表枚举 6 遍；此处全程只读，快照可跨段复用。
-        # 【§337】failed 一并收集：build_view 传给 detect_data_sheets 后，S5d 那一次
-        # 全表实算（10 表真模板实测 ≈303ms）也被省掉；打分抛错的表仍在 detect_data_sheets
-        # 里抛错 ⇒ 契约照样标「未验证」。
-        _scores_failed: list[str] = []
-        _scores = score_sheets(wb, failed_out=_scores_failed)
-        _cfg_name = detect_config_sheet(wb, scores=_scores) or CONFIG_SHEET
-        for _w in recognition_warnings(wb, scores=_scores):
-            print("⚠ " + _w)
-        cfg_sheet = wb.Worksheets(_cfg_name)
-    except Exception as e:
-        raise RuntimeError(f"未找到配置表（按内容指纹定位：{_cfg_name}）：{e}") from e
-
-    # ---- S5b 模板体检预检（2026-10-19 P7-1②）----
-    # 幻影 UsedRange（WPS 视角列数远超文件真实内容）会让宏全幅扫描，单表从 1.3s
-    # 涨到 61.4s，且不报任何错 —— 只能等跑完才知道慢。这里在**宏之前**读一次
-    # UsedRange 列数（每表一个属性读，便宜），把"跑一半才发现"变成"跑之前就知道"。
-    # ⚠ 体检是诊断，**绝不能**因为它拦住主链路；但失败也**不许静默吞掉** ——
-    #   吞掉之后「没体检」和「体检通过」长得一模一样，正是本仓反复在治的形态。
-    try:
-        for _w in check_phantom_columns(wb, ctx.template_path):
-            print("⚠ " + _w)
-            if ctx.result is not None:
-                ctx.result.template_warnings.append(_w)
-    except Exception as _e:
-        print("⚠ 模板体检未执行（%r）—— 未验证，非正常" % (_e,))
-
-    # ---- S5c 规模护栏（T3-a · 2026-10-20）----
-    # 幻影列抓的是「列」这一维；「行数 × 轮数」同样能让运行慢到不可用
-    # （P7-2 实测：auto-calc 开启时逐格写约 32ms/格 ⇒ 30 轮可到小时级）。
-    # 这里在**宏之前**只读扫一次模板规模（实测 0.21s），把"跑一半才发现慢"
-    # 变成"跑之前就知道"。⚠ 同上：只告警、不阻断、不改 outcome；
-    #   读不到必须显式说"未验证"，不许静默吞掉。
-    try:
-        for _w in check_scale_budget(ctx.template_path, ctx.rounds):
-            print("⚠ " + _w)
-            if ctx.result is not None:
-                ctx.result.template_warnings.append(_w)
-    except Exception as _e:
-        print("⚠ 规模护栏未执行（%r）—— 未验证，非正常" % (_e,))
-
-    # ---- S5d 模板契约前置断言（2026-10-23 · 吸收外部经验）----
-    # 幻影列/规模护栏管的是「跑起来慢不慢」；**契约**管的是「跑出来是不是完整的」：
-    # 模板被改过 ⇒ 产出「看起来完整、实际空」，而宏对缺表/缺字段**不报错**（静默跳过）。
-    # ⇒ 这里在宏之前把结构要求逐条断言一次，产出**可行动**的人话清单。
-    # ⚠ 同上：只告警、不阻断（没天气表只是天气栏空，监测数据仍正确）。
-    try:
-        _daily_ok: bool | None = None
-        if ctx.daily_path:
-            _daily_ok = os.path.isfile(ctx.daily_path)
-        _cview = build_view(wb, daily_provided=bool(ctx.daily_path),
-                            daily_readable=_daily_ok, scores=_scores,
-                            failed=set(_scores_failed))
-        _cmsgs = check_contract(_cview)
-        _cstate = contract_state(_cview, _cmsgs)
-        if ctx.result is not None:
-            ctx.result.contract_state = _cstate
-        for _w in _cmsgs:
-            print("⚠ " + _w)
-            if ctx.result is not None:
-                ctx.result.template_warnings.append(_w)
-    except Exception as _e:
-        print("⚠ 模板契约未执行（%r）—— 未验证，非正常" % (_e,))
-        if ctx.result is not None:
-            ctx.result.contract_state = "未验证"
-
-    # S7 置静默与 S11 还原都要用它，故随 ctx 带走
-    ctx.cfg_sheet = cfg_sheet
-
-    # ---- S6 配置/开关写回 ----
-    # 1) 把面板全部配置写回（更新已有 + 补全缺失）
-    # 【2026-10-18 D1】把生成类整数钳进合法区间（运行路径此前完全没有守门）。
-    config_values = _clamp_gen_ints(dict(config_values or {}))
-    # 【2026-10-18 D2】两个期数旋钮**互斥**，此前完全静默。
-    # 实测核实（读 JSA）：逐轮用的是 `MF_AppendNextDateColumn`，它读 GEN_INTERVAL_DAYS
-    # 但**不读 GEN_PERIODS**；单趟批量追加才走 `_mfReadGenParams`（读 GEN_PERIODS）。
-    # ⇒ 两者不会相乘：逐轮模式下 GEN_PERIODS 被**忽略**（Tessa 实测 rounds=1+GEN_PERIODS=3
-    # 出 3 期即单趟路径）；单趟模式下 rounds 恒为 1。
-    # 因此这里只需要把"被忽略的那个旋钮"喊出来，不要编造叠加关系（初版误写成相乘，已更正）。
-    try:
-        _gp = int(str(config_values.get("GEN_PERIODS", "1")).strip() or 1)
-    except (TypeError, ValueError):
-        _gp = 1
-    _rd = int(getattr(ctx, "rounds", 1) or 1)
-    if _rd > 1 and _gp > 1:
-        print(f"! 逐轮模式下「连续生成期数」({_gp}) 不生效：逐轮宏每轮只追加 1 期，"
-              f"本次共 {_rd} 期（间隔仍按「每期间隔天数」）。"
-              "如需一次追加多期，请改用单趟模式（轮数=1）。")
-    upd, appd = _sync_config(_ComSheet(cfg_sheet), config_values, config_label_map)
-    print("配置写回：更新 %d 项，新增 %d 项。" % (upd, appd))
-    # 2) 工作表开关写回（传入完整 sheet_values，由 _plan_switch_writes 统一规划）
-    ch = _write_sheet_switches(cfg_sheet, sheet_values)
-    print("已写入工作表开关 %d 项。" % len(ch))
-    # 【2026-08-31 修复 · 与宏侧语义对齐】判据必须是**写回后的真实启用态**，
-    # 而非"本次请求了多少启用"（传空 sheet_values 是合法场景，后者恒为 0）；
-    # 且必须与宏侧 MF_IsSheetEnabled 的 fail-open 语义一致 ——
-    # 开关区块不存在/为空时宏默认**全部启用**，此时绝不能告警。
-    _enabled_n, _switch_entries = _count_enabled_switches(cfg_sheet)
-    if _switch_entries == 0:
-        print("配置表无「工作表开关」区块：宏按默认对所有真实监测表启用"
-              "（与宏侧 MF_IsSheetEnabled 的 fail-open 一致）。")
-    elif _enabled_n == 0:
-        # 纵深防御：区块内条条都是关闭时，宏不会追加任何数据，必须明示
-        print("⚠ 警告：工作表开关区块 %d 项全部为关闭，宏不会为任何表追加数据"
-              "（请在「执行开关」页勾选需要添加数据的表）。" % _switch_entries)
-    else:
-        print("工作表开关区块：%d 项中启用 %d 项。" % (_switch_entries, _enabled_n))
-    hooks.sleep(0.3)
-
-    # ---- S7 静默模式（只置位；还原在 S11，必须晚于宏）----
-    # 【静默执行】自动化运行抑制宏内弹窗：逐轮宏每轮会弹「变化速率修复」等
-    # 诊断 MsgBox，成串阻塞 COM 流程。宏侧 MF_IsSilent 已修复为可读取
-    # SILENT_MODE，此处运行期强制置 true（通知改写 _RunLog 表），结束前还原。
-    # 防御性修复（[SILENT-KEY-AUTOBUILD-V1]）：若配置表缺 SILENT_MODE 键
-    # （如用户从模板另存出的新汇总表），旧实现因“仅当键存在才强制”而静默永不起效，
-    # 诊断框成串弹出。现由 _ensure_silent_mode 在缺失时自动补建（值 true），
-    # 还原时整行清空回到“无此键”的等价态，运行结束不在用户文件留 dangling 键。
-    _silent_row = None
-    _silent_orig = None
-    _silent_created = False
-    try:
-        _silent_row, _silent_orig, _silent_created = _ensure_silent_mode(cfg_sheet)
-        print("已启用宏静默模式（宏内通知改写 _RunLog 表，不弹窗）。"
-              + ("（配置表原缺 SILENT_MODE 键，运行期已补建）" if _silent_created else ""))
-    except Exception as e:
-        print(f"! 启用静默模式失败（继续执行，弹窗由看门狗消纳）：{e}")
+    cfg_sheet = _locate_and_check_template(ctx)
+    _enabled_n, _switch_entries = _write_config_and_switches(ctx, cfg_sheet)
+    _silent_row, _silent_orig, _silent_created = _force_silent_mode(cfg_sheet)
     ctx._silent_row = _silent_row
     ctx._silent_orig = _silent_orig
     ctx._silent_created = _silent_created
@@ -655,7 +673,7 @@ def _prepare_execution(ctx) -> bool:
             _why.append("未勾选「导出日报表 PDF」")
         if dwb is None:
             _why.append("未提供日报表路径")
-        print("! 注意：rounds=%d 但走的是**单趟**模式（原因：%s）。"
+        app_logger.info("! 注意：rounds=%d 但走的是**单趟**模式（原因：%s）。"
               "逐轮『追加→刷新→导出』需要 K≥2 且勾选 PDF 导出且提供日报表三者齐备；"
               "本次只执行一次批量追加。" % (rounds, "；".join(_why) or "条件不满足"))
 
@@ -713,7 +731,7 @@ def _pre_save_finish(ctx) -> None:
     except Exception as e:
         # 【2026-09-06 遗留②】还原失败会把你文件里的 SILENT_MODE 停在运行期值，
         # 影响之后的手动操作体验，必须留痕而非静默。
-        print("! 静默模式设置还原失败（SILENT_MODE 可能停留在运行期值 true，"
+        app_logger.info("! 静默模式设置还原失败（SILENT_MODE 可能停留在运行期值 true，"
               f"如需恢复请在配置表中手动改回）：{e}")
 
     # ---- S12 外部改动校验（S2 磁盘基线的唯一消费点）----
@@ -752,7 +770,7 @@ def _pre_save_finish(ctx) -> None:
         except OSError as e:
             # 2026-10-04 R1 留痕：防覆盖闸门被无声跳过必须可见（stat 失败即
             # 无法判定外部改动），否则用户失去「校验到底做没做」的知情权
-            print(f"! 保存前外部改动校验失败（已跳过该检查，直接继续保存）：{e!r}")
+            app_logger.info(f"! 保存前外部改动校验失败（已跳过该检查，直接继续保存）：{e!r}")
 
 
 def _readback_target_names(template_path: str,
@@ -840,23 +858,23 @@ def _finalize_session(ctx, fatal_err) -> RunResult:
     try:
         bk = _backup_template_before_write(template_path)
         if bk:
-            print(f"写前自动备份：{bk}")
+            app_logger.info(f"写前自动备份：{bk}")
         else:
             # 【2026-12-11 · F1-5′】备份失败必须进摘要（只 print 时用户看不到）。
             _msg = "写前自动备份失败（不影响保存）"
-            print("! %s" % _msg)            # 保留 stdout（Web 实时日志要能看到）
+            app_logger.info("! %s" % _msg)            # 保留 stdout（Web 实时日志要能看到）
             _disk_log("! %s\n" % _msg)
             if ctx.result is not None:
                 ctx.result.backup_warnings.append(_msg)
         _safe_com_op(wb.Save, main_hwnd=main_hwnd, pid_set=pids)
         wb_saved = True
-        print("汇总表已保存。")
+        app_logger.info("汇总表已保存。")
         # 【2026-10-06 A1】收尾保存成功 = 全部已完成轮次都已在盘上，
         # 落盘进度与内存进度对齐（否则摘要会误报"还有 N 轮未落盘"）。
         if ctx.result.mode == "rounds":
             ctx.result.rounds_saved = ctx.result.rounds_done
     except Exception as e:
-        print(f"! 汇总表保存失败：{e}（已保留该文件在 WPS 中，请手动保存）")
+        app_logger.info(f"! 汇总表保存失败：{e}（已保留该文件在 WPS 中，请手动保存）")
     if dwb is not None:
         try:
             # 【2026-09-02 全检 P1-5 衍生】日报表此前是**唯一没有回滚点**的写盘路径：
@@ -865,24 +883,24 @@ def _finalize_session(ctx, fatal_err) -> RunResult:
             # （落在日报表自身所在目录的 backups/ 下，与汇总表备份互不干扰）。
             _dbk = _backup_template_before_write(daily_path) if daily_path else None
             if _dbk:
-                print(f"写前自动备份（日报表）：{_dbk}")
+                app_logger.info(f"写前自动备份（日报表）：{_dbk}")
             _safe_com_op(dwb.Save, main_hwnd=main_hwnd, pid_set=pids)
             dwb_saved = True
-            print("日报表已刷新外部链接并保存。")
+            app_logger.info("日报表已刷新外部链接并保存。")
         except Exception as e:
-            print(f"! 日报表保存失败：{e}（已保留该文件在 WPS 中，请手动保存）")
+            app_logger.info(f"! 日报表保存失败：{e}（已保留该文件在 WPS 中，请手动保存）")
 
     # 仅关闭已成功保存的工作簿（SaveChanges=False，不再二次写盘）
     if wb_saved:
         try:
             _safe_com_op(wb.Close, SaveChanges=False, main_hwnd=main_hwnd, pid_set=pids)
         except Exception as e:
-            print(f"! 汇总表关闭失败（WPS 可能仍需手动关闭）：{e}")
+            app_logger.info(f"! 汇总表关闭失败（WPS 可能仍需手动关闭）：{e}")
     if dwb is not None and dwb_saved:
         try:
             _safe_com_op(dwb.Close, SaveChanges=False, main_hwnd=main_hwnd, pid_set=pids)
         except Exception as e:
-            print(f"! 日报表关闭失败（WPS 可能仍需手动关闭）：{e}")
+            app_logger.info(f"! 日报表关闭失败（WPS 可能仍需手动关闭）：{e}")
 
     # 【2026-09-06 审查 P0-2】保存成功后回读对账：逐张启用监测表核对末列日期
     # 表头。宏「调用成功」不代表宏逻辑写对了表（宏内逐表 catch{continue} 可能
@@ -925,9 +943,9 @@ def _finalize_session(ctx, fatal_err) -> RunResult:
             result.limit_judge = LimitJudgeReport(
                 error="限差判定异常（%s: %s）" % (type(e).__name__, e))
     # 摘要无论保存成败都打印：失败时用户也要能一眼看到「已到哪一步」（P0-1）
-    print("―" * 52)
+    app_logger.info("―" * 52)
     for _ln in result.summary_lines():
-        print(_ln)
+        app_logger.info(_ln)
     _perf.mark("finish.end")
     return result
 
@@ -964,7 +982,7 @@ def _wind_down(app, result, stop_all, watch_all) -> None:
         # 【P3 修复 2026-10-11】原为裸 pass（本仓铁律“失败必须留痕”在 store/engine 各处都已逐条加 print，
         # 而这里恰好是“假成功检测器”的前援）。更重要的是：join 失败时下面两段留痕读取
         # 依赖“看门狗已 join”这一前提，采读会有线程竞争 —— 故降级为安全边界（不读就不会错）。
-        print(f"! 停止看门狗失败（{exc!r}）——后续留痕读取已降级为不读取（避免线程竞争）")
+        app_logger.info(f"! 停止看门狗失败（{exc!r}）——后续留痕读取已降级为不读取（避免线程竞争）")
         _watchdog_stopped = False
     else:
         _watchdog_stopped = True
@@ -976,7 +994,7 @@ def _wind_down(app, result, stop_all, watch_all) -> None:
     try:
         _wd_exit = take_watchdog_exit() if _watchdog_stopped else None
         if not _watchdog_stopped:
-            print("! 看门狗未能确认停止，跳过其超时留痕读取（避免与守护线程竞争）")
+            app_logger.info("! 看门狗未能确认停止，跳过其超时留痕读取（避免与守护线程竞争）")
         if _wd_exit:
             _msg = ("看门狗已于运行第 %.0f 秒超时退出（时限 %.0f 秒）。"
                     "此后 WPS 弹窗无人消纳，若宏当时正等待某个对话框就会永久挂起。"
@@ -984,14 +1002,14 @@ def _wind_down(app, result, stop_all, watch_all) -> None:
                        _wd_exit.get("deadlineSeconds") or 0.0))
             if result is not None:
                 result.watchdog_exit = _msg
-            print("!" * 64)
-            print("! 警告：" + _msg)
-            print("! " + str(_wd_exit.get("hint") or ""))
-            print("!" * 64)
+            app_logger.info("!" * 64)
+            app_logger.info("! 警告：" + _msg)
+            app_logger.info("! " + str(_wd_exit.get("hint") or ""))
+            app_logger.info("!" * 64)
     except Exception as exc:
         # 【P3 修复】原为裸 pass。这段正是为了杀死「日志里其实失败了、界面却报完成」
         # 的 K8 假成功而存在的——它一失效，假成功就会原形状恢复，且更难归因。故降级为保留完成并打印。
-        print(f"! 看门狗超时留痕读取失败（{exc!r}）——假成功检测器降级，请人工核对日期列与 PDF 结果")
+        app_logger.info(f"! 看门狗超时留痕读取失败（{exc!r}）——假成功检测器降级，请人工核对日期列与 PDF 结果")
 
     # 【2026-09-02 · K8】弹窗消纳留痕检查（看门狗已 join，此时读取无线程竞争）。
     # 背景：看门狗必须消纳「错误/失败」弹窗，否则 WPS 模态框不关闭、app.Run 永久阻塞。
@@ -1007,19 +1025,19 @@ def _wind_down(app, result, stop_all, watch_all) -> None:
             if result is not None:
                 result.alert_errors = len(_errs)
             _titles = "；".join(sorted({str(a.get("title")) for a in _errs}))
-            print()
-            print("!" * 64)
-            print("! 警告：运行期间 WPS 弹出并被自动确认了 %d 次【异常/失败】类对话框：" % len(_errs))
-            print(f"!   {_titles}")
-            print("! 这说明宏可能并未完整成功执行。为避免流程挂起，工具照常确认了这些弹窗，")
-            print("! 但请务必核对上面的日期列与 PDF 结果，不要仅凭「完成」二字判断成功。")
-            print("!" * 64)
-            print()
+            app_logger.info("")
+            app_logger.info("!" * 64)
+            app_logger.info("! 警告：运行期间 WPS 弹出并被自动确认了 %d 次【异常/失败】类对话框：" % len(_errs))
+            app_logger.info(f"!   {_titles}")
+            app_logger.info("! 这说明宏可能并未完整成功执行。为避免流程挂起，工具照常确认了这些弹窗，")
+            app_logger.info("! 但请务必核对上面的日期列与 PDF 结果，不要仅凭「完成」二字判断成功。")
+            app_logger.info("!" * 64)
+            app_logger.info("")
     except Exception as exc:
         # 留痕读取属增强可观测性，任何异常都不得影响主流程收尾
         # 【P3 修复 2026-10-11】保留“不影响收尾”的判据，但不再静默：
         # 这正是 K8 假成功检测器本身的取数位置。
-        print(f"! 弹窗消纳留痕读取失败（{exc!r}）——假成功检测器降级，请人工核对日期列与 PDF 结果")
+        app_logger.info(f"! 弹窗消纳留痕读取失败（{exc!r}）——假成功检测器降级，请人工核对日期列与 PDF 结果")
     # 【数据安全约定 · 审查第3轮】win32com Dispatch 会复用用户已运行的 WPS 实例，
     # 无条件 app.Quit() 会连带关闭用户自己打开的其它文档（未保存即丢失）。
     # 改为：仅当实例中已无残留工作簿时才退出应用。
@@ -1034,7 +1052,7 @@ def _wind_down(app, result, stop_all, watch_all) -> None:
     _wedged = com_guard.is_wedged()
     if _wedged is not None:
         should_quit = False
-        print("! WPS 已在「%s」上无响应，跳过收尾的实例探查与退出"
+        app_logger.info("! WPS 已在「%s」上无响应，跳过收尾的实例探查与退出"
               "（避免收尾再挂一遍；不会误关您的文档，请手动保存/关闭 WPS）。"
               % (_wedged.operation,))
     else:
@@ -1050,7 +1068,7 @@ def _wind_down(app, result, stop_all, watch_all) -> None:
             remaining = 1
     if remaining > 0:
         should_quit = False
-        print("! WPS 实例中仍有 %d 个未关闭的工作簿（含您自行打开的文档），"
+        app_logger.info("! WPS 实例中仍有 %d 个未关闭的工作簿（含您自行打开的文档），"
               "已保留应用不退出，请手动处理。" % remaining)
     if should_quit:
         try:
@@ -1058,9 +1076,9 @@ def _wind_down(app, result, stop_all, watch_all) -> None:
                                      timeout=com_guard.cleanup_timeout(),
                                      operation="退出 WPS")
         except com_guard.ComCallTimeout as e:
-            print("! WPS 未能确认退出：%s" % e)
+            app_logger.info("! WPS 未能确认退出：%s" % e)
         except Exception as e:
-            print(f"! WPS 退出失败（可手动关闭）：{e}")
+            app_logger.info(f"! WPS 退出失败（可手动关闭）：{e}")
 
 
 def _start_watchdog(pids, main_hwnd, rounds, pdf_mode, recalc_mode):
@@ -1090,7 +1108,7 @@ def _start_watchdog(pids, main_hwnd, rounds, pdf_mode, recalc_mode):
     # DEADLINE_FLOOR_SECONDS 保证"不比改之前更差"，CAP 防"永不超时"。
     _wd_deadline = compute_watchdog_deadline(
         rounds, per_round_seconds=estimate_round_seconds(pdf_mode, recalc_mode))
-    print("看门狗时限：%.0f 秒（约 %.1f 小时，%d 轮 × 单轮预估 %.0f 秒）"
+    app_logger.info("看门狗时限：%.0f 秒（约 %.1f 小时，%d 轮 × 单轮预估 %.0f 秒）"
           % (_wd_deadline, _wd_deadline / 3600.0, rounds,
              estimate_round_seconds(pdf_mode, recalc_mode)))
     _stop_all = threading.Event()

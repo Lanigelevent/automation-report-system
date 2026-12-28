@@ -224,6 +224,41 @@ def _mark_wedged(exc: ComCallTimeout) -> None:
         _STATE.wedged = exc
 
 
+#: 超时后仍存活的工作线程（**进程级**）：线程退出前，新任务不得再驱动同一 WPS。
+#: 为什么需要它（2026-12-25 审查）：wedged 是 `threading.local`，超时任务线程收尾后
+#: 新任务用新线程（未 wedged）且旧任务已释放并发名额 ⇒ 旧 COM 调用仍卡在 WPS 里时，
+#: 新任务可与它并发驱动同一 WPS/工作簿（数据损坏风险）。此登记不依赖 runtime/status。
+_STUCK_LOCK = threading.Lock()
+_STUCK_WORKERS: dict[int, tuple[threading.Thread, str]] = {}
+
+
+def _register_stuck(thread: threading.Thread, operation: str) -> None:
+    """登记一个超时后仍存活的工作线程（线程结束后由 :func:`stuck_workers` 自动清理）。"""
+    with _STUCK_LOCK:
+        _STUCK_WORKERS[id(thread)] = (thread, operation)
+
+
+def stuck_workers() -> list[str]:
+    """当前仍存活在超时 COM 调用里的工作线程操作名；已结束的条目顺手清理。
+
+    ``has_stuck_worker()`` 为真 ⇒ 上一轮 WPS 调用仍未返回，此时新任务若继续触达同一
+    WPS 会与之并发（真机数据损坏风险）；调用方应拒建任务并提示用户关闭/结束 WPS。
+    """
+    with _STUCK_LOCK:
+        alive: list[str] = []
+        for key, (th, op) in list(_STUCK_WORKERS.items()):
+            if th.is_alive():
+                alive.append(op)
+            else:
+                _STUCK_WORKERS.pop(key, None)
+        return alive
+
+
+def has_stuck_worker() -> bool:
+    """是否存在超时后仍阻塞的工作线程（任何活条目 ⇒ True）。"""
+    return bool(stuck_workers())
+
+
 def guard_call(fn: Callable[[], Any], *, timeout: float,
                operation: str) -> Any:
     """在**子线程**里执行 ``fn``，最多等 ``timeout`` 秒。
@@ -252,6 +287,7 @@ def guard_call(fn: Callable[[], Any], *, timeout: float,
     if th.is_alive():
         exc = ComCallTimeout(operation, timeout)
         _mark_wedged(exc)
+        _register_stuck(th, operation)
         # 【W0-3 收口】走唯一落盘口：exe 里 stdout 不可见，裸 print 等于没留痕。
         _disk_log("[COM 超时] %s 在 %.1f 秒内未返回 ⇒ 放弃本次调用，本轮后续 COM 操作将跳过。\n"
                   % (operation, timeout))

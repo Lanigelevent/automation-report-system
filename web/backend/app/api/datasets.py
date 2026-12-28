@@ -11,7 +11,16 @@ from flask import request
 from .. import config, validator
 from ..semantic_fields import HINT_UNMAPPED, SEMANTIC_FIELDS
 from .blueprint import bp
-from .common import _ctx, _err, _json_body, _mask_paths, _ok, _paged, _threshold_mm
+from .common import (
+    _ctx,
+    _err,
+    _inside_upload_dir,
+    _json_body,
+    _mask_paths,
+    _ok,
+    _paged,
+    _threshold_mm,
+)
 
 
 class _SkipFile(Exception):
@@ -91,7 +100,7 @@ def delete_dataset(dataset_id: str):
     sp = str(ds.get("storedPath") or "")
     try:
         p = Path(sp)
-        if sp and p.is_file() and config.UPLOAD_DIR in p.parents:
+        if sp and p.is_file() and _inside_upload_dir(p):
             p.unlink()
             removed_file = True
     except OSError:
@@ -366,7 +375,7 @@ def remap_dataset(dataset_id: str):
         facts = parser.parse_uploaded(Path(sp), column_map=column_map,
                                       threshold_mm=_threshold_mm(store))
     except Exception as exc:
-        return _err(f"重新解析失败：{exc}", 400)
+        return _err(f"重新解析失败：{_mask_paths(str(exc))}", 400)
     store.update_dataset(dataset_id, {
         "points": int(facts["records"]),
         "missingColumns": int(facts["missingColumns"]),
