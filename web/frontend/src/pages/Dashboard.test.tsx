@@ -261,9 +261,9 @@ describe('Dashboard · 数据到位', () => {
 
     await waitFor(() => expect(kpiCardText('待处理数据')).toMatch(/7\s*批/), { timeout: 6000 })
     await waitFor(() => expect(kpiCardText('生成中报表')).toMatch(/1\s*份/), { timeout: 6000 })
-    await waitFor(() => expect(kpiCardText('本周已交付')).toMatch(/12\s*份/), { timeout: 6000 })
+    await waitFor(() => expect(kpiCardText('累计已交付')).toMatch(/12\s*份/), { timeout: 6000 })
     await waitFor(() => expect(kpiCardText('超限预警')).toMatch(/3\s*处/), { timeout: 6000 })
-    expect(kpiCardText('待处理数据')).toContain('其中 2 批今日到期')
+    expect(kpiCardText('待处理数据')).toContain('其中 2 批今日新增')
     expect(kpiCardText('生成中报表')).toContain('任务队列执行中')
     expect(kpiCardText('超限预警')).toContain('需现场复核确认')
   })
@@ -272,7 +272,7 @@ describe('Dashboard · 数据到位', () => {
     renderDash(makeData({ stats: ZERO_STATS }))
 
     await waitFor(() => expect(kpiCardText('待处理数据')).toMatch(/0\s*批/), { timeout: 6000 })
-    expect(kpiCardText('待处理数据')).toContain('暂无今日到期批次')
+    expect(kpiCardText('待处理数据')).toContain('暂无今日新增批次')
     expect(kpiCardText('生成中报表')).toContain('当前无排队任务')
     expect(kpiCardText('超限预警')).toContain('全部测点在阈值内')
     // 反例的另一半：把"确实没有"说成"有"，同样是不可接受的谎报
@@ -417,11 +417,18 @@ describe('Dashboard · 最近交付', () => {
     expect(screen.getByText('一号基坑 · 2 小时前')).toBeTruthy()
   })
 
-  it('已交付标"已交付"，非交付态标"已停止"，不一律报喜', () => {
+  it('已交付标"已交付"，warning 标"需复核"（不是误标已停止）', () => {
     renderDash(makeData({ reports: REPORTS }))
 
     expect(screen.getAllByText('已交付')).toHaveLength(2)
-    expect(screen.getAllByText('已停止')).toHaveLength(1)
+    expect(screen.getAllByText('需复核')).toHaveLength(1)
+    expect(screen.queryByText('已停止')).toBeNull()
+  })
+
+  it('未知交付状态不冒充已交付/已停止：如实标"未交付"', () => {
+    renderDash(makeData({ reports: [makeReport({ id: 'r-x', title: '异常记录', status: 'failed' })] }))
+    expect(screen.getByText('未交付')).toBeTruthy()
+    expect(screen.queryByText('已交付')).toBeNull()
   })
 
   it('点卡片跳到对应任务；没有 taskId 的落到任务列表', async () => {
@@ -685,7 +692,7 @@ describe('Dashboard · 命令面板意图（W1-6）', () => {
     const onIntentHandled = vi.fn()
     const h = renderDash(makeData({ templates: [TPL] }), {}, { intent: 'template', onIntentHandled })
 
-    const select = screen.getByLabelText('汇总表（仅模板运行用）')
+    const select = screen.getByLabelText('汇总表（直接用汇总表生成用）')
     await waitFor(() => expect(document.activeElement).toBe(select))
     expect(onIntentHandled).toHaveBeenCalledTimes(1)
     // 反例：自动开跑会让一次误按直接驱动 WPS —— 这里必须只是"把手指到位置"

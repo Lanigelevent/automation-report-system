@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Card, Chip, Icons, PageHeader, SectionHead, StateBlock } from '../components/ui'
+import { Button, Card, Chip, ConfirmDialog, Icons, PageHeader, SectionHead, StateBlock } from '../components/ui'
 import { EventLog, ProgressPanel, ResultSummaryBar } from '../components/blocks'
 import { TaskDetailSide } from '../components/TaskDetailSide'
 import { DroppedParamsNotice } from '../components/DroppedParamsNotice'
@@ -67,6 +67,8 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onBat
 
   /* ---------- 详情模式：报表应用内预览（P1-4，生成→核对不断链） ---------- */
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [stopOpen, setStopOpen] = useState(false)
+  const [stopping, setStopping] = useState(false)
 
   // 「进行中」的判据取单源（constants/status.isTaskRunning），不在此手写状态名 ——
   // 本文件此前有 3 处同义写法（下同），新增一个非终态时漏一处就是静默不一致。
@@ -213,7 +215,7 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onBat
       setActionBar({
         label: '停止任务',
         variant: 'quiet',
-        onClick: () => void handleCancel(),
+        onClick: () => setStopOpen(true),
       })
       return
     }
@@ -243,13 +245,17 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onBat
   }, [task, live])
 
   const handleCancel = async () => {
-    if (!taskId) return
+    if (!taskId || stopping) return
+    setStopping(true)
     try {
       await api.cancelTask(taskId)
       toast.show('已发送停止指令，将在安全点结束', 'warn')
+      setStopOpen(false)
       reload()
     } catch (err) {
       toast.show(errorMessage(err), 'error')
+    } finally {
+      setStopping(false)
     }
   }
 
@@ -319,7 +325,9 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onBat
       <PageHeader
         eyebrow={`报表任务 · ${projectName(data.projects, merged.projectId)}`}
         title={merged.title}
-        description={`${fmtDateTime(merged.createdAt)} 开始 · 数据批次 ${datasetName || '已不可用'}`}
+        description={`${fmtDateTime(merged.createdAt)} 开始 · ${merged.datasetId
+          ? `数据批次 ${datasetName || '已不可用'}`
+          : (merged.templateId ? '直接用汇总表生成（未导入现场数据）' : '模板信息已不可用')}`}
         status={(
           <Chip tone={statusMeta.tone}>
             {running ? <span className="dot dot--pulse" /> : null}
@@ -329,7 +337,7 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onBat
         actions={(
           <div className="hidden items-center gap-2 md:flex">
             {running ? (
-              <Button variant="danger" icon={<Icons.stop />} onClick={() => void handleCancel()}>停止任务</Button>
+              <Button variant="danger" icon={<Icons.stop />} onClick={() => setStopOpen(true)}>停止任务</Button>
             ) : (
               <Button variant="quiet" icon={<Icons.refresh />} onClick={() => onRetry(merged)}>重新执行</Button>
             )}
@@ -422,6 +430,18 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onBat
       ) : null}
 
       <EventLog logs={live.logs} />
+
+      <ConfirmDialog
+        open={stopOpen}
+        title="停止这个任务？"
+        confirmLabel="停止任务"
+        tone="danger"
+        busy={stopping}
+        onConfirm={() => void handleCancel()}
+        onCancel={() => { if (!stopping) setStopOpen(false) }}
+      >
+        会向任务发送停止指令，任务将在当前安全点结束后停止；已写入的中间结果与已有历史记录都会保留。
+      </ConfirmDialog>
     </div>
   )
 }

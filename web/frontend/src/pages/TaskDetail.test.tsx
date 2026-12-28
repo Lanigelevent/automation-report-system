@@ -8,7 +8,7 @@
 // 理由：它就是组件与后端之间的**契约边界**（api.ts 单独导出正是为了可测），
 // 直接打桩这一层，测到的才是"组件如何消费事件"，而不是"fetch 怎么被调用"。
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 
 import { TaskDetail } from './TaskDetail'
 import { renderWithProviders } from '../test/helpers'
@@ -692,13 +692,33 @@ describe('TaskDetail · 详情模式操作与信息投影', () => {
     expect(onRetry.mock.calls[0][0]).toMatchObject({ id: 'k1', status: 'succeeded' })
   })
 
-  it('运行中任务：头部主操作是「停止任务」，点击真的发取消请求（而不是只改本地状态）', async () => {
+  it('运行中任务：点「停止任务」先弹确认；确认后才真的发取消请求', async () => {
     mockedApi.cancelTask.mockResolvedValue({ ok: true } as never)
     renderDetail(makeTask({ status: 'running' }))
 
     const stop = await waitFor(() => screen.getByRole('button', { name: '停止任务' }))
     fireEvent.click(stop)
+    // 防误触：仅点开确认框，还没发请求
+    expect(mockedApi.cancelTask).not.toHaveBeenCalled()
+    const dlg = await screen.findByRole('dialog')
+    expect(dlg.textContent).toContain('停止这个任务')
+    fireEvent.click(within(dlg).getByRole('button', { name: '停止任务' }))
     await waitFor(() => expect(mockedApi.cancelTask).toHaveBeenCalledWith('k1'))
+  })
+
+  it('停止任务确认框点「取消」→ 不发请求且关闭确认框', async () => {
+    renderDetail(makeTask({ status: 'running' }))
+    fireEvent.click(await waitFor(() => screen.getByRole('button', { name: '停止任务' })))
+    const dlg = await screen.findByRole('dialog')
+    fireEvent.click(within(dlg).getByRole('button', { name: '取消' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(mockedApi.cancelTask).not.toHaveBeenCalled()
+  })
+
+  it('仅模板任务：页头说明是「直接用汇总表生成」，不说数据批次已不可用', async () => {
+    renderDetail(makeTask({ datasetId: '', templateId: 't1', status: 'succeeded' }))
+    expect(await screen.findByText(/直接用汇总表生成（未导入现场数据）/)).toBeTruthy()
+    expect(screen.queryByText(/数据批次 已不可用/)).toBeNull()
   })
 
   it('输出文件：列出行；PDF 额外给「在本页预览」，预览走 inline 开关而非再下一份', async () => {

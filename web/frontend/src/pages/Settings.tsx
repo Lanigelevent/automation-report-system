@@ -59,7 +59,8 @@ export function Settings({ data, onOpenShortcuts, onChanged }: {
     return () => mq.removeEventListener('change', h)
   }, [])
 
-  const engine = data.engine
+  const [engine, setEngine] = useState<AppData['engine']>(data.engine ?? null)
+  useEffect(() => { setEngine(data.engine ?? null) }, [data.engine])
 
   const recheck = async () => {
     setProbing(true)
@@ -67,10 +68,13 @@ export function Settings({ data, onOpenShortcuts, onChanged }: {
     try {
       // 2026-10-04 R1 修复 F11：改走统一 api 出口（此前裸 fetch 绕过 apiHealth 上报，
       // 此调用期间后端挂掉不会触发全局离线横幅）
-      const data = await api.recheckEngine()
-      const mode = data.mode === 'com' ? 'WPS 直连' : '沙箱模拟'
-      setEngineNote(`${mode} · ${data.reason || ''}`)
-      toast.show(`引擎重探：${mode}`, data.mode === 'com' ? 'ok' : 'warn')
+      const info = await api.recheckEngine()
+      setEngine(info)
+      const mode = info.mode === 'com' ? 'WPS 直连' : '沙箱模拟'
+      setEngineNote(`${mode} · ${info.reason || ''}`)
+      toast.show(`引擎重探：${mode}`, info.mode === 'com' ? 'ok' : 'warn')
+      // 顶栏徽标与「新建任务」的 com 守卫都读 App 共享的 systemInfo.engine ⇒ 重拉一次
+      onChanged?.(['systemInfo'])
     } catch (err) {
       const msg = `重探失败：${errorMessage(err)}`
       setEngineNote(msg)
@@ -85,7 +89,7 @@ export function Settings({ data, onOpenShortcuts, onChanged }: {
       <PageHeader
         eyebrow="设置 · 本机偏好与运行环境"
         title="设置"
-        description="这里的每一项都立即生效并落在本机；不涉及账号、不上传任何数据。"
+        description="这里的每一项都立即生效并落在本机；不涉及账号。联网功能（天气取数 / 可选的更新检查）在下方单独控制。"
       />
 
       {/* ---------------- 外观 ---------------- */}
@@ -202,7 +206,7 @@ export function Settings({ data, onOpenShortcuts, onChanged }: {
           每日 HH:MM 自动建任务的服务端调度之视图：开关/时刻/模板 PATCH 进
           settings.schedule，状态（上次执行/失败）由调度器写回、本卡只读展示。
           自闭合子卡（同 ValidationCard/StorageCard），主组件不持有其 state。 */}
-      <ScheduleCard settings={data.settings} templates={data.templates} />
+      <ScheduleCard settings={data.settings} templates={data.templates} onChanged={() => onChanged?.(['settings'])} />
 
       {/* ---------------- 软件更新（W1-2 · F-1） ----------------
           检查清单 → 下载（SHA256 + 数字签名双验）→ 暂存 → **退出时静默安装**。
@@ -293,8 +297,8 @@ export function Settings({ data, onOpenShortcuts, onChanged }: {
         <SectionHead title="关于本工具" />
         <p className="page-sub">
           本工具是<b className="text-ink">本机、单用户</b>的桌面自动化程序：服务只监听 127.0.0.1，
-          默认不联网、不上传任何业务数据（仅当管理员配置了更新源时，才会访问该更新源检查与
-          下载新版本）；运行平台为 Windows + WPS（含宏支持）。它负责把
+          不涉及账号、不上传业务数据；联网仅限天气取数（默认开启，可在「天气与联网」把四个来源
+          全部关闭）与管理员显式配置的更新源检查（未配置时不联网）；运行平台为 Windows + WPS（含宏支持）。它负责把
           「打开模板 → 填数据 → 同步多表 → 出报表」这条重复流程自动化，而不是一个多人协同的
           在线数据平台——如有协同/远程需要，请与我们沟通部署方案。
         </p>

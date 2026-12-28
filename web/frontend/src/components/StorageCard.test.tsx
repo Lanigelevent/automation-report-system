@@ -131,6 +131,16 @@ describe('StorageCard · 清理上传件', () => {
     expect(screen.getByText(/4 个文件 \/ 1.25 MB/)).toBeTruthy()
   })
 
+  it('统计失败 → 明确报错并可一键重试（不永久停在「统计中…」）', async () => {
+    mocked.maintenanceRecords.mockRejectedValueOnce(new Error('后端超时'))
+    renderWithProviders(<StorageCard data={makeData()} />)
+    expect(await screen.findByText(/统计失败：后端超时/)).toBeTruthy()
+    const retry = screen.getByRole('button', { name: '重试统计' })
+    fireEvent.click(retry)
+    expect(await screen.findByText(/4 个文件 \/ 1.25 MB/)).toBeTruthy()
+    expect(screen.queryByText(/上传件统计失败/)).toBeNull()
+  })
+
   it('没有上传件时按钮保持禁用（无事可清时不让人误按）', async () => {
     mocked.maintenanceRecords.mockResolvedValue(inv({ uploads: 0, uploadMb: 0 }) as never)
     renderWithProviders(<StorageCard data={makeData()} />)

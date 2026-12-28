@@ -363,7 +363,8 @@ export function App() {
     return [
       { id: 'new-task', label: '新建报表任务', group: '操作', hint: '去数据导入', run: () => go('import') },
       {
-        id: 'template-run', label: '仅模板运行（不导入现场数据）', group: '操作',
+        id: 'template-run', label: '直接用汇总表生成', group: '操作',
+        hint: '不导入现场数据', keywords: '仅模板运行 模板 汇总表',
         disabled: !hasTemplate, disabledReason: hasTemplate ? undefined : noTemplate,
         run: () => askDashboard('template'),
       },
@@ -452,6 +453,7 @@ export function App() {
         ...runParamsPayload(opts?.runParams),
       })
       toast.show('任务已创建，正在排队…', 'ok')
+      dismissOnboarding()
       go(`task/${task.id}`)
       shared.reload()
     } catch (err) {
@@ -460,7 +462,7 @@ export function App() {
     // 【§383 · FE-1】依赖里**不列** `data.settings`：函数体只经 `runParamsPayload`（其自身
     //   依赖 `data.settings?.runParams`）间接读它 ⇒ 已由 `runParamsPayload` 传递。多列一项会让
     //   本 callback 在 settings 的**任何**字段变化时重建（外观/引导偏好也算）⇒ 下游 memo 白失效。
-  }, [data.engine, data.templates, go, toast, shared, runParamsPayload])
+  }, [data.engine, data.templates, dismissOnboarding, go, toast, shared, runParamsPayload])
 
   /**
    * 【2026-10-23 · U3】「仅模板」运行入口：**不导入现场数据**，直接跑汇总表。
@@ -478,6 +480,9 @@ export function App() {
   const createFromTemplate = useCallback(async (templateId: string, opts?: {
     title?: string
     runParams?: Partial<RunParams>
+    /** 重新执行原任务时沿用其期次重跑参数 */
+    rerunRound?: number
+    rerunSource?: string | null
   }) => {
     if (data.engine?.mode === 'com' && !templateId) {
       toast.show('真实 WPS 模式需要先把模板汇总表放进 data/ 目录', 'warn')
@@ -489,14 +494,17 @@ export function App() {
         templateId,
         title: opts?.title ?? '报表 · 汇总表（不导入现场数据）',
         ...runParamsPayload(opts?.runParams),
+        ...(opts?.rerunRound ? { rerunRound: opts.rerunRound } : {}),
+        ...(opts?.rerunSource ? { rerunSource: opts.rerunSource } : {}),
       })
       toast.show('任务已创建，正在排队…', 'ok')
+      dismissOnboarding()
       go(`task/${task.id}`)
       shared.reload()
     } catch (err) {
       toast.show(errorMessage(err), 'error')
     }
-  }, [data.engine, go, toast, shared, runParamsPayload])
+  }, [data.engine, dismissOnboarding, go, toast, shared, runParamsPayload])
 
   /**
    * 【W2-1 §4.2】引导第 ③ 步：生成一份合成示例数据并**立即建任务**。
@@ -537,12 +545,13 @@ export function App() {
         ...runParamsPayload(),
       })
       toast.show('重跑任务已创建，正在排队…', 'ok')
+      dismissOnboarding()
       go(`task/${task.id}`)
       shared.reload()
     } catch (err) {
       toast.show(errorMessage(err), 'error')
     }
-  }, [go, toast, shared, runParamsPayload])
+  }, [dismissOnboarding, go, toast, shared, runParamsPayload])
 
   /**
    * 【W2-2】批量生成报表：把导入页多选的**已校验**批次逐个提交为任务。
@@ -642,6 +651,24 @@ export function App() {
   }, [data.datasets, data.engine, runParamsPayload, toast, shared])
 
   const onRetry = useCallback((task: Task) => {
+    // 仅模板 / 重跑某一期的任务没有数据批次（datasetId 为空串）——按原模板回放，
+    // 不能走「找数据集」分支，否则会把可重跑的任务误报成“原数据批次已不存在”。
+    if (!task.datasetId) {
+      if (!task.templateId) {
+        toast.show('原任务缺少数据批次与模板信息，无法重跑', 'error')
+        return
+      }
+      const rp = task.runParams as (RunParams & {
+        rerunRound?: number; rerunSource?: string | null
+      }) | undefined
+      void createFromTemplate(task.templateId, {
+        title: task.title,
+        runParams: rp,
+        rerunRound: typeof rp?.rerunRound === 'number' ? rp.rerunRound : undefined,
+        rerunSource: rp?.rerunSource ?? null,
+      })
+      return
+    }
     const dataset = data.datasets.find((d) => d.id === task.datasetId)
     if (!dataset) {
       toast.show('原数据批次已不存在，无法重跑', 'error')
@@ -652,7 +679,7 @@ export function App() {
     void createFrom(dataset, {
       title: task.title, templateId: task.templateId, runParams: task.runParams,
     })
-  }, [data.datasets, createFrom, toast])
+  }, [data.datasets, createFrom, createFromTemplate, toast])
 
   /* ---- 传给页面的稳定回调（配合页面 memo：全局状态切换不重渲染页面子树）---- */
   const handleDashboardGenerate = useCallback(

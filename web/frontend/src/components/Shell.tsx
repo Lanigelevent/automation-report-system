@@ -329,8 +329,8 @@ function SideNav({ route, onNavigate, collapsed, onToggle, onOpenPalette, templa
 /*  · 引擎标记从侧栏底部移到这里：贴住「生成新报表」，且侧栏折叠成 64px 时它也不会被挤没    */
 /*    （项目红线：是沙箱还是真 WPS 必须一眼可辨）。                                   */
 /* --------------------------------------------------------------------------- */
-function SubNav({ project, engine, onGenerate }: {
-  project?: Project | null; engine?: EngineInfo | null; onGenerate: () => void
+function SubNav({ project, engine, onGenerate, showImportCta = true }: {
+  project?: Project | null; engine?: EngineInfo | null; onGenerate: () => void; showImportCta?: boolean
 }) {
   return (
     <header className="glass-light relative z-10 hidden h-16 shrink-0 items-center border-b border-linesoft md:flex">
@@ -346,7 +346,9 @@ function SubNav({ project, engine, onGenerate }: {
         <div className="ml-auto flex shrink-0 items-center gap-3">
           <EngineBadge engine={engine} />
           {/* 它只是跳到导入页：写「生成新报表」会让人以为点下去就出报表（工作台那张卡才是真生成）。 */}
-          <button className="btn btn-primary" onClick={onGenerate}>去导入数据</button>
+          {showImportCta ? (
+            <button className="btn btn-primary" onClick={onGenerate}>去导入数据</button>
+          ) : null}
         </div>
       </div>
     </header>
@@ -504,7 +506,7 @@ export function Shell({ route, onNavigate, project, engine, title, onBack, actio
                onOpenPalette={onOpenPalette} templates={templates} onPickTemplate={onPickTemplate} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <SubNav project={project} engine={engine} onGenerate={() => onNavigate('import')} />
+        <SubNav project={project} engine={engine} onGenerate={() => onNavigate('import')} showImportCta={route !== 'import'} />
         {/* 移动端顶栏 / 底部标签栏保持不变：手机上 240px 侧栏会吃掉过多横向空间，
             不是合理形态 —— 侧栏只服务 md 及以上。 */}
         <AppBar title={title} onBack={onBack} engine={engine} onOpenPalette={onOpenPalette} />

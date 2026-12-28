@@ -42,9 +42,10 @@ function statusOf(s?: ScheduleSettings | null): StatusView {
   }
 }
 
-export function ScheduleCard({ settings, templates }: {
+export function ScheduleCard({ settings, templates, onChanged }: {
   settings?: Settings | null
   templates: TemplateItem[]
+  onChanged?: () => void
 }) {
   const toast = useToast()
   const sched = settings?.schedule
@@ -96,6 +97,7 @@ export function ScheduleCard({ settings, templates }: {
       setDirty(false)
       setStatus(statusOf(next.schedule))
       toast.show(enabled ? `已启用每日计划：${time} 自动建任务` : '已保存计划（当前未启用）', 'ok')
+      onChanged?.()
     } catch (err) {
       toast.show(`保存失败：${errorMessage(err)}`, 'error')
     } finally {

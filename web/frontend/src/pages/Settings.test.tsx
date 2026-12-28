@@ -388,6 +388,18 @@ describe('引擎探测', () => {
     expectToast('引擎重探：WPS 直连')
   })
 
+  it('重探成功 → 同一张卡的执行引擎 Chip 同步更新，并通知上层刷新顶栏 engine', async () => {
+    const user = userEvent.setup()
+    const onChanged = vi.fn()
+    mocked.recheckEngine.mockResolvedValueOnce(
+      makeEngine({ mode: 'com', reason: '已注册 KET.Application' }),
+    )
+    renderWithProviders(<Settings data={makeData()} onChanged={onChanged} />)
+    await user.click(screen.getByRole('button', { name: '重新探测引擎' }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith(['systemInfo']))
+    expect(screen.getByText('执行引擎').closest('.info-item')?.textContent).toContain('WPS 直连')
+  })
+
   it('未探测到 WPS 时如实报告"沙箱模拟"，并带上原因', async () => {
     const user = userEvent.setup()
     mocked.recheckEngine.mockResolvedValueOnce(

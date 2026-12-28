@@ -174,6 +174,16 @@ beforeEach(() => {
 // --------------------------------------------------------------------------- //
 // 正例：全部通过
 // --------------------------------------------------------------------------- //
+describe('ImportData · 上传入口口径', () => {
+  it('文件选择只接受 .xlsm/.xlsx，并提示旧版 .xls 先另存（与后端 ALLOWED_EXT 一致）', () => {
+    const { container } = renderImport(makeData())
+    const input = container.querySelector('input[type=file]') as HTMLInputElement
+    expect(input.getAttribute('accept')).toBe('.xlsm,.xlsx')
+    expect(screen.getByText(/旧版 \.xls 请先另存为 \.xlsx/)).toBeTruthy()
+    expect(screen.queryByText(/选择 \.xlsm \/ \.xlsx \/ \.xls 文件/)).toBeNull()
+  })
+})
+
 describe('ImportData · 数据校验正例', () => {
   it('全部检查通过时给出「全部通过」回执，且不出现错误色', async () => {
     mocked.validateDataset.mockResolvedValue(makeValidation())

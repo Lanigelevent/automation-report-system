@@ -349,9 +349,9 @@ def dashboard_export():
         ("在监项目数", st["monitoredProjects"]),
         ("数据批次总数", st["totalDatasets"]),
         ("待处理批次", st["pendingDatasets"]),
-        ("其中今日到期", st["pendingToday"]),
+        ("其中今日新增", st["pendingToday"]),
         ("执行中任务", st["runningTasks"]),
-        ("本周已交付", st["deliveredThisWeek"]),
+        ("累计已交付", st["deliveredThisWeek"]),
         ("超限预警(处)", st["overLimit"]),
         ("校验通过率(%)", st["validatedRatio"]),
     ):

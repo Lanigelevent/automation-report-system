@@ -248,30 +248,30 @@ describe('TaskListPanel · 空态直达「仅模板运行」', () => {
   it('未提供回调 → 不渲染半套操作（只有「去导入数据」）', () => {
     render({ items: [] })
     expect(screen.getByText('还没有任务')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: '仅模板运行' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '直接用汇总表生成' })).toBeNull()
   })
 
   it('提供回调 → 默认选第一份可用模板，点击交给调用方', () => {
     const onGenerateFromTemplate = vi.fn()
     render({ items: [], templates: [TPL_A], onGenerateFromTemplate })
-    fireEvent.click(screen.getByRole('button', { name: '仅模板运行' }))
+    fireEvent.click(screen.getByRole('button', { name: '直接用汇总表生成' }))
     expect(onGenerateFromTemplate).toHaveBeenCalledWith(TPL_A.id)
   })
 
   it('多份模板 → 出现下拉，选哪份就生成哪份（不替用户做选择）', () => {
     const onGenerateFromTemplate = vi.fn()
     render({ items: [], templates: [TPL_A, TPL_B], onGenerateFromTemplate })
-    fireEvent.change(screen.getByLabelText('选择汇总表（仅模板运行）'), {
+    fireEvent.change(screen.getByLabelText('选择汇总表（直接用汇总表生成）'), {
       target: { value: TPL_B.id },
     })
-    fireEvent.click(screen.getByRole('button', { name: '仅模板运行' }))
+    fireEvent.click(screen.getByRole('button', { name: '直接用汇总表生成' }))
     expect(onGenerateFromTemplate).toHaveBeenCalledWith(TPL_B.id)
   })
 
   it('⚠ 没有可用模板 → 按钮置灰并写明原因（不是点了才报错）', () => {
     const onGenerateFromTemplate = vi.fn()
     render({ items: [], templates: [{ ...TPL_A, exists: false }], onGenerateFromTemplate })
-    const btn = screen.getByRole('button', { name: '仅模板运行' }) as HTMLButtonElement
+    const btn = screen.getByRole('button', { name: '直接用汇总表生成' }) as HTMLButtonElement
     expect(btn.disabled).toBe(true)
     expect(btn.getAttribute('title')).toContain('没有可用汇总表')
     fireEvent.click(btn)

@@ -589,6 +589,13 @@ describe('项目上下文与全局主操作', () => {
     expect(onNavigate).toHaveBeenCalledTimes(1)
     expect(onNavigate).toHaveBeenCalledWith('import')
   })
+
+  it('已经在数据导入页时不显示「去导入数据」冗余主按钮（项目上下文与引擎徽标仍保留）', () => {
+    renderShell({ route: 'import', engine: SIM_ENGINE })
+    expect(screen.queryByRole('button', { name: '去导入数据' })).toBeNull()
+    // 反例：顶栏本身仍渲染着，不是整条栏被隐藏
+    expect(screen.getAllByTitle(SIM_TIP).length).toBeGreaterThanOrEqual(1)
+  })
 })
 
 // --------------------------------------------------------------------------- //

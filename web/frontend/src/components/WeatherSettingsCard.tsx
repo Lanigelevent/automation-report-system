@@ -19,10 +19,8 @@ import type { TemplateItem, TplConfigSnapshot } from '../types'
  * `stamp` 原样回传：读完后文件被 WPS 改过时后端会 409，本卡如实报错并提示重读，
  * **不**自动覆盖（那会把用户在表里改的东西抹掉）。
  *
- * 预留位（尚未接线，故意只以文案出现、不给可点开关）：天气**取数**正在按 TODO A-29
- * 从宏搬到软件侧（2026-11-07 定调「宏只做机械、软件做计算」）。等那一步接进生产，
- * 「由谁取数」会变成这块里的一个运行期参数（按 `RECALC_MODE`/`SLEEP_SCALE` 的先例
- * **不写回客户模板**）；现在放一个开关就是"能点但没接"的假功能 ⇒ 宁缺。
+ * 当前行为（A-29② / §264 起）：运行期默认由工具在宏之后取数并写回天气表；
+ * 四个厂商开关与宏共用同一份配置表，四个全关时工具自身也不联网（保持宏写的那一行）。
  */
 
 const SWITCH_KEYS = ['ENABLE_CAIYUN', 'ENABLE_QWEATHER', 'ENABLE_SENIVERSE', 'ENABLE_OPENMETEO']
@@ -97,6 +95,10 @@ export function WeatherSettingsCard({ templates }: { templates: TemplateItem[] }
     )
 
   const on = SWITCH_KEYS.filter(switchState)
+  const chipLabel = !snap
+    ? (busy ? '正在读取…' : '状态未知')
+    : on.length ? `${on.length}/4 个来源已开启` : '天气来源全部关闭'
+  const chipTone = snap && on.length ? 'ok' : 'dark'
 
   return (
     <Card className="card-flat">
@@ -104,10 +106,10 @@ export function WeatherSettingsCard({ templates }: { templates: TemplateItem[] }
         title="天气与联网"
         action={
           <>
-            <Chip tone={on.length ? 'ok' : 'dark'}>
-              {on.length ? `${on.length}/4 个来源已开启` : '天气来源全部关闭'}
+            <Chip tone={chipTone}>
+              {chipLabel}
             </Chip>
-            <Button disabled={busy || !snap} onClick={() => void load(templateId)}>
+            <Button disabled={busy || !templateId} onClick={() => void load(templateId)}>
               {busy ? '正在读取…' : '重新读取'}
             </Button>
           </>
@@ -115,9 +117,9 @@ export function WeatherSettingsCard({ templates }: { templates: TemplateItem[] }
       />
 
       <p className="m-0 t-body">
-        天气数据由汇总表内嵌的宏在运行期取数并写入「天气查询」表；这里只负责
-        <strong>要不要取</strong>与<strong>问哪几家</strong>。取不到的那一期会留空，
-        工具不会拿上一期的旧值冒充本期。
+        运行期默认由本工具在宏之后按本期日期取数并写回「天气查询」表（免费兜底使用 Open-Meteo）；
+        下面四个开关与宏读取同一份配置表。四个来源全部关闭时，本工具不联网、保持宏写的那一行；
+        取不到时不会拿上一期旧值冒充本期。
       </p>
 
       {templates.length > 1 && (
@@ -136,11 +138,15 @@ export function WeatherSettingsCard({ templates }: { templates: TemplateItem[] }
         </div>
       )}
 
-      {!snap && !busy && (
+      {templates.length === 0 ? (
+        <p className="m-0 t-body text-muted">
+          还没有可用的汇总表：先把 .xlsm 放进模板目录并重新扫描，再回来配置天气来源。
+        </p>
+      ) : !snap && !busy ? (
         <p className="m-0 t-body text-danger" role="alert">
           {error || '读不到这份表的配置（可能是没有配置表）'}
         </p>
-      )}
+      ) : null}
 
       {snap && (
         <>
@@ -177,9 +183,9 @@ export function WeatherSettingsCard({ templates }: { templates: TemplateItem[] }
       )}
 
       <p className="m-0 t-caption">
-        联网说明：本工具自身不发送天气请求——天气由汇总表内的宏发出。把天气取数搬进软件本身
-        （软件取数后写回天气表）正在进行中，接线后这里会出现「由谁取数」的选择；
-        那是运行期参数，不会写进您的模板。
+        联网说明：软件侧天气取数默认开启，会把站点坐标与查询日期发送给天气服务（当前 Open-Meteo）；
+        把四个来源全部关闭后，本工具不发起天气请求。四个开关的状态会保存到当前选中的汇总表配置表
+        （与宏共享），不会改动模板数据区。
       </p>
     </Card>
   )

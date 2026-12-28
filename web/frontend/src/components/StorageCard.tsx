@@ -100,12 +100,17 @@ export function StorageCard({ data }: { data: AppData }) {
 
   // —— P2-8 上传件占用治理 ——
   const [uploadsInv, setUploadsInv] = useState<{ files: { uploads: number; uploadMb: number } } | null>(null)
+  const [uploadsErr, setUploadsErr] = useState<string | null>(null)
   const [pruning, setPruning] = useState(false)
   const [pruneOpen, setPruneOpen] = useState(false)
   const refreshInv = async () => {
     try {
       setUploadsInv(await api.maintenanceRecords())
-    } catch { setUploadsInv(null) }
+      setUploadsErr(null)
+    } catch (err) {
+      setUploadsInv(null)
+      setUploadsErr(errorMessage(err))
+    }
   }
   useEffect(() => { void refreshInv() }, [])
   const pruneUploads = async () => {
@@ -213,8 +218,13 @@ export function StorageCard({ data }: { data: AppData }) {
         {paths ? (
           <div className="mt-4 flex flex-wrap items-center gap-3 t-caption">
             <span>
-              上传件：{uploadsInv ? `${uploadsInv.files.uploads} 个文件 / ${uploadsInv.files.uploadMb} MB` : '统计中…'}
+              上传件：{uploadsInv
+                ? `${uploadsInv.files.uploads} 个文件 / ${uploadsInv.files.uploadMb} MB`
+                : uploadsErr ? `统计失败：${uploadsErr}` : '统计中…'}
             </span>
+            {uploadsErr ? (
+              <Button variant="quiet" onClick={() => void refreshInv()}>重试统计</Button>
+            ) : null}
             <Button variant="quiet" disabled={pruning || !uploadsInv || uploadsInv.files.uploads === 0}
                     onClick={() => setPruneOpen(true)}>
               {pruning ? '正在清理…' : '清理 30 天前已处理批次的文件'}

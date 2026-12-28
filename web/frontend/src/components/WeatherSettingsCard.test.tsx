@@ -84,6 +84,23 @@ describe('WeatherSettingsCard · 开关状态与写入', () => {
     expect(vi.mocked(api.saveTemplateConfig).mock.calls[0][1].values.ENABLE_QWEATHER).toBe('false')
   })
 
+  it('初始加载中不误报「天气来源全部关闭」，读回后再显示真实计数', async () => {
+    let resolve!: (v: TplConfigSnapshot) => void
+    vi.mocked(api.templateConfig).mockReturnValue(new Promise((r) => { resolve = r }))
+    renderWithProviders(<WeatherSettingsCard templates={templates} />)
+    expect((await screen.findAllByText('正在读取…')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('天气来源全部关闭')).toBeNull()
+    resolve(snap())
+    expect(await screen.findByText('3/4 个来源已开启')).toBeTruthy()
+  })
+
+  it('无可用模板：给可行动的空态，不说成「读不到配置」', () => {
+    renderWithProviders(<WeatherSettingsCard templates={[]} />)
+    expect(screen.getByText(/还没有可用的汇总表/)).toBeTruthy()
+    expect(screen.queryByText(/读不到这份表的配置/)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('读不到配置 ⇒ 面板上明说（不许静默空白）', async () => {
     vi.mocked(api.templateConfig).mockRejectedValue(new Error('未找到配置表 _WeatherConfig'))
     renderWithProviders(<WeatherSettingsCard templates={templates} />)
@@ -91,6 +108,13 @@ describe('WeatherSettingsCard · 开关状态与写入', () => {
     // 且 findByText 会退回去匹配 toast ⇒ 曾量出「摘掉面板报错仍然绿」的假承重（§245 变异 M5）。
     const box = await screen.findByRole('alert')
     expect(box.textContent).toContain('未找到配置表')
+    // 失败后「重新读取」必须仍可点（此前 disabled={busy || !snap} 把它永久锁死）
+    const retry = screen.getByRole('button', { name: '重新读取' }) as HTMLButtonElement
+    expect(retry.disabled).toBe(false)
+    vi.mocked(api.templateConfig).mockResolvedValueOnce(snap())
+    fireEvent.click(retry)
+    expect(await screen.findByText('3/4 个来源已开启')).toBeTruthy()
+    expect(vi.mocked(api.templateConfig).mock.calls.length).toBe(2)
   })
 
   it('写失败（含 409 那类）⇒ 报错可见并指向「重新读取」，不自动覆盖', async () => {

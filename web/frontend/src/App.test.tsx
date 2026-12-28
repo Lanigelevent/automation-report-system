@@ -249,6 +249,9 @@ function TaskDetailStub({ taskId, data, onNavigate, onChanged, onRetry, onBatchR
       <p>{`页面数据·任务：${taskId ?? '无'}`}</p>
       <DataPanel data={data} />
       <button onClick={() => onRetry(task)}>重新执行原任务</button>
+      <button onClick={() => onRetry(makeTask({ id: 'k-tpl', datasetId: '', projectId: '', title: '仅汇总表报表', templateId: 'tpl-original', runParams: OLD_RUN_PARAMS }))}>重新执行仅模板任务</button>
+      <button onClick={() => onRetry(makeTask({ id: 'k-rr', datasetId: '', projectId: '', title: '重跑第 2 期', templateId: 'tpl-original', runParams: { ...OLD_RUN_PARAMS, rerunRound: 2, rerunSource: 'snap.xlsm' } as RunParams }))}>重新执行重跑任务</button>
+      <button onClick={() => onRetry(makeTask({ id: 'k-bad', datasetId: '', projectId: '', title: '坏任务', templateId: '' }))}>重新执行无模板任务</button>
       <button onClick={() => void onBatchRerun?.([task, task2])}>批量重跑原任务</button>
       <button onClick={() => onChanged()}>刷新任务数据</button>
       <button onClick={() => setActionBar({ label: '重新执行', onClick: noop })}>挂载操作栏</button>
@@ -1135,6 +1138,40 @@ describe('重新执行原任务', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/task/k-new'))
   })
 
+  it('仅模板任务重新执行：按原模板/标题/运行参数重放，不误报批次不存在', async () => {
+    const user = userEvent.setup()
+    await renderTask()
+
+    await user.click(screen.getByRole('button', { name: '重新执行仅模板任务' }))
+
+    await waitFor(() => expect(mocked.createTask).toHaveBeenCalledWith(expect.objectContaining({
+      templateId: 'tpl-original', title: '仅汇总表报表', rounds: 7, macro: '原任务宏', sleepScale: 0.5,
+    })))
+    expect(mocked.createTask.mock.calls[0][0].datasetId).toBeUndefined()
+    expect(toastText()).not.toContain('原数据批次已不存在')
+  })
+
+  it('重跑某一期任务重新执行：保留 rerunRound / rerunSource 并走模板回放', async () => {
+    const user = userEvent.setup()
+    await renderTask()
+
+    await user.click(screen.getByRole('button', { name: '重新执行重跑任务' }))
+
+    await waitFor(() => expect(mocked.createTask).toHaveBeenCalledWith(expect.objectContaining({
+      templateId: 'tpl-original', title: '重跑第 2 期', rerunRound: 2, rerunSource: 'snap.xlsm',
+    })))
+  })
+
+  it('既无数据批次也无模板信息：明确说无法重跑，不提交空任务', async () => {
+    const user = userEvent.setup()
+    await renderTask()
+
+    await user.click(screen.getByRole('button', { name: '重新执行无模板任务' }))
+
+    await waitFor(() => expect(toastText()).toContain('原任务缺少数据批次与模板信息，无法重跑'))
+    expect(mocked.createTask).not.toHaveBeenCalled()
+  })
+
   it('原数据批次已删：如实说清并停止，不提交一个必然失败的任务', async () => {
     const user = userEvent.setup()
     mocked.datasets.mockResolvedValue(listOf<Dataset>([]))
@@ -1538,7 +1575,7 @@ describe('全局快捷键与命令面板', () => {
     await press(user, '{Control>}k{/Control}')
 
     const option = screen.getAllByRole('option')
-      .find((o) => o.textContent?.includes('仅模板运行'))
+      .find((o) => o.textContent?.includes('直接用汇总表生成'))
     expect(option).toBeTruthy()
     expect(option?.getAttribute('aria-disabled')).toBe('true')
     expect(option?.textContent).toContain('没有可用汇总表')
@@ -1599,6 +1636,21 @@ describe('首启引导的持久化与重新打开', () => {
 
     await user.click(screen.getByRole('button', { name: '关闭引导' }))
 
+    expect(stubField('页面数据·引导')).toBe('隐藏')
+    expect(window.localStorage.getItem('monitor.onboarding.dismissed')).toBe('1')
+  })
+
+  it('成功创建任务后自动收起引导并写入本机标记（已拿到第一份报表）', async () => {
+    const user = userEvent.setup()
+    await renderApp()
+    expect(stubField('页面数据·引导')).toBe('显示')
+
+    await user.click(screen.getByRole('button', { name: '一键生成报表' }))
+
+    // 创建成功后先跳任务详情；回到工作台时引导已收起且本机标记已写入
+    await waitFor(() => expect(window.location.hash.startsWith('#/task/')).toBe(true))
+    await gotoHash('#/home')
+    await screen.findByLabelText('工作台页面')
     expect(stubField('页面数据·引导')).toBe('隐藏')
     expect(window.localStorage.getItem('monitor.onboarding.dismissed')).toBe('1')
   })

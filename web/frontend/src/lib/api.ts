@@ -368,6 +368,7 @@ export const api = {
      * 把该期**及其后续期次**整段重跑（增量依赖链）。
      */
     rerunRound?: number
+    rerunSource?: string | null
   }) => request<Task>('/tasks', { method: 'POST', body: JSON.stringify(payload) }),
   cancelTask: (id: string) =>
     request<{ cancelled: boolean }>(`/tasks/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),

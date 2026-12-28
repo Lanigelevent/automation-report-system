@@ -7,7 +7,7 @@ import type { ActionBarConfig } from '../components/Shell'
 import { useStagger } from '../hooks'
 import { useToast } from '../toast'
 import {exportDashboard} from '../lib/api'
-import { fmtRelative, hourGreeting, projectName, taskStatus, today } from '../lib/format'
+import { fmtRelative, hourGreeting, projectName, today } from '../lib/format'
 import type { AppData, Dataset, Report } from '../types'
 import { errorMessage } from '../lib/errors'
 
@@ -175,14 +175,14 @@ export function Dashboard({
             <div className="flex min-w-0 flex-col gap-1">
               <h2 className="m-0 text-[19px] font-semibold tracking-[-.02em]">从汇总表生成新报表</h2>
               <p className="m-0 max-w-[56ch] text-sm leading-relaxed text-muted">
-                选择一份汇总表，直接追加数据并导出 PDF；不需要先上传现场数据。
+                选择一份汇总表，直接追加数据（是否导出 PDF 由当前运行参数决定）；不需要先上传现场数据。
               </p>
             </div>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
               ref={selectRef}
-              aria-label="汇总表（仅模板运行用）"
+              aria-label="汇总表（直接用汇总表生成用）"
               className="field min-w-0 sm:w-[240px]"
               value={effTplId}
               onChange={(e) => setTplId(e.target.value)}
@@ -198,7 +198,7 @@ export function Dashboard({
               icon={<Icons.plus />}
               disabled={!effTplId}
               onClick={() => void onGenerateFromTemplate(effTplId)}
-              title="直接用这份汇总表追加数据并出 PDF，不需要先上传现场数据"
+              title="直接用这份汇总表追加数据并按当前运行参数导出 PDF，不需要先上传现场数据"
             >
               直接用汇总表生成
             </Button>
@@ -233,7 +233,7 @@ export function Dashboard({
       <div ref={kpiRef} className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
         <KpiCard
           label="待处理数据" value={stats?.pendingDatasets ?? 0} unit="批"
-          foot={stats?.pendingToday ? `其中 ${stats.pendingToday} 批今日到期` : '暂无今日到期批次'}
+          foot={stats?.pendingToday ? `其中 ${stats.pendingToday} 批今日新增` : '暂无今日新增批次'}
           footTone={stats?.pendingToday ? 'warn' : 'muted'}
           bar={Math.min(100, (stats?.pendingDatasets ?? 0) * 12)} barColor="rgb(var(--c-warn))"
           icon={<Icons.clock className="h-4 w-4" />}
@@ -245,7 +245,7 @@ export function Dashboard({
           icon={<Icons.refresh className="h-4 w-4" />}
         />
         <KpiCard
-          label="本周已交付" value={stats?.deliveredThisWeek ?? 0} unit="份"
+          label="累计已交付" value={stats?.deliveredThisWeek ?? 0} unit="份"
           foot="自动登记交付台账"
           footTone="ok"
           bar={Math.min(100, (stats?.deliveredThisWeek ?? 0) * 12)} barColor="rgb(var(--c-ok))"
@@ -323,7 +323,7 @@ export function Dashboard({
               </span>
             </div>
             <div className="min-w-0">
-              <div className="text-[15px] font-semibold">本周校验通过率</div>
+              <div className="text-[15px] font-semibold">累计校验通过率</div>
               <p className="m-0 mt-1 t-caption leading-relaxed text-muted">全部在监项目的实时汇总，异常批次会同步出现在待处理列表中。</p>
             </div>
           </div>
@@ -355,7 +355,11 @@ export function Dashboard({
         {loading && !latest.length ? <RowSkeleton rows={2} /> : null}
         <div ref={reportRef} className="grid gap-4 md:grid-cols-3">
           {latest.map((r: Report) => {
-            const meta = taskStatus(r.status === 'delivered' ? 'succeeded' : 'cancelled')
+            const meta = r.status === 'delivered'
+              ? { label: '已交付', tone: 'ok' as const }
+              : r.status === 'warning'
+                ? { label: '需复核', tone: 'warn' as const }
+                : { label: '未交付', tone: 'bad' as const }
             return (
               <Card key={r.id} hover className="flex cursor-pointer flex-col gap-3"
                     onClick={() => onNavigate(r.taskId ? `task/${r.taskId}` : 'task')}>

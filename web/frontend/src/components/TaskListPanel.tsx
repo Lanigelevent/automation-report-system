@@ -220,7 +220,7 @@ export function TaskListPanel({
         {loading && !items.length ? <RowSkeleton rows={2} /> : null}
         {!loading && !items.length ? (
           <StateBlock tone="empty" title="还没有任务"
-            detail="在「数据导入」页校验通过后点「生成报表」即可创建任务；如果只想把汇总表再追加一期并出 PDF，不需要现场数据，选好汇总表直接运行即可。"
+            detail="在「数据导入」页校验通过后点「生成报表」即可创建任务；如果只想把汇总表再追加一期（并按运行参数导出 PDF），不需要现场数据，选好汇总表直接运行即可。"
             action={(
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <Button variant="primary" onClick={() => onNavigate('import')}>去导入数据</Button>
@@ -228,7 +228,7 @@ export function TaskListPanel({
                   <>
                     {tplOptions.length > 1 ? (
                       <select
-                        aria-label="选择汇总表（仅模板运行）"
+                        aria-label="选择汇总表（直接用汇总表生成）"
                         className="rounded-1 border border-line bg-surface2 px-3 py-2.5 text-sm outline-none transition-colors duration-base focus:border-blue"
                         value={effEmptyTpl}
                         onChange={(e) => setEmptyTplId(e.target.value)}
@@ -241,11 +241,11 @@ export function TaskListPanel({
                     <Button
                       disabled={!effEmptyTpl}
                       title={effEmptyTpl
-                        ? '用这份汇总表追加数据并出 PDF，不需要先上传现场数据'
+                        ? '用这份汇总表追加数据并按当前运行参数导出 PDF，不需要先上传现场数据'
                         : '没有可用汇总表：请先把 .xlsm 放进模板目录（导入页有「打开模板目录」）'}
                       onClick={() => { if (effEmptyTpl) onGenerateFromTemplate(effEmptyTpl) }}
                     >
-                      仅模板运行
+                      直接用汇总表生成
                     </Button>
                   </>
                 ) : null}

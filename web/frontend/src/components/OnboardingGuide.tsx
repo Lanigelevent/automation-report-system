@@ -77,7 +77,7 @@ export function OnboardingGuide({
           doneText={`已就位 ${templateCount} 份`}
           todoText="待放入"
           desc={templateCount > 0
-            ? '模板已扫到，导入页与本页的「仅模板运行」都能直接用它。'
+            ? '模板已扫到，可直接用本页「直接用汇总表生成」，也可去导入页查看汇总表配置。'
             : '把 .xlsm 汇总表放进模板扫描目录（程序所在目录或其 data / archive 子目录），再让程序重新扫描。'}
           action={(
             <Button variant={templateCount > 0 ? 'ghost' : 'primary'}
@@ -95,7 +95,7 @@ export function OnboardingGuide({
           todoText="可跳过"
           desc={datasetCount > 0
             ? '已有可用的现场数据批次；校验通过的批次能在工作台直接生成报表。'
-            : '有现场原始数据就上传；没有也可以跳过 —— 只把汇总表再追加一期并出 PDF，用「直接用汇总表生成」即可。'}
+            : '有现场原始数据就上传；没有也可以跳过 —— 只把汇总表再追加一期（并按运行参数导出 PDF），用「直接用汇总表生成」即可。'}
           action={(
             <Button variant={datasetCount > 0 ? 'ghost' : 'primary'}
                     onClick={() => onNavigate('import')}>

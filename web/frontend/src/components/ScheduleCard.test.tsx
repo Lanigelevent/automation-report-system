@@ -141,6 +141,15 @@ describe('ScheduleCard · 保存', () => {
     }))
   })
 
+  it('保存成功后通知上层重拉 settings（切页回来不回显旧计划）', async () => {
+    mocked.patchSettings.mockResolvedValue(settingsWith({ enabled: false }) as never)
+    const onChanged = vi.fn()
+    renderWithProviders(<ScheduleCard settings={settingsWith()} templates={TEMPLATES} onChanged={onChanged} />)
+    fireEvent.change(screen.getByLabelText('触发时刻'), { target: { value: '09:30' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存计划' }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
+  })
+
   it('⚠ 保存失败 → 明确报错（不静默）', async () => {
     mocked.patchSettings.mockRejectedValueOnce(new Error('schedule.task.templateId 不存在'))
     renderWithProviders(<ScheduleCard settings={settingsWith()} templates={TEMPLATES} />)

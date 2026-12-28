@@ -563,7 +563,7 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
         ref={fileRef}
         type="file"
         multiple
-        accept=".xlsm,.xlsx,.xls"
+        accept=".xlsm,.xlsx"
         className="hidden"
         onChange={(e) => {
           const files = e.target.files
@@ -583,7 +583,7 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
       <PageHeader
         eyebrow="数据 · 自动校验 · 阈值预警 · 一键生成"
         title="导入原始监测数据"
-        description="选择 .xlsm / .xlsx / .xls 文件，工具会核对测点与超限情况，再生成报表。"
+        description="选择 .xlsm / .xlsx 文件（旧版 .xls 请先另存为 .xlsx），工具会核对测点与超限情况，再生成报表。"
       />
 
       {/* 工具条：模式是「怎么用这页」，进度是「走到哪一步」—— 同一行里左模式右进度。 */}
@@ -638,7 +638,7 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
           <StateBlock
             tone="empty"
             title="第 1 步：放入报表模板（汇总表 .xlsm）"
-            detail="把你的汇总表文件放进模板扫描目录（程序所在目录、或其 data / archive 子目录），放好后点「重新扫描」，它就会出现在上方下拉框里。"
+            detail="把你的汇总表文件放进模板扫描目录（程序所在目录、或其 data / archive 子目录），放好后点「重新扫描」，它就会出现在下方「汇总表配置与报表生成参数」的下拉框里。"
             action={
               <div className="flex flex-wrap justify-center gap-3">
                 <Button variant="primary" disabled={openingTplDir} onClick={() => void openTemplateDir()}>
