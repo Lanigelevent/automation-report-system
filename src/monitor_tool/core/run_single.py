@@ -1,4 +1,4 @@
-"""单趟执行链（**从 run_core.py 拆出** · §101 行数债轮）。
+"""单趟执行链（**从 run_core.py 拆出** · 行数债轮）。
 
 这块是**一条完整的能力链**（自洽、不与编排互相依赖）：
 
@@ -23,7 +23,7 @@
 ⇒ 双轨等价闸变成「两趟同轨」的恒绿记录）⇒ 由 dispatch 处读取后**显式传入**本函数。
 
 ⚠ 本模块只依赖 core 内部模块与 wps 层工具，**不反向 import run_core** ⇒ 无循环依赖
-（已用 AST 双向闭合校验实证，见开发日志 §101）。
+（已用 AST 双向闭合校验实证）。
 """
 
 from __future__ import annotations
@@ -349,7 +349,7 @@ def _single_macro_phase(ctx, t1_enabled: bool) -> str | None:
                     # 【2026-09-06 审查 P0-1】单趟宏成功事实入结果对象（追加列数由回读对账补充）
                     ctx.result.macro_ok = True
                 app_logger.info("宏执行结束。")
-                # 【P1 · §292】宏后公式接管（默认关；须在 T1 预平移校正之前 —— 与宏内
+                # 【P1】宏后公式接管（默认关；须在 T1 预平移校正之前 —— 与宏内
                 # MF_FixRateFormula 同一时序，T1 校正才会对 P1 写入做同样的对齐）。
                 apply_p1_formula_writes(ctx, log=_disk_log)
                 _perf.mark("post.p1")
@@ -389,7 +389,7 @@ def _single_post_append_phases(ctx) -> None:
     #   （见 core/sampling_wiring.py）。❌ 历史缺陷：曾把生成列当目标列
     #   ⇒ 真机 48 格中 43 格不一致、生成列公式被覆写。
     # ⚠ 开关为**开 + 单表灰度**（`T2_SAMPLING_ENABLED=True` + `T2_SAMPLING_SHEETS`，2026-10-22 起）
-    #   ⇒ 只在灰度名单内的表执行；名单外直接返回 ⇒ 行为与升档前逐字一致（§112 轮 A7 更正：原文「默认关」已过期）
+    #   ⇒ 只在灰度名单内的表执行；名单外直接返回 ⇒ 行为与升档前逐字一致（更正：原文「默认关」已过期）
     # 📌 **必须在这个位置**（真机实测 2026-10-20 得到的版式事实）：
     #   · 宏在**日期区**插入一列 ⇒ **值区整体右移 1 列**（实测：垂直位移 MU→MV）
     #     ⇒ 所以"本期新列"**不能**用宏前的列号 ⇒ 必须**宏后重新定位**；
@@ -425,7 +425,7 @@ def _single_post_append_phases(ctx) -> None:
         _disk_log("! 时程图源行同步阶段异常：%r（主流程不受影响）\n" % (_e,))
     _perf.mark("post.series")
 
-    # ---- 宏后天气整段：对齐 → 接管 → 回写 → 复核 → 回落（§293 下沉）----
+    # ---- 宏后天气整段：对齐 → 接管 → 回写 → 复核 → 回落（下沉）----
     # 为什么整段搬走：这五个步骤有**独立的判定链**（尤其"软件侧接管在场就跳过宏重取"），
     # 住在受管模块里既难单测也挤压预算 ⇒ 现在判定链在 core/weather_post.py 单一真源，
     # 主链路只留这一次调用；顺序约束与失败口径写在那个模块的 docstring 里。
@@ -516,7 +516,7 @@ def _run_single(ctx, t1_enabled: bool):
             app_logger.info(f"! 进度回调失败（进度可能滞后，不影响执行结果）：{e!r}")
 
     _drain_alerts(ctx.main_hwnd, ctx.pids, ctx.hooks.sleep)
-    # §300 B2/C4-a：宏会插列 ⇒ 定位缓存必须失效（开关关时都是纯 no-op）。
+    # 宏会插列 ⇒ 定位缓存必须失效（开关关时都是纯 no-op）。
     invalidate_weather_sheet_cache(ctx)
     invalidate_sampling_source_cache()
     _perf.mark("append.end")

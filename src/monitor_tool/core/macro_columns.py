@@ -56,7 +56,7 @@ def header_pairs(row1: Sequence[Any]) -> list[tuple[int, int, str]]:
     return [(cur[k], prev[k], prev_hdr[k]) for k in cur if k in prev]
 
 
-# §128 · N3（级联删除）：这里曾有 `cur_columns(row1)`（{后缀: 列号}）与
+# （级联删除）：这里曾有 `cur_columns(row1)`（{后缀: 列号}）与
 # `cur_column(row1, suffix)`（单个列号）两个「本次/本期」列定位函数 —— 全仓零调用
 # （生产路径只用上面的 `header_pairs`，由 `run_shift` 接线）。`cur_column` 是
 # `cur_columns` 的唯一调用方 ⇒ 删前者会让后者变成**新的**零引用符号（同一种债换了

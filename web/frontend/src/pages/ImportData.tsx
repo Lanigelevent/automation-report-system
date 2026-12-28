@@ -166,7 +166,7 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
     if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current)
     saveTimerRef.current = window.setTimeout(() => {
       saveTimerRef.current = null
-      // §339：`dirtyRef` 的语义是「**有未提交给后端的编辑**」⇒ 提交动作一发生就清。
+      // `dirtyRef` 的语义是「**有未提交给后端的编辑**」⇒ 提交动作一发生就清。
       // 原实现把它写在请求的 `.finally` 里（响应回来才清），有两个后果：
       //   ① 重复补发：慢网络下 PATCH 已发出但未 resolve 时用户关页面/切页 ⇒ dirty
       //      仍为真 ⇒ cleanup 又补发一次（CI run 2859 的 `expected 1, got 2` 就是这个）；
@@ -326,7 +326,7 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
     try {
       let pass = 0
       let fail = 0
-      // 【§387】「校验未通过」与「请求本身就是失败」**必须分开计数**：
+      // 「校验未通过」与「请求本身就是失败」**必须分开计数**：
       // 前者要用户去改数据，后者是网络/服务异常、重试即可。此前两者都并进 `fail`，
       // toast 只说「未通过 1」⇒ 用户可能对着好数据改半天，最后发现只是网络断了。
       let errs = 0
@@ -572,7 +572,7 @@ export function ImportData({ data, onGenerate, onGenerateMany, onChanged, onNavi
         }}
       />
 
-      {/* 【§335 信息架构】原 header 挤了两个层次各两层：左侧「Eyebrow → h1 → 副标题」
+      {/* 【信息架构】原 header 挤了两个层次各两层：左侧「Eyebrow → h1 → 副标题」
           三层文字，右侧「模式切换 → 步骤条」两层控件上下叠，且 `lg:items-end` 把右侧
           底对齐到副标题底部 ⇒ 四个层级压在同一块高度里，读起来不知道先看哪。
           现拆成两段：

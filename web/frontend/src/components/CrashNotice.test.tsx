@@ -90,7 +90,7 @@ describe('CrashNotice · 有崩溃', () => {
     await waitFor(() => expect(onOpenLogs).toHaveBeenCalledTimes(1))
   })
 
-  // 【§336d · D】三个按钮必须同处**一个**容器（= 一个视觉组）。
+  // 三个按钮必须同处**一个**容器（= 一个视觉组）。
   // 原写法也在一组里，但用 `flex-wrap` ⇒ 窄屏（390px）下前两个占满两行、
   // 「忽略」被挤到第三行左对齐，看起来像一个孤立链接（实测
   // `logs/narrow-evidence/before/home.narrow.png`：三个按钮分处两行 + 第三行孤零零）。

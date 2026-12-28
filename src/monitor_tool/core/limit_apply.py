@@ -232,7 +232,7 @@ def apply_to_plan(plan: Any, ws: Any, spec: LimitSpec, *, nrow: int | None = Non
             continue
         use = spec
         if overrides is not None:
-            _rs = overrides.limit_spec(sheet, cell.row)   # §295 逐点报警线
+            _rs = overrides.limit_spec(sheet, cell.row)   # 逐点报警线
             if _rs is not None:
                 use = LimitSpec(limit=_rs[0], step=_rs[1] or spec.step, kind=spec.kind)
         new, corr = clamp_linear(float(cell.value), init, use, unit=1.0)

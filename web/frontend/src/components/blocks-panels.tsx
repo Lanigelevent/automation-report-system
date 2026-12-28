@@ -1,6 +1,6 @@
 /**
  * 面板类块：校验结果 / 进度面板 / 进度环 / 结果摘要条 / 时间线 / 事件日志
- * （§234 · A-22 后半从 `blocks.tsx` 平移）。
+ * （后半从 `blocks.tsx` 平移）。
  *
  * 共同点：都读「运行态」那几样东西（percent / stageIndex / result / logs），
  * 与数据类块（纯展示行）分属两种变更节奏 ⇒ 拆开后改一处不用在 520 行里找。
@@ -246,7 +246,7 @@ export function Timeline({ stages, stageIndex, status, times }: {
                 {done ? <Icons.check /> : current ? <Icons.ring /> : <Icons.todo />}
               </span>
               <span className="tl-name">{s.name}</span>
-              {/* 【§336d · C】右侧这一栏**只放时刻**，不再重复「已完成」。
+              {/* 右侧这一栏**只放时刻**，不再重复「已完成」。
                   实测基线：5 行步骤右侧是 5 个「已完成」，而左侧绿勾已经表达了同一件事
                   （勾 = 完成），那 5 个字纯占位、还让右栏看起来像一列可点的按钮。
                   改法：已完成 ⇒ 有时刻就只显示时刻；无时刻（时刻表未回填，旧任务）

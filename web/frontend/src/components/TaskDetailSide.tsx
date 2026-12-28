@@ -1,5 +1,5 @@
 /**
- * 任务详情页的右列：时间线 + 输出文件 + 任务信息（§234 · A-22 后半从 `pages/TaskDetail.tsx` 平移）。
+ * 任务详情页的右列：时间线 + 输出文件 + 任务信息（后半从 `pages/TaskDetail.tsx` 平移）。
  *
  * 为什么整列搬：这三块只读「任务已落盘的字段 + 阶段时间」，与页面上半段（运行态、SSE、操作栏）
  * 的依赖面完全不同 ⇒ 拆开后改右列不用在 500 行里翻；`merged` 整体传入（同 `StorageCard` 的口径：
@@ -46,7 +46,7 @@ export function TaskDetailSide({ merged, stages, times, running, templateLabel, 
           </Card>
         ) : null}
         <Card className="card-flat">
-          {/* 【§336d · B】「在本页预览」原先渲染在**第 2 个文件行下方**（PDF 那行），
+          {/* 「在本页预览」原先渲染在**第 2 个文件行下方**（PDF 那行），
               于是它看起来像那个文件的附属操作 —— 实测基线里它夹在「汇总表.xlsm」与
               「曲线图.png」之间，层级上属于**卡片级**动作却长在行级位置。
               改法：提到卡片头（SectionHead 的 action 位），与「N 个」并列 ⇒

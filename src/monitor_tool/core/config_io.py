@@ -59,7 +59,7 @@ def read_full_config(path: str | None = None,
         except Exception as e:
             return None, None, f"读取配置失败：{e}"
     try:
-        # 【§316】一次遍历同时打两类指纹，供下面两个探测复用；此前
+        # 一次遍历同时打两类指纹，供下面两个探测复用；此前
         # detect_config_sheet + recognition_warnings 会把同一工作簿扫 3 遍。
         _scores = score_sheets(wb)
         _cfg_name = detect_config_sheet(wb, scores=_scores) or CONFIG_SHEET
@@ -121,7 +121,7 @@ def save_full_config(path: str, config_values: dict[str, str],
             "导致修改被静默丢弃。")
     import openpyxl
     wb = openpyxl.load_workbook(path)
-    # 【§316】与 read_full_config 同口径：一次遍历的分数在两个探测间复用。
+    # 与 read_full_config 同口径：一次遍历的分数在两个探测间复用。
     _scores = score_sheets(wb)
     _cfg_name = detect_config_sheet(wb, scores=_scores) or CONFIG_SHEET
     for _w in recognition_warnings(wb, scores=_scores):

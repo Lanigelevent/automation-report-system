@@ -103,7 +103,7 @@ def build_run_record(result: Any, *, started_at: Any = None,
         "rounds_done": _get(result, "rounds_done"),
         "rounds_saved": _get(result, "rounds_saved"),
         "appended_dates": list(_get(result, "appended_dates", None) or []),
-        # 【2026-10-24 · §96】逐轮每轮之前留的快照（=「重跑某一期」的回退点）。
+        # 【2026-10-24】逐轮每轮之前留的快照（=「重跑某一期」的回退点）。
         # 每项 {"round", "date", "snapshot", "createdAt"}；老记录没有该键 ⇒ 读侧按
         # "没有可重跑的期次"处理（**读不到 ≠ 可以重跑**）。
         "rerun_points": list(_get(result, "rerun_points", None) or []),

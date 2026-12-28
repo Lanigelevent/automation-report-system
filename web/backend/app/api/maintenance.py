@@ -1,11 +1,11 @@
 """维护域：清空记录 / 库健康 / 审计 / 诊断包 / 库恢复 / 上传件清理。
 
-【2026-10-30 · §144 W2-3③】**按职责从 ``api/system.py`` 原样搬出**（判定、文案、
+【2026-10-30】**按职责从 ``api/system.py`` 原样搬出**（判定、文案、
 顺序逐字未改）。为什么单独成模块：这里的端点**风险等级与调用频率**都和系统信息类
 端点不同 —— 多数不可逆（清空 / 恢复）且必须显式 ``confirm``。放在同一个 900 行
 模块里，review 时无法一眼区分「哪些端点会删数据」；拆开后本文件即「破坏性操作清单」。
 
-【2026-10-30 · §146 W2-5④】崩溃回路（启动扫描 + 转储收集）整块下沉到 ``api/crash.py``
+【2026-10-30】崩溃回路（启动扫描 + 转储收集）整块下沉到 ``api/crash.py``
 （只读的问题发现链路，与本文件的破坏性操作风险等级不同）。W2-5 曾让本文件涨到 525 行、
 撞穿超大模块行数预算；按预算闸「先做结构拆分」的要求拆出后回落到预算内。诊断包的
 崩溃收集改调 ``crash.collect_crash_dumps``（与启动扫描同一谓词，单一事实源）。
@@ -204,7 +204,7 @@ def maintenance_diagnose():
 
     # —— ③ 崩溃转储（faulthandler 落的那种；没有就空列表，不占位）——
     # 【W2-5】与启动扫描同一谓词（`crash.collect_crash_dumps` 单一事实源）：按 mtime 取
-    # 最新真崩溃 ≤3 份、跳过「# 备注」占位；【§302 复跑】转储带绝对路径栈帧 ⇒ 打包前
+    # 最新真崩溃 ≤3 份、跳过「# 备注」占位；【复跑】转储带绝对路径栈帧 ⇒ 打包前
     # 与日志一样过 _sanitize_bytes（否则 README 的「全脱敏」是谎话；判据见 test_diagnose）。
     try:
         crash_files, crash_err = collect_crash_dumps(os.path.dirname(run_log_path()))
@@ -374,7 +374,7 @@ def maintenance_uploads_prune():
     cutoff = (_dt.now() - _td(days=days)).isoformat(timespec="seconds")
     store = _ctx()["store"]
     removed, freed, checked = 0, 0, 0
-    # 【§313】攒齐所有 storedPath 清空动作，末尾一次批量落盘。原先逐条
+    # 攒齐所有 storedPath 清空动作，末尾一次批量落盘。原先逐条
     # update_dataset 会让每条都触发一次全库序列化 + os.replace（N 条 = N 次写盘），
     # 与同文件 delete_datasets「只落盘一次」的既有口径不一致（同类一处修一处漏）。
     # 文件删除本身仍逐条做：它要按 UPLOAD_DIR 边界独立判、独立吞 OSError。

@@ -193,7 +193,7 @@ function SideExtrasBody({ onNavigate, templates, route, onPickTemplate }: {
             // 用户点「模板：X」却落在未选 X 的导入页。
             onClick={() => (onPickTemplate ? onPickTemplate(p.id) : onNavigate('import'))}>
             {/* 模板用 table（带表格线的方框），任务用 doc —— 两个分组此前都是 doc，
-                截图里看起来像「同一条目出现了两次」（§334 审查）。 */}
+                截图里看起来像「同一条目出现了两次」（审查）。 */}
             <span className="side-ico"><Icons.table className="h-4 w-4" /></span>
             <span className="side-label min-w-0 truncate">{p.name}</span>
           </button>

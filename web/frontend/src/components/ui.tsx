@@ -152,7 +152,7 @@ export const Icons = {
       <rect x="6" y="6" width="12" height="12" rx="3" fill="currentColor" />
     </svg>
   ),
-  /** 【§336d】破坏性操作（清空/删除）的辅助图标。**只作视觉提示**：
+  /** 破坏性操作（清空/删除）的辅助图标。**只作视觉提示**：
    *  `aria-hidden` ⇒ 不改变按钮的可访问名（文案仍是唯一语义来源），
    *  否则读屏会念成「垃圾桶 清空全部记录」这类冗余串。 */
   trash: ({ className = 'w-3.5 h-3.5' }: IconProps) => (
@@ -606,7 +606,7 @@ export function ConfirmDialog({
   cancelLabel?: string
   busy?: boolean
   /**
-   * 【2026-10-24 · §96】确认键**不可用**（例如还没选中要重跑的期次）。
+   * 【2026-10-24】确认键**不可用**（例如还没选中要重跑的期次）。
    * ⚠ 不用「把文案改成提示」代替禁用 —— 那样用户会以为操作已经生效。
    */
   confirmDisabled?: boolean

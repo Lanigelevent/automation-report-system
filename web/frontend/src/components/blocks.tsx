@@ -1,6 +1,6 @@
 import { Button, Card, Chip, Icons } from './ui'
 
-// §234 · A-22 后半：本文件从 520 行降到「页面级复用件」三块；
+// 后半：本文件从 520 行降到「页面级复用件」三块；
 // 数据类与面板类已平移到 `blocks-data.tsx` / `blocks-panels.tsx`，这里只 re-export 保持 API 不变。
 export { KpiCard, DataRow, FileRow, RowSkeleton, useSmoothNumber } from './blocks-data'
 export { ValidationPanel, ProgressPanel, ProgressRing, ResultSummaryBar, Timeline, EventLog } from './blocks-panels'
@@ -39,7 +39,7 @@ export function Dropzone({ onPick, onFiles, disabled = false }: {
       onDrop={handleDrop}
     >
       {/* 图标语义：这里是「把 Excel 数据放进工具」，用 upload（箭头+托盘）而不是
-          camera —— 相机图形会被读成「拍照/截图」，与导入表格毫无关系（§334 审查）。 */}
+          camera —— 相机图形会被读成「拍照/截图」，与导入表格毫无关系（审查）。 */}
       <span className="dz-icon text-blue"><Icons.upload className="h-8 w-8" /></span>
       {/* 标题层级：原来是 h3 却排在页面的 h2 区块之前（H1→H3→H2 跳级）。
           这块内容是"上传区"的标题，与后面的 H2 区块同级，故用 h2。 */}

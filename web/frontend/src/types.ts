@@ -196,7 +196,7 @@ export interface TplConfigSnapshot {
    *  按 number 收发会丢精度，导致保存恒报 409（2026-09-25 全量测试抓到） */
   stamp: number | string | null
   groups: TplConfigGroup[]
-  /** 【A-30 · §264】这些字段已有专用入口（如「天气与联网」卡）⇒ 本页只显示一条「去哪改」的指针。
+  /** 【A-30】这些字段已有专用入口（如「天气与联网」卡）⇒ 本页只显示一条「去哪改」的指针。
    *  ⚠ 它们的值仍在 `values` 里照读照写（专用入口就是靠它）—— 摘的只是**显示面**。 */
   moved?: { label: string; where: string; keys: string[] }[]
   values: Record<string, string>
@@ -306,7 +306,7 @@ export interface TplBackupsPayload {
 }
 
 /**
- * 「重跑某一期」的可重跑期次清单（2026-10-24 · §96）。
+ * 「重跑某一期」的可重跑期次清单（2026-10-24）。
  *
  * 语义（与 core/rerun_period.py 一致）：回到该期**之前**的状态，把该期**及其后续期次**整段重跑（增量依赖链）；
  * 该期**之前**的数据逐字不变。
@@ -670,7 +670,7 @@ export interface CrashReportsPayload {
 }
 
 /**
- * 无人引用的上传件（孤儿）扫描结果（§152 · 后端 `GET /maintenance/uploads/orphans`）。
+ * 无人引用的上传件（孤儿）扫描结果（后端 `GET /maintenance/uploads/orphans`）。
  *
  * `count` / `totalBytes` 是**全量**口径，`files` 只列前若干条（`truncated` 说明被截断）；
  * `inFlight` 是「宽限期内的在途件」—— 它们**不是**孤儿（可能正在落库），界面不得把它们
@@ -780,7 +780,7 @@ export interface UpdateCheck {
   warnings: string[]
 }
 
-/* ---- 逐测点参数（§295）：每个工作表一页，每行一个测点 ---- */
+/* ---- 逐测点参数：每个工作表一页，每行一个测点 ---- */
 
 /** 表格里的一行 = 一个测点。`merged` 为真时该测点由多行数据组成（测斜：一个孔 × N 个深度），
  *  **共享同一套参数** —— 界面上必须标出来，否则用户会以为漏了几十个测点。 */

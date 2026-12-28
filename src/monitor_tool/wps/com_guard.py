@@ -108,7 +108,7 @@ _WARNED = False
 
 #: 降级告警的**附加出口**（按线程登记）—— 见 :func:`set_degrade_sink`。
 #:
-#: 【§369 · 路线图 S4 / 审查 F3】为什么需要它：``_disk_log`` 只写**盘**，
+#: 【路线图 S4 / 审查 F3】为什么需要它：``_disk_log`` 只写**盘**，
 #: 而用户在界面看的是**任务事件流**（Web 侧由 ``engine._RunLogTee`` 抓 stdout 转 SSE，
 #: 桌面侧是日志面板）。降级（没有超时保护）是"WPS 卡死就会挂住"的风险状态，
 #: 只在日志文件里出现 = 用户看不见 ⇒ 风险不可见。
@@ -157,7 +157,7 @@ def _warn_degraded(reason: str) -> None:
     # 【W0-3 收口】走唯一落盘口（exe 里 stdout 为 None，裸 print 是「假观测」）。
     # 一次性路径 ⇒ 直接 _disk_log，无需限频。
     _disk_log(message + "\n")
-    # 【§369 · S4】再往**任务事件流**送一份（有登记才送；见 `_DEGRADE_SINKS` 的说明）。
+    # 再往**任务事件流**送一份（有登记才送；见 `_DEGRADE_SINKS` 的说明）。
     with _DEGRADE_LOCK:
         sink = _DEGRADE_SINKS.get(threading.get_ident())
     if sink is not None:
@@ -291,7 +291,7 @@ def guard_call(fn: Callable[[], Any], *, timeout: float,
         # 【W0-3 收口】走唯一落盘口：exe 里 stdout 不可见，裸 print 等于没留痕。
         _disk_log("[COM 超时] %s 在 %.1f 秒内未返回 ⇒ 放弃本次调用，本轮后续 COM 操作将跳过。\n"
                   % (operation, timeout))
-        # 【§375 · M1-a 路径1】超时后按 flag 清场 WPS 进程树。job_tree 自带 flag 闸
+        # 【路径1】超时后按 flag 清场 WPS 进程树。job_tree 自带 flag 闸
         # （WPS_JOB_KILL_ENABLED≠1 时是 no-op）⇒ 默认行为逐字不变；kill 失败也绝不
         # 影响原本要抛的 ComCallTimeout（清场是尽力而为，不是调用成败的一部分）。
         # lazy import：job_tree 依赖 win32，非 Windows/测试桩上 import 失败要能降级。

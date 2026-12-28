@@ -36,7 +36,7 @@ from monitor_tool.core.run_params import resolve_random_seed as _resolve_seed
 # 【2026-10-23】运行记录（审计留痕）：每次运行落一份可导出的 JSON。
 from monitor_tool.core.run_record import build_run_record, write_run_record
 
-# 【§98 行数债轮 · 2026-10-24】RunConfig / RunResult / T1 状态三态已搬到 run_result.py
+# 【行数债轮 · 2026-10-24】RunConfig / RunResult / T1 状态三态已搬到 run_result.py
 #   （纯搬移：字段、默认值、outcome 判定、摘要文案逐字未改；
 #     本模块继续暴露同名 ⇒ 外部 `from ...run_core import RunResult` 零改动）
 from monitor_tool.core.run_result import (  # noqa: F401
@@ -51,7 +51,7 @@ from monitor_tool.core.run_result import (  # noqa: F401
 )
 
 # ============================================================================
-# 【§102 行数债轮 · 2026-10-24】逐轮执行链已搬到 run_rounds.py
+# 【行数债轮 · 2026-10-24】逐轮执行链已搬到 run_rounds.py
 #   （纯搬移：判定/顺序/回退条件/日志文案逐字未改；
 #     本模块继续暴露同名 ⇒ 外部 `run_core.should_intermediate_save` 等引用零改动）
 # ============================================================================
@@ -71,7 +71,7 @@ from monitor_tool.core.run_rounds import (  # noqa: F401
 )
 
 # ============================================================================
-# 【§103 行数债轮 · 2026-10-24】会话生命周期已搬到 run_session.py
+# 【行数债轮 · 2026-10-24】会话生命周期已搬到 run_session.py
 #   （纯搬移：判定/顺序/回退条件/异常语义/日志文案逐字未改；
 #     本模块继续暴露同名 ⇒ 外部 `run_core._open_session` 等引用零改动）
 # ============================================================================
@@ -92,7 +92,7 @@ from monitor_tool.core.run_session import (  # noqa: F401
 )
 
 # ============================================================================
-# 【§99 行数债轮 · 2026-10-24】T1 平移链已搬到 run_shift.py
+# 【行数债轮 · 2026-10-24】T1 平移链已搬到 run_shift.py
 #   （纯搬移：判定/顺序/回退条件逐字未改；本模块继续暴露同名 ⇒ 外部零改动）
 # ============================================================================
 from monitor_tool.core.run_shift import (  # noqa: F401
@@ -120,7 +120,7 @@ from monitor_tool.core.run_shift import (  # noqa: F401
 )
 
 # ============================================================================
-# 【§101 行数债轮 · 2026-10-24】单趟执行链已搬到 run_single.py
+# 【行数债轮 · 2026-10-24】单趟执行链已搬到 run_single.py
 #   （纯搬移：判定/顺序/回退条件/日志文案逐字未改；
 #     本模块继续暴露同名 ⇒ 外部 `run_core._recalc_daily` 等引用零改动）
 # ============================================================================
@@ -157,7 +157,7 @@ from monitor_tool.wps.wps_pdf import (
 # 2026-09-06 遗留③收口：运行时函数同样**直连具体子模块**、不再经 wps_automation
 # 聚合层——聚合层是对外的兼容面，core 作为内部消费者没有任何理由依赖它。
 # 属地：弹窗看门狗/PID → wps_window；PDF 导出 → wps_pdf；COM 安全包装/查询日期 → wps_com。
-# ⚠ 【§103 行数债轮 · 2026-10-24】看门狗时限/超时留痕/弹窗留痕三件套已随
+# ⚠ 【行数债轮 · 2026-10-24】看门狗时限/超时留痕/弹窗留痕三件套已随
 #   ``_start_watchdog`` / ``_wind_down`` 搬到 core/run_session.py ⇒ 此处只留
 #   ``_get_wps_pids``（run_core 主体 S0 装配里直接用）。
 from monitor_tool.wps.wps_window import (
@@ -580,7 +580,7 @@ class _RunContext:
     # PEP 526 注解（与 __slots__ 一一对应、只注解不赋值故不冲突）：让 mypy 看见
     # setattr 形态 __init__ 写入的字段类型；result 的类型即两个分支累加事实的载体。
     _cancelled: Any
-    #: 【A-29② · §257】注入的天气取数回调（None ⇒ 不接管）。必须列进 __slots__，否则 setattr 抛错被吞。
+    #: 【A-29②】注入的天气取数回调（None ⇒ 不接管）。必须列进 __slots__，否则 setattr 抛错被吞。
     weather_fetch: Any
     _macro: Any
     _pdf_export: Any
@@ -748,7 +748,7 @@ def _apply_random_seed(ctx) -> bool:
     · 失败不中断（复现手段、非正确性依赖）但必须响亮留痕。
     """
     try:
-        seed = int(getattr(ctx, "random_seed", 0) or 0)   # §294：已在 ctx 构造处归一（含配置表来源）
+        seed = int(getattr(ctx, "random_seed", 0) or 0)   # 已在 ctx 构造处归一（含配置表来源）
     except Exception:  # noqa: BLE001 - 非法值按"不启用"处理并留痕
         app_logger.info("! RANDOM_SEED 不是整数，已忽略（本次按真随机运行）")
         return False
@@ -848,7 +848,7 @@ def _validate_before_launch(cfg, template_path) -> None:
     """启动 WPS 前的入口校验：每表参数 + 限差预检 + 逐测点参数（非法即拒，不启动 WPS）。"""
     # 【ADR-1 · 2026-10-17】**入口即校验**：必须在打开 WPS **之前**拒掉非法值。
     # 实测（矩阵 nan 用例）NaN 能进到 COM 内部 ⇒ WPS 卡死 15 分钟需强杀；min>max 产出方向相反的数据。
-    # 【§294】限差同规：留到运行期才抛会被 A 层兜底 except 吞掉 ⇒ 该表及其后所有表都不写 ⇒ 退化「复制上一期」。
+    # 限差同规：留到运行期才抛会被 A 层兜底 except 吞掉 ⇒ 该表及其后所有表都不写 ⇒ 退化「复制上一期」。
     if getattr(cfg, "random_values", None):
         # ADR-3-lazy: 仅"有每表参数"时才需要，避免无谓的 core 内互引
         from monitor_tool.core.config_validate import random_params_problem
@@ -859,7 +859,7 @@ def _validate_before_launch(cfg, template_path) -> None:
     from monitor_tool.core import limit_apply as _la, template_precheck as _tp   # noqa: I001 - ADR-3-lazy，仅本路径需要
     _tp.enforce(str(template_path), _la.preflight(getattr(cfg, "config_values", None)), log=_disk_log)  # G-4① 预检
     from monitor_tool.core import point_effect as _peff   # noqa: I001 - ADR-3-lazy
-    _po_bad = _peff.preflight(_peff.active())  # §295 逐测点参数：行号非法/结构变了就拒
+    _po_bad = _peff.preflight(_peff.active())  # 逐测点参数：行号非法/结构变了就拒
     if _po_bad:
         raise RuntimeError("逐测点参数不合法，已在启动 WPS 前中止：" + "；".join(_po_bad))
 
@@ -1066,15 +1066,15 @@ def _start_session_and_context(
             restore_snapshot=getattr(cfg, "restore_snapshot", None),
             # 【ADR-1 决策①】随机参数随 ctx 进会话内写入点（_inject_random_values）
             random_values=getattr(cfg, "random_values", None) or {},
-            random_seed=_rs_seed,          # 【§429】归一 + 非法值留痕见 run_params.resolve_random_seed
+            random_seed=_rs_seed,          # 归一 + 非法值留痕见 run_params.resolve_random_seed
             random_notes=getattr(cfg, "random_notes", None),
-            # 【A-29② · §257】默认不注入 ⇒ 接管整段不执行（拍板的「默认关」）
+            # 【A-29②】默认不注入 ⇒ 接管整段不执行（拍板的「默认关」）
             weather_fetch=getattr(cfg, "weather_fetch", None),
             # 【2026-09-06 审查 P0-1】结构化结果对象：此处先挂空壳，mode / rounds_requested 在
             # per_round 判定之后补齐 —— 与改造前「装配处一次性构造」在任何观测点上等价（中间无人读）。
             result=RunResult())
         # 【F2】宏补丁自动重打的结论挂进结果对象 ⇒ 经 summary_lines() 进桌面弹窗 / Web 摘要（用户可见）。
-        if _rs_note:                       # 【§429】种子被静默归 0 = 用户以为可复现却不可复现
+        if _rs_note:                       # 种子被静默归 0 = 用户以为可复现却不可复现
             ctx.result.template_warnings.append(_rs_note)
         ctx.result.macro_repatch_done = _macro_repatch_done
         ctx.result.macro_repatch_error = _macro_repatch_error
@@ -1143,7 +1143,7 @@ def _dispatch_run(ctx, per_round):
             ctx.result.stop_reason = "all_switches_off"
             return None
         else:
-            # 【§101】T1 开关**留在 run_core**（单一真源；7 个真机套件直接给
+            # T1 开关**留在 run_core**（单一真源；7 个真机套件直接给
             #   它赋值）⇒ 在 dispatch 处读取后**显式传入**单趟链。
             return _run_single(ctx, t1_enabled=bool(T1_MACRO_MANUAL_ENABLED))
 

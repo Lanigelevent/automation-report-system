@@ -28,7 +28,7 @@
 ③ **写行 1 表头日期**（**序列号**，与宏 ``_mfDateToSerial`` **同口径** ——
    写 raw datetime 会被 WPS 当 UTC 存成「前一天 16:00」⇒ 回读全部偏移一天）。
 
-⚠ **双块表：块头行同步**（2026-10-25 · §114 轮 A3 改判）：
+⚠ **双块表：块头行同步**（2026-10-25 · 改判）：
    双块表（A 列有「方向」标签）的块 2 **另有一行块头** ⇒ 新列的日期必须
    **同时**写进块 2 的块头行，否则块 2 认不出新日期 ⇒ 宏的自动填充会**再插一列**
    ⇒ 同一日期出现两列 ⇒ 现按宏的 ``[BLOCK-HDR-V1]``（**同一段语义**）同步各块块头行
@@ -48,12 +48,12 @@ from typing import Any
 
 from monitor_tool.core.block_header import write_block_header_dates
 
-# 列号→列字母的换算已收敛到 `core/column_ref.py`（§128 · N2 · 单一事实源）：
+# 列号→列字母的换算已收敛到 `core/column_ref.py`（单一事实源）：
 # 本模块**保留 `col_letter` 这个名字**（既有调用点、`tests/test_column_insert.py`
 # 与真机套件都引它）⇒ 实现只转发，不再自写一份（同一语义两处实现是本仓红线）。
 from monitor_tool.core.column_ref import col_letter
 
-# 日期⇄序列号的换算是**同一个口径问题**，2026-11-03 §186 起收敛到 `core/date_conv.py`
+# 日期⇄序列号的换算是**同一个口径问题**，2026-11-03 收敛到 `core/date_conv.py`
 # （纪元 + 上下界 + 四舍五入只那一处）；本模块保留同名再导出 ⇒ 既有调用点不用改。
 from monitor_tool.core.date_conv import date_serial
 from monitor_tool.core.sampling_wiring import (
@@ -82,7 +82,7 @@ def insert_point_of(ws: Any) -> int | None:
     ⚠ 没有日期段 ⇒ **不插**（返回 None）：那种表不是监测表，或版式不认识 ⇒
     **宁可不动**（宏的同类降级语义）。
     """
-    # §272：判据来自 core/sheet_profile（宏 MF_DetectSheet 九步同源）。
+    # 判据来自 core/sheet_profile（宏 MF_DetectSheet 九步同源）。
     try:
         cols = [d.col for d in detect_sheet(WsSnapshot(ws)).date_cols]
     except Exception:  # noqa: BLE001 - 定位失败按"不动"处理
@@ -165,7 +165,7 @@ def insert_date_column(ws: Any, col: int, d: datetime.date) -> tuple[bool, str]:
             pass
     except Exception as exc:  # noqa: BLE001
         return False, "写行 1 表头失败：%r" % (exc,)
-    # ⚠ 【§114 轮 A3】双块表：**块 2 另有一行块头行**（如立柱水平位移的行 47）
+    # ⚠ 双块表：**块 2 另有一行块头行**（如立柱水平位移的行 47）
     #   ⇒ 只写行 1 的话，块 2 的 ``_mfFindDateCol`` 恒 -1 ⇒ 宏的自动填充会**再插一列**
     #   ⇒ 同一日期出现两列 ⇒ 按宏的 ``[BLOCK-HDR-V1]`` 同步各块块头行（**同一个序列号**）。
     #   ⚠ 写块头行失败**必须如实报**（否则块 2 会静默认不出本期 ⇒ 半残表）。

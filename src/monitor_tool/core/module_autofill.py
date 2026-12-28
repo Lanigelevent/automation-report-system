@@ -43,12 +43,12 @@ import os
 import re
 from typing import Any, Iterable
 
-# 列号→列字母：§128 · N2 收敛到 `core/column_ref.py`（单一事实源，本模块只转发）。
+# 列号→列字母：收敛到 `core/column_ref.py`（单一事实源，本模块只转发）。
 # ⚠ 既有实现对本模块的输入恒 ≥1（行列都来自 ``enumerate(..., start=1)`` 与
 #   ``ncols = max(..., default=1) or 1`` 兜底）⇒ 单源里「<1 抛错」那一支不会被触发。
 from monitor_tool.core.column_ref import col_letter as _col_letter
 
-# A-16①：整包读写 + **解压前大小闸**下沉到 `zip_entries`（受管模块只留调用；§187 结构拆分）
+# A-16①：整包读写 + **解压前大小闸**下沉到 `zip_entries`（受管模块只留调用；结构拆分）
 from monitor_tool.core.zip_entries import read_entries as _read_entries
 from monitor_tool.core.zip_entries import write_entries as _write_entries
 
@@ -331,7 +331,7 @@ def external_link_targets(dblobs: dict[str, bytes]) -> list[tuple[int, str]]:
     ⚠ **单一事实源**：此前 `chart_rows.py` 与本模块各有一份**逻辑相同**的
     `_summary_link_index`（同名同逻辑、逐字近似）⇒ 改一处忘另一处 ⇒
     两边对"哪个外链指向汇总表"的判断可能悄悄分叉（本仓反复在治的**重复实现**病，
-    §86 轮已在 COM 展平上治过同型）。⇒ 解析收敛到本函数，两边都用它。
+    已在 COM 展平上治过同型）。⇒ 解析收敛到本函数，两边都用它。
 
     只取 **Target 的文件名**（basename）：外链 Target 常是**绝对路径**
     （`\\Users\\…\\汇总表.xlsm`），且盘符/目录会随拷贝变化 ⇒ 按全路径比必然落空。

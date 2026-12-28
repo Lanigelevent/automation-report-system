@@ -123,9 +123,9 @@ export function useAsync<T>(fn: () => Promise<T>, deps: DependencyList = []): As
   ])
 
   const reload = useCallback(() => setNonce((n) => n + 1), [])
-  // 【§313】返回对象必须**引用稳定**：App 的 create* 回调依赖整份 shared
+  // 返回对象必须**引用稳定**：App 的 create* 回调依赖整份 shared
   // （这本身是合法用法），此前每次 App 重渲染都让这个对象换身份 ⇒ 四个回调
-  // 全重建 ⇒ §312 给页面包的 memo 被 props 打穿（改前实测工作台多渲染一次）。
+  // 全重建 ⇒ 给页面包的 memo 被 props 打穿（改前实测工作台多渲染一次）。
   // setState 的 setter 与 reload 都稳定，故只有真实数据态变化才换引用。
   // ⚠ 只修这一处，**不改调用侧依赖**：双注入实证显示「把依赖收窄到 reloadAll」
   // 在 useMemo 在场时没有任何可观察行为差异（判据抓不到），属无牙改动，已撤销。

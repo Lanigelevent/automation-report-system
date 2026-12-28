@@ -226,11 +226,11 @@ def _read_recognition(template_path: str) -> tuple[str | None, list[str], list[s
     # 变成测试噪音（实测本套件 8 条）。识别只读表名与单元格内容，不需要 vba。
     wb = openpyxl.load_workbook(template_path, read_only=True)
     try:
-        # 【§318】一次遍历打两类指纹，供下面三个探测复用：此前 detect_config_sheet
+        # 一次遍历打两类指纹，供下面三个探测复用：此前 detect_config_sheet
         # + detect_data_sheets（内部再各跑一次配置/天气探测）+ recognition_warnings
         # 把同一工作簿的全表打分跑 5 遍，而 read_only 工作簿**每次迭代都要重新解析
         # 该表 XML**（单次 _config_hits 实测 ≈44ms）⇒ 这是 read_config 的主要成本。
-        # 【§337】failed 一并收集：把它交给 detect_data_sheets 后，那 303ms 的
+        # failed 一并收集：把它交给 detect_data_sheets 后，那 303ms 的
         # 全表实算也被省掉；打分抛错的表仍在那里抛错 ⇒ 走下面 except 留痕。
         _sc_failed: list[str] = []
         _sc = template_recog.score_sheets(wb, failed_out=_sc_failed)

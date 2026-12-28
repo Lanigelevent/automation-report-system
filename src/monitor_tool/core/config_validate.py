@@ -119,7 +119,7 @@ def _clean_str(key: str, val: str, err: ErrorFn) -> tuple[str | None, str | None
         except ValueError:
             return None, err(key, "不是有效日期（当前：%s）" % val)
     if key == "GEN_DATE_LIST" and val:
-        # §273：解析收口到 core/date_plan（scan = 全局扫，strict = 拦 2/30 这类假日期）。
+        # 解析收口到 core/date_plan（scan = 全局扫，strict = 拦 2/30 这类假日期）。
         # ⚠ 文案形态是契约：先判「一个日期形态都没扫到」，再判「扫到了但不合法」——
         #    顺序反过来会把 2026-02-30 报成"未包含任何合法日期"。
         plan = parse_date_list(val, mode="scan", strict_calendar=True)

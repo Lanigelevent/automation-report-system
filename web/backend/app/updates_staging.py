@@ -1,4 +1,4 @@
-"""自动更新的**暂存记录层**（C-8 · §168 从 ``updates_download.py`` 拆出）。
+"""自动更新的**暂存记录层**（C-8 · 从 ``updates_download.py`` 拆出）。
 
 为什么拆（不是"文件太长"）
 --------------------------
@@ -58,7 +58,7 @@ def staleness_of(data: dict[str, Any], current: str,
 
     :param current: **当前运行版本**，由调用方交出。不在这层里自己取
         ``current_version()`` —— 那会把「谁在运行」这件事的**注入点**从调用侧搬走：
-        §168 拆分第一版就是这么让三条既有契约用例（它们靠给 ``updates_download.current_version``
+         拆分第一版就是这么让三条既有契约用例（它们靠给 ``updates_download.current_version``
         打桩来模拟「安装器已装好、本进程被强杀」）同时变红的。层的输入本来就该包含它，
         这样桩仍然打在调用侧，生产路径一个字节没变。
     :param raise_on_unparsable: 版本号读不出来时怎么办。``True`` ⇒ 把

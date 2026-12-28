@@ -19,10 +19,15 @@
 为什么必须 hook 后再点：只看 DOM 变化会把"点了但没反应"当成通过；
 hook `fetch` / `HTMLInputElement.click` / `window.onerror` 才能证伪"其实什么都没发生"。
 
-用法（需先起后端；建议用真实的 data 目录以便有模板可测）
+用法（默认**自起隔离演示后端**，可重复执行；I4 空态不依赖现场数据）
 ----
-  web/backend/.venv/Scripts/python web/backend/run.py --port 8795 --wps simulated
-  PYTHONPATH= py -3 tools/_verify_ui_interactions.py --base http://127.0.0.1:8795
+  PYTHONPATH= web/backend/.venv/Scripts/python.exe tools/_verify_ui_interactions.py
+  # 可选：复用已起的后端；该后端必须是空数据态（I4 需要真实空态 CTA）
+  PYTHONPATH= web/backend/.venv/Scripts/python.exe tools/_verify_ui_interactions.py --base http://127.0.0.1:8795
+
+默认模式使用 `logs/_tmp/ui_interactions_data` 作为独立 `MONITOR_WEB_DATA`，以
+`--wps simulated --demo` 启动后端后只删除演示批次（任务保留），模板仍从仓库模板目录
+只读扫描 —— 既不会碰真实 `data/`，也能让 I4 稳定命中「还没有数据批次」空态。
 """
 from __future__ import annotations
 
@@ -38,8 +43,21 @@ except Exception:  # noqa: BLE001 — 启动期兜底，失败不影响脚本本
 
 
 import argparse
+import atexit
+import json
 import sys
 import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parent.parent
+_TOOLS = _ROOT / "tools"
+if str(_TOOLS) not in sys.path:
+    sys.path.insert(0, str(_TOOLS))
+if str(_ROOT / "web" / "backend" / "app") not in sys.path:
+    sys.path.insert(0, str(_ROOT / "web" / "backend" / "app"))
+from netguard import open_guarded  # noqa: E402
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -86,13 +104,50 @@ INSTALL_HOOKS = r"""
 """
 
 
+_DATA_DIR = _ROOT / "logs" / "_tmp" / "ui_interactions_data"
+
+
+def _api_json(base: str, path: str, method: str = "GET"):
+    """调本机隔离后端的 JSON 接口（走 netguard 单源出口）。"""
+    req = urllib.request.Request(base + path, method=method)
+    with open_guarded(req, timeout=15) as resp:  # mimosa-ignore ssrf base 是本机自起后端（netguard 校验）
+        payload = json.loads(resp.read().decode("utf-8"))
+    return payload.get("data", payload)
+
+
+def _dataset_items(base: str) -> list:
+    """读数据批次列表（返回 items 数组）。"""
+    data = _api_json(base, "/api/datasets")
+    if isinstance(data, dict):
+        items = data.get("items")
+        return items if isinstance(items, list) else []
+    return data if isinstance(data, list) else []
+
+
+def _clear_demo_datasets(base: str) -> bool:
+    """仅删除隔离演示后端里的批次（任务记录保留）；删完复核为空。"""
+    for item in _dataset_items(base):
+        did = str(item.get("id") or "")
+        if did:
+            _api_json(base, "/api/datasets/" + urllib.parse.quote(did), method="DELETE")
+    return not _dataset_items(base)
+
+
+def _stop_backend(backend) -> None:
+    """停止隔离后端（幂等）。"""
+    if backend is not None:
+        try:
+            backend.__exit__(None, None, None)
+        except Exception:  # noqa: BLE001 — 收尾失败不掩盖主判据
+            pass
+
+
 def main(argv=None) -> int:
     global PASS, FAIL
     ap = argparse.ArgumentParser()
-    ap.add_argument("--base", default="http://127.0.0.1:8795")
+    ap.add_argument("--base", default="",
+                    help="复用既有后端（须为空数据态；缺省自起隔离演示后端并删除演示批次）")
     args = ap.parse_args(argv)
-    base = args.base.rstrip("/")
-    print("===== 客户端能力 UAT · 界面真点击走查（%s）=====" % base)
 
     try:
         import webview
@@ -100,6 +155,35 @@ def main(argv=None) -> int:
         print("  FAIL  需要 pywebview（用 web/backend/.venv 的解释器跑）：%s" % exc)
         return 2
 
+    backend = None
+    if args.base:
+        base = args.base.rstrip("/")
+        try:
+            items = _dataset_items(base)
+        except Exception as exc:                                 # noqa: BLE001
+            print("  FAIL  后端不可达（%s）：%r" % (base, exc))
+            return 2
+        if items:
+            print("  FAIL  前置不满足：--base 后端有 %d 个数据批次；I4 需要空数据态，"
+                  "请不传 --base 使用自动隔离后端" % len(items))
+            return 1
+    else:
+        from _visual_regression import _Backend
+        _DATA_DIR.parent.mkdir(parents=True, exist_ok=True)
+        backend = _Backend(_DATA_DIR)
+        backend.__enter__()
+        atexit.register(_stop_backend, backend)
+        if not backend.wait_ready():
+            print("  FAIL  隔离后端未就绪；日志尾部：\n%s" % backend.log_tail())
+            _stop_backend(backend)
+            return 2
+        base = backend.base
+        if not _clear_demo_datasets(base):
+            print("  FAIL  隔离后端演示批次未能清空（无法进入真实空态）")
+            _stop_backend(backend)
+            return 1
+
+    print("===== 客户端能力 UAT · 界面真点击走查（%s）=====" % base)
     win = webview.create_window("uat-click", base + "/#/home",
                                width=1440, height=900)
     result: dict = {}
@@ -199,10 +283,15 @@ def main(argv=None) -> int:
         result["I9"] = ev("JSON.stringify(window.__uat.errors||[])")
         win.destroy()
 
-    webview.start(job)
+    try:
+        webview.start(job)
+    except Exception:
+        _stop_backend(backend)
+        raise
 
     if result.get("fatal"):
         print("  FAIL  %s" % result["fatal"])
+        _stop_backend(backend)
         return 1
 
     r = result
@@ -247,6 +336,7 @@ def main(argv=None) -> int:
     print("----- 结果：%d PASS / %d FAIL -----" % (PASS, FAIL))
     for d in DETAIL:
         print("  ! %s" % d)
+    _stop_backend(backend)
     return 1 if FAIL else 0
 
 

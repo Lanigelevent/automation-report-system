@@ -284,7 +284,7 @@ export const api = {
       `/templates/${encodeURIComponent(templateId)}/data-preview?sheet=${encodeURIComponent(sheet)}&mode=${mode}&rows=${rows}`,
       { signal }),
 
-  /* ---- 逐测点参数（§295）：按工作表分页列出每个测点，可逐点改随机范围/报警线 ---- */
+  /* ---- 逐测点参数：按工作表分页列出每个测点，可逐点改随机范围/报警线 ---- */
 
   /** 读测点清单 + 当前逐点配置。行号由后端现场扫描决定，前端只做展示与编辑。 */
   getTemplatePoints: (templateId: string) =>
@@ -362,7 +362,7 @@ export const api = {
     /** 「新增列取值」每表参数 {表名: {token: 数值}}；缺省=沿用汇总表内既有参数 */
     randomParams?: Record<string, Record<string, number>>
     /**
-     * 「重跑某一期」（2026-10-24 · §96）：目标期次（1 起）。
+     * 「重跑某一期」（2026-10-24）：目标期次（1 起）。
      *
      * 不传 = 普通运行（行为与改前逐字一致）。传了 = 回到该期**之前**的状态，
      * 把该期**及其后续期次**整段重跑（增量依赖链）。
@@ -404,7 +404,7 @@ export const api = {
       body: JSON.stringify({ confirm: true }),
     }),
 
-  /* ---- 无人引用的上传件（孤儿，§152） -----------------------------------
+  /* ---- 无人引用的上传件（孤儿） -----------------------------------
    * 与 `/maintenance/uploads/prune` 不是一回事：prune 由**记录**驱动（清理已处理完毕
    * 的批次原料），本域由**目录**驱动（清理"已经没有记录指向"的文件）—— 两者互补，
    * 判据不同故不能共用一段代码。扫描只读；删除必须显式确认（`confirm` 在此写死）。 */
@@ -501,7 +501,7 @@ export const api = {
     }),
 
   /**
-   * 「重跑某一期」（2026-10-24 · §96）：可重跑的期次清单（只读）。
+   * 「重跑某一期」（2026-10-24）：可重跑的期次清单（只读）。
    *
    * 没有可重跑的期次时**不是 404**，而是 200 + `available=false` + 原因：
    * “没有可重跑的期次”与“不存在这个功能”是两件事，界面必须分开说。
@@ -564,7 +564,7 @@ export const api = {
       if (!res.ok) throw new ApiError(await readErrorMessage(res), res.status)
       const disp = res.headers.get('Content-Disposition') ?? ''
       // filename*=UTF-8''xxx 优先，其次 filename="xxx"
-      // §392：兜底名原为 `诊断包_2026-11-23053702.zip` —— 日期与时间**粘连**、还留着
+      // 兜底名原为 `诊断包_2026-11-23053702.zip` —— 日期与时间**粘连**、还留着
       // 连字符，用户要把文件发给维护者时既难读也难口述。改成 `诊断包_20261123_053702.zip`。
       const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '_')
       let filename = `诊断包_${stamp}.zip`

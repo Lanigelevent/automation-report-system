@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""模板 JSA 宏片段与版本标记（**从 template_patch.py 拆出** · §98 行数债轮）。
+"""模板 JSA 宏片段与版本标记（**从 template_patch.py 拆出** · 行数债轮）。
 
 为什么拆
 --------

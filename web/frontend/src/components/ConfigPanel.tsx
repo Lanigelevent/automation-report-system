@@ -71,12 +71,12 @@ export function ConfigPanel({
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setOpen(!reallyOpen) }}
         aria-expanded={reallyOpen}
       >
-        {/* 【§335 信息架构】折叠头原来挂的是一句「什么时候写回」的说明（40+ 字），
+        {/* 【信息架构】折叠头原来挂的是一句「什么时候写回」的说明（40+ 字），
             折叠态占 60px 却只有解释、没有**当前值** —— 用户收起后完全看不出
             现在配的是什么，只能再展开确认。现改为**状态摘要**：
             模板名 · 期数 · 是否导出 PDF · 阈值。「何时写回」这类帮助文字移到展开区顶部。
 
-            【§336d · D】窄屏（390px）下这个 12 字标题在 22px 字号里放不进
+            窄屏（390px）下这个 12 字标题在 22px 字号里放不进
             「标题 + 摘要 + 展开」同一条横排：可用宽约 338px，标题本身 264px，
             剩余 58px 既装不下摘要也装不下「展开 ▼」⇒ 原写法出现两种事故 ——
             改造前是末字「数」被挤成单独一行（`logs/narrow-evidence/before/import.narrow.png`），
@@ -88,7 +88,7 @@ export function ConfigPanel({
             ⚠ 不缩写标题、不缩字号：「汇总表配置与报表生成参数」每个词各对应一处真实配置，
             砍掉哪个都会让用户以为少了一项；字号是卡片标题的视觉基线，单独改会显得"这不是标题"。 */}
         <div className="section-head flex-col items-stretch gap-1 md:flex-row md:items-center md:gap-4">
-          <h2 className="m-0 text-[18px] font-semibold tracking-[-.02em]">汇总表配置与报表生成参数</h2>
+          <h2 className="m-0 text-[17px] font-semibold tracking-[-.02em]">汇总表配置与报表生成参数</h2>
           {/* `items-start` + 展开控件的 `mt-[3px]`：摘要可能折成两行（模板名长时），
               展开控件若垂直居中会悬在第二行基线旁、看起来像"配错了行"。
               顶对齐 + 3px 微调 = 与摘要**首行**基线齐平（`t-body` 17px 与 `t-caption`

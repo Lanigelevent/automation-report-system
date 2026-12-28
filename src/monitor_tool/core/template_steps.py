@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""JSA 补丁**步骤机门面**（W2-3 · 2026-10-30 · §144 行数债轮）。
+"""JSA 补丁**步骤机门面**（W2-3 · 2026-10-30 · 行数债轮）。
 
 这块是**一条完整的能力链**：把「解码后的宏 JS」按 29 个**同签名**的增量步骤
 改写成新世代（期数上限 / 预填 / 批量追加 / 日期清单 / 速率修正 / 静默门控 /
 开关缓存 / 块头行同步 / 作用域上提 / 生成参数回退 / 改名鲁棒识别 / 滚动量化 /
 时程图 / 天气刷新与历史窗口 …），每步返回 ``(新JS, 是否中止)``。
 
-为什么拆（§144）
+为什么拆
 ----------------
 本模块曾是 1681 行：**编排表**（本文件）、**28/29 个步骤**、**文本助手**三层混在
 一处 ⇒ 改步骤的人要跨 1600 行 review，冲突面大。现按职责拆分：
@@ -28,7 +28,7 @@
 
 ⚠ 依赖方向：本模块只依赖 ``core/template_js_text`` / 各步骤子模块 /
 ``core/template_vba`` / ``core/template_patch_jsa`` ⇒ **不反向 import
-template_patch** ⇒ 无循环依赖（AST 双向闭合校验见开发日志 §100/§144）。
+template_patch** ⇒ 无循环依赖（AST 双向闭合校验）。
 """
 from __future__ import annotations
 
@@ -92,7 +92,7 @@ from monitor_tool.core.template_steps_prefill import (  # noqa: F401
     _step_10_switch_cache,
 )
 
-# —— 步骤 30（§330 预填有效行保护，独立模块以避免受管模块涨行） ——
+# —— 步骤 30（预填有效行保护，独立模块以避免受管模块涨行） ——
 from monitor_tool.core.template_steps_prefill_rows import (  # noqa: F401
     _step_30_prefill_rows,
 )
@@ -167,7 +167,7 @@ _PATCH_STEPS = (
     # MF_PrefillNewColumn（宏的预填带参 ⇒ app.Run 调不动 ⇒ Python 侧插完列后
     # 没法让宏填值）。纯注入，无顺序依赖；排在 sanitize 之前。
     _step_29_prefill_new_column,
-    # 新增步（编号 30，2026-11-15 §330）：预填只写有效数据行。
+    # 新增步（编号 30，2026-11-15）：预填只写有效数据行。
     # 必须排在 24（预填量化）之后 —— 用 brace_extract 改的是**最终函数体**；
     # 且在 sanitize 之前（净化必须最后跑）。
     _step_30_prefill_rows,

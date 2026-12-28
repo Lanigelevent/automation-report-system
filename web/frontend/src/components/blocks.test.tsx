@@ -24,7 +24,7 @@ import {
 import { renderWithProviders, rerenderWithProviders, toastTexts } from '../test/helpers'
 import type { Dataset } from '../types'
 
-// §228：EventLog 的「打开日志目录」走 `api.openFolder('logs')` ⇒ 只替这一枚方法。
+// EventLog 的「打开日志目录」走 `api.openFolder('logs')` ⇒ 只替这一枚方法。
 // ⚠ 第一版照 StorageCard.test.tsx 写成整模块工厂（工厂里只给 openFolder）⇒ 本文件 29 条用例**全红**在
 //   `api.settings is not a function`：renderWithProviders 里的 ThemeProvider 也要真 api。
 //   正解 = importOriginal 展开后只覆盖需要的那一枚，其余方法保持真身（替身不该顺手缩小别人的面）。
@@ -200,13 +200,13 @@ describe('Stepper · 纯进度指示（不得回退成可点击）', () => {
   })
 })
 /* =========================================================================== */
-/* §228 · A-22 第二刀的前半：blocks.tsx 里「从没被跑过」的那五处行为面            */
+/*  第二刀的前半：blocks.tsx 里「从没被跑过」的那五处行为面            */
 /* =========================================================================== */
 /* 缘起（现量，不是猜）：`vitest run --coverage` 的 coverage-final.json 按 fnMap 数 ⇒
 /* blocks.tsx 共 23 个函数、**5 个从没被跑过**（copyAll ‖ openLogDir ‖ 两个内联 onClick ‖
 /* useSmoothNumber），另有 9 处分支只走了一半。这一批是 **characterization**：钉的是
 /* 「今天真的怎么表现」，不是「应该怎样」——第二刀真去拆文件时，这些钉子就是等价尺子。
-/* 每个正例都配一条反例（口径同 §224 的 ImportData 十三钉）：否则「失败分支也吐同一句话」
+/* 每个正例都配一条反例（口径同 ImportData 十三钉）：否则「失败分支也吐同一句话」
 /* 照样绿。                                 */
 
 function ds(over: Record<string, unknown> = {}): Dataset {
@@ -388,7 +388,7 @@ describe('Timeline · 步骤时刻的四种组合（行 396 那条嵌套三元�
     return (document.querySelectorAll('.tl-time')[row] as HTMLElement).textContent
   }
 
-  // 【§336d · C】右栏不再复述「已完成」：左侧绿勾 + 卡片头「已完成 N 个」已表达完成，
+  // 右栏不再复述「已完成」：左侧绿勾 + 卡片头「已完成 N 个」已表达完成，
   // 原来 5 行右侧挂 5 个「已完成」纯占位（实测基线可数）。断言随语义更新：
   //   · 有时刻 ⇒ **只**剩时刻（不是「<时刻> · 已完成」）
   //   · 无时刻的已完成 ⇒ 空串（不是「已完成」）

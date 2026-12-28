@@ -312,6 +312,13 @@ py -3 tools/_gen_release_artifacts.py --update-manifest \
 - 维护者已确认：项目仅本地个人自用、无分发/商用计划 ⇒ **签名材料离线备份与核对任务完全移除**：不再设离线副本 A/B、线下介质台账、定期复核或回执要求。
 - 本页 §10.1 ①–⑤ 保留作为材料清单、恢复步骤、轮换/吊销与历史演练的应急参考；当前不产生任何待办。
 
+**公开镜像 GitHub Actions**：主仓 CI 以外，公开镜像 `Lanigelevent/automation-report-system` 由 GitHub Actions 跑轻量 `ci`（无 WPS/无 data）。核对读数用只读工具：
+
+    web/backend/.venv/Scripts/python.exe tools/_github_actions_status.py --sha <完整 sha>
+    web/backend/.venv/Scripts/python.exe tools/_github_actions_status.py --ref main
+
+令牌按 `GITHUB_TOKEN` / `GH_TOKEN` → `GITHUB_TOKEN_FILE` → 主目录 `.workbuddy` 下 `secrets` 目录的 `github_token` 默认文件取（只进 Authorization 头，不打印）；退出码 `0=success / 1=失败或取消 / 2=不可判定（pending/无 run/仅 skipped/网络不通）`，**2 不等于通过**。出口走 `netguard.open_guarded`（显式放行 `api.github.com`）。
+
 ## 11. CI 编排（`.gitea/workflows/ci.yml`）
 
 - push 触发：`gate-test` / `gate-static` / `gate-frontend` / `quick-gate`（三者互相无 `needs`，同一 runner 上可能并发 ⇒ 墙钟类用例必须留余量）。

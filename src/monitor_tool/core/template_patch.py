@@ -50,7 +50,7 @@ from monitor_tool.core.common import MACRO_PATCH_MARKERS as _MPM
 from monitor_tool.core.macro_patch import _backup_template_before_write
 
 # ============================================================================
-# 【§100 行数债轮 · 2026-10-24】JSA 补丁步骤机已搬到 template_steps.py
+# 【行数债轮 · 2026-10-24】JSA 补丁步骤机已搬到 template_steps.py
 #   （纯搬移：28 个步骤的判定与注入文本、_PATCH_STEPS 的顺序逐字未改；
 #     本模块继续暴露同名 ⇒ 外部 `template_patch.brace_extract` 等引用零改动）
 # ============================================================================
@@ -102,7 +102,7 @@ from monitor_tool.core.template_steps import (  # noqa: F401
 )
 
 # ============================================================================
-# 【§98 行数债轮 · 2026-10-24】JSA 宏常量段已搬到 template_vba.py
+# 【行数债轮 · 2026-10-24】JSA 宏常量段已搬到 template_vba.py
 #   （纯搬移，宏文本逐字未改；同名继续在本模块可见 ⇒ 外部引用零改动）
 # ============================================================================
 from monitor_tool.core.template_vba import (  # noqa: F401

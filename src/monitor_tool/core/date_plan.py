@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """日期清单解析与规范化的**唯一实现**（Python 侧）。
 
-为什么要它（2026-11-08 §273）
+为什么要它（2026-11-08）
 -----------------------------
 同一件事此前有**三份**实现，口径各不同：
 
@@ -81,7 +81,7 @@ def _build(y: int, mo: int, d: int, strict: bool) -> tuple[datetime.date | None,
         base = datetime.date(y, mo, 1) + datetime.timedelta(days=d - 1)
     except (ValueError, OverflowError):
         return None, False
-    # 【§393 修根因】进位标志此前写成 `base != date(y, mo, min(d, 28))` —— 那个对照基准
+    # 【修根因】进位标志此前写成 `base != date(y, mo, min(d, 28))` —— 那个对照基准
     # 只在 d<=28 时才与"请求的日期"重合，于是 **所有 d>28 的合法日期都被报成"进位过"**
     # （实测 2026-12-31 / 2026-01-31 / 2026-06-30 全 True）。该标志当前被
     # `parse_date_list` 丢弃，所以从未被用户看见 —— 但它是"要不要提示用户『2/30 已进位』"

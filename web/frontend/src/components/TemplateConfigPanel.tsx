@@ -479,7 +479,7 @@ export function TemplateConfigPanel({
       </div>
 
       {/* 高级配置（R6 第三步：已抽为 ConfigFieldsForm；AdvField 随组件搬走）
-          【A-30 · §264】已被专用入口接管的字段不在这里重复出现，只留一条「去哪改」的指针。 */}
+          【A-30】已被专用入口接管的字段不在这里重复出现，只留一条「去哪改」的指针。 */}
       {(snap.moved ?? []).map((m) => (
         <p key={m.label} className="t-caption">
           「{m.label}」已移到 <strong>{m.where}</strong> —— 同一份配置，这里不再重复显示。

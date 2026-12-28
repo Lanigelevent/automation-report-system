@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""逐测点参数：测点识别 / CSV 往返 / 配错即拒（2026-11-10 §295）。
+"""逐测点参数：测点识别 / CSV 往返 / 配错即拒（2026-11-10）。
 
 ## 为什么需要
 
@@ -268,7 +268,7 @@ def parse_csv(text: str) -> dict[PointKey, PointSpec]:
 def _check_spec(spec: PointSpec, where: str) -> None:
     """单点参数自洽性：**先排除非有限数**，再查区间/正值。
 
-    🔴 §385 实测：下面 ``>=``/``<=`` 对 NaN 恒 False ⇒ ``alarm=nan`` 等绕过全部校验
+    🔴 实测：下面 ``>=``/``<=`` 对 NaN 恒 False ⇒ ``alarm=nan`` 等绕过全部校验
     写进 CSV，运行时「位移>报警线」也恒 False ⇒ **超限静默漏检**；``+inf`` 同样绕过。
     放在公共校验层，HTTP 保存 / 模板体检 / 表级参数所有调用方一并受益。
     """

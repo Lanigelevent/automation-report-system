@@ -1,4 +1,4 @@
-"""RunResult 的结果摘要文案（§297 从 run_result.py 拆出，纯函数）。
+"""RunResult 的结果摘要文案（从 run_result.py 拆出，纯函数）。
 
 为什么拆：`run_result.py` 已顶到受管模块预算（413 行），U-1 需要往里加
 「PDF 路径逐行进摘要」。摘要是**只读展示逻辑**，与 RunConfig/RunResult 的

@@ -184,7 +184,7 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onBat
           }
         },
         onError: (err) => onDisconnect(errorMessage(err), attempt),
-        // 【§347】连接**正常 EOF**但没收到 `event: end` 终态帧，同样是中断：
+        // 连接**正常 EOF**但没收到 `event: end` 终态帧，同样是中断：
         // 后端进程重启 / 反向代理掐断长连接时 fetch 流读到的就是 done=true，
         // lib/api 走 onEnd 而非 onError。此前调用方没接 onEnd ⇒ 进度条永久卡住、
         // 无提示也无重连（用户以为任务挂死）。终态由 done 事件的 `doneSeen` 区分，

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""一次运行的**参数与结果事实**（**从 run_core.py 拆出** · §98 行数债轮）。
+"""一次运行的**参数与结果事实**（**从 run_core.py 拆出** · 行数债轮）。
 
 为什么拆
 --------
@@ -104,9 +104,9 @@ class RunConfig:
     sleep_scale: float = 1.0
     progress_cb: Callable[[int, int, str], None] | None = None
     cancel_event: Any | None = None
-    # 【A-29② · §257】软件侧天气取数的**注入回调**：`f(本期日期) -> ({表头: 串}, 说明)`。
-    # 字段默认 None；实际由引擎装配（§264 起 `maybe_fetcher` 默认开，`MONITOR_WEATHER_TAKEOVER=0` 可关）。
-    # 为什么是回调而不是让 src 自己发请求：`src/**` 整层零网络出口（§253 现量），出口只在 web 层；
+    # 【A-29②】软件侧天气取数的**注入回调**：`f(本期日期) -> ({表头: 串}, 说明)`。
+    # 字段默认 None；实际由引擎装配（`maybe_fetcher` 默认开，`MONITOR_WEATHER_TAKEOVER=0` 可关）。
+    # 为什么是回调而不是让 src 自己发请求：`src/**` 整层零网络出口（现量），出口只在 web 层；
     # 坐标由那个闭包自己知道，运行路径只给「本期日期」⇒ src 仍不认识网络。
     weather_fetch: Callable[[Any], tuple[dict[str, str], str]] | None = None
     # 【ADR-1 决策① · 2026-10-17】运行路径的每表随机参数。
@@ -141,7 +141,7 @@ class RunConfig:
     # 该套件的两个用例都传 ``auto_repatch_macro=False``，
     # 让宏**按原样**跑 —— 那才是这个闸要测的东西。
     auto_repatch_macro: bool = True
-    restore_snapshot: str | None = None   # 【§96】运行前恢复到某份快照（重跑某一期用）；None = 不恢复
+    restore_snapshot: str | None = None   # 运行前恢复到某份快照（重跑某一期用）；None = 不恢复
 
 
 # 【2026-09-06 审查 P0-1】结构化运行结果：此前 run_core 只靠 print/异常与 GUI 通信，
@@ -191,7 +191,7 @@ class RunResult:
     # rand, corrected}`` ⇒ 真机可用它逐格核对"落盘值 == 计划值"（E1-b 的事实基础：
     # **工具知道本次抽样**）。不记"修正量"之外的敏感信息，只记数值与公式文本。
     sampling_plan: list[dict] = field(default_factory=list)
-    rerun_points: list[dict] = field(default_factory=list)   # 【§96】每轮之前留的快照（重跑某一期的回退点）
+    rerun_points: list[dict] = field(default_factory=list)   # 每轮之前留的快照（重跑某一期的回退点）
     # 请求了 PDF 但**没有导出**时的可读原因。存在这个字段的理由：
     # 「勾了导出 PDF → 既没有 PDF、也不报失败、界面还说成功」是最坏的一种失败 ——
     # 用户只能自己去翻目录才发现什么都没有（2026-09-17 实测：Web 外壳走的正是这条路径，
@@ -288,7 +288,7 @@ class RunResult:
         #
         # ⚠ 开启条件（**已达成**）：「连续 30 次真机运行零误报」（路线图 §R2-4；台账
         #   logs/uat_value_readback_batch.json）。2026-10-20 归零后重跑补齐 30 轮全干净即开启；
-        #   出现误报则关闭并重累积（§377 按 M6 更正：本段原为开启前的过时表述）。
+        #   出现误报则关闭并重累积（按 M6 更正：本段原为开启前的过时表述）。
         # ⚠ **V3 类（identical_to_prev / 平推拷贝）不在本档**：它要判"新列与上期的差是否在
         #   容差内"，而"哪一列是累计量"**因表而异** ⇒ 尚未能判（见 readback.py 的说明段）。
         # ⚠ 不可判（judged=False）**不**升级为 warn：它不是"有问题"，是"没验" ——

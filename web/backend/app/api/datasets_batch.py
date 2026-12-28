@@ -16,10 +16,10 @@
   按剩余时间恢复计时（原 token 仍可撤销），已过期项立即补执行。
 * 单条 ``DELETE /datasets/<id>`` 仍保留（内部/联调与既有契约在用），界面主路径
   改走本端点 ⇒「删除类操作都有 undo」是界面口径，而不是把旧能力删掉。
-* **删不掉的上传件必须留痕**（§151）：真实删除发生在 Timer 线程里、``_expire`` 丢弃返回值
+* **删不掉的上传件必须留痕**：真实删除发生在 Timer 线程里、``_expire`` 丢弃返回值
   ⇒ 只回 ``fileErrors`` 字段等于没人知道；``unlink`` 失败一律经 ``_disk_log`` 落盘。
   ⚠ 留痕 ≠ 修复：这些文件已不在批次记录里、``uploads`` 维护清理（prune）看不见它们。
-  另一半由 **§152** 的「无人引用的上传件」端点承担（``api/uploads_orphans.py``：按**目录**
+  另一半由 **** 的「无人引用的上传件」端点承担（``api/uploads_orphans.py``：按**目录**
   驱动扫描 + 显式确认后一键清理，正好覆盖 prune 认不到的那一类）⇒ **C-9 已闭合**。
 """
 from __future__ import annotations
@@ -37,13 +37,13 @@ _MAX_BATCH_DELETE = 200
 
 
 def _report_purge_file_errors(file_errors: list[str]) -> None:
-    """记录已删、但上传件删不掉时的**可达留痕**（§151 补，与 ``app.undo._report_failure`` 同通道）。
+    """记录已删、但上传件删不掉时的**可达留痕**（补，与 ``app.undo._report_failure`` 同通道）。
 
     ⚠ 为什么必须落磁盘日志而不是"回个字段"：本函数由 ``UndoQueue`` 的 **Timer 线程**调用，
     而 ``_expire`` **丢弃** ``execute`` 的返回值（用户早就拿到 202 了）⇒ 计数回给谁都是静默；
     exe 的 stdout 又指向 devnull（``tools/_verify_observability_reachable.py`` 拦的就是这个）。
     ⚠ 留痕**不等于**修复：这些文件已不在任何批次记录里 ⇒ ``uploads`` 维护清理看不见它们，
-    另一半由 ``api/uploads_orphans.py``（§152 · 目录驱动的孤儿扫描 + 一键清理）承担
+    另一半由 ``api/uploads_orphans.py``（目录驱动的孤儿扫描 + 一键清理）承担
     ⇒ **C-9 已闭合**。此处只保证"失败不再是无声的"。
     """
     line = ("! 批量删除：记录已摘，但 %d 个上传件删不掉（文件被占用或权限不足）——"

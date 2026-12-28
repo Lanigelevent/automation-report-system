@@ -21,7 +21,7 @@ import { useToast } from '../toast'
 
 /** 一行路径 + 复制按钮（复制失败会如实报错，不假装成功）
  *
- *  §233 · 台账 A-19：每行的「复制」可访问名带上这一行的标签 —— 设置页有多行路径，
+ * 每行的「复制」可访问名带上这一行的标签 —— 设置页有多行路径，
  *  读屏用户连按 Tab 只听到「复制、复制、复制」时不知道会复制哪一行。 */
 function PathRow({ label, value, onCopy }: { label: string; value: string; onCopy: (v: string) => void }) {
   return (

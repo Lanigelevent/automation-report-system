@@ -106,7 +106,7 @@ export const TASK_STATUS_CHIP: Record<TaskStatus, string> = {
 /**
  * 语义色 token（`Chip` 的 tone 口径）。
  *
- * 【§387】为什么要在 CHIP 之外**再存一份 TONE**：此前各处是用
+ * 为什么要在 CHIP 之外**再存一份 TONE**：此前各处是用
  * `meta.cls.includes('ok') ? 'ok' : meta.cls.includes('bad') ? 'bad' : 'warn'`
  * **从 CSS 类名反推语义** —— 5 处各写一遍（BatchRow / blocks-data / TaskListPanel /
  * Dashboard / TaskDetail），两处风险都真实发生过：

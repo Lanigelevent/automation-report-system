@@ -12,10 +12,10 @@ import { TemplateDataPreview } from './TemplateDataPreview'
 import { renderWithProviders } from '../test/helpers'
 import type { DataPreviewPayload } from '../types'
 
-// 【§313 续】LineChart 探针：记录收到的 series **引用**与渲染次数。
+// 【续】LineChart 探针：记录收到的 series **引用**与渲染次数。
 // ⚠ 必须**包一层真实 LineChart**，不能整个替身 —— 图例按钮（显隐开关）就是
 // LineChart 自己渲染的，换掉它现有 2 条用例会红成环境噪声（不是产品回归）。
-// 不用 <Profiler> —— 它在子树被 memo 跳过时照样触发，数重渲染会恒真（§312 实测）。
+// 不用 <Profiler> —— 它在子树被 memo 跳过时照样触发，数重渲染会恒真（实测）。
 const chartProbe: { renders: number; lastSeries: unknown } = { renders: 0, lastSeries: null }
 vi.mock('./LineChart', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./LineChart')>()
@@ -210,7 +210,7 @@ describe('TemplateDataPreview · 取数失败与回落', () => {
 })
 
 // --------------------------------------------------------------------------- //
-// §313 续：矩阵序列的引用稳定性
+// 续：矩阵序列的引用稳定性
 //
 // 改前 `filteredDates = allDates.slice(cut)` 每次渲染都新建数组 ⇒
 // matrixSeries 的 useMemo 恒失效，points × dates 嵌套 map 每次重算。

@@ -72,7 +72,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const handle = window.setTimeout(() => {
       setItems((prev) => prev.filter((t) => t.id !== id))
       timers.current = timers.current.filter((h) => h !== handle)
-      // 【§386】多行报错（如后端整批拒绝，最多 20 条）默认停留 8s：2.6s 来不及读完，
+      // 多行报错（如后端整批拒绝，最多 20 条）默认停留 8s：2.6s 来不及读完，
       // 用户就只能重按一次保存来"再看一眼"。单行仍 2600ms —— 既有行为逐字不变。
       // 2026-12-07：单行**错误**回执抬到 6s（成功/提示仍 2.6s）—— 错误是用户最需要
       // 读完的那条，2.6s 只够扫一眼标题。
@@ -111,7 +111,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {items.filter((t) => t.tone !== 'error').map((t) => (
           <div
             key={t.id}
-            // 【§386】多行报错走 `--multiline` 变体：胶囊（inline-flex + rounded-full）
+            // 多行报错走 `--multiline` 变体：胶囊（inline-flex + rounded-full）
             // 装不下最多 20 行的整批拒绝——会撑成横跨屏幕的巨大药丸、把"哪一条错了"
             // 糊成一片。单行不加该类，视觉与既有完全一致（零回归由 toast.test 钉住）。
             className={t.message.includes('\n')

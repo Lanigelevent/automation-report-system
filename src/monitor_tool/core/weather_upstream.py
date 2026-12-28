@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
 """天气上游的**纯计算半边**：URL 拼法 ‖ 日值取值 ‖ 端点选择 ‖ 结论判定 ‖ 缓存可用性。
 
-为什么这一半在 `src/`、另一半不在（§253 现量定的分层）
+为什么这一半在 `src/`、另一半不在（现量定的分层）
 ------------------------------------------------------
 `src/monitor_tool/**` 整层**零网络出口**（`urlopen` / `open_guarded` / `http.client` / `requests` 全无），
 出口一律在 `web/backend/app/`（`netguard.py` 是单源）。⇒ 把"发请求"那半搬进 `src/` 就是拆这条不变量
-（§250 试过，被可观测性与出口豁免两条守卫拦下，那两条是**在拦搬迁本身**，不是要我补登记）。
+（试过，被可观测性与出口豁免两条守卫拦下，那两条是**在拦搬迁本身**，不是要我补登记）。
 所以本模块只做**不发网络**的事；发请求的两处各自留在自己的层：
 `tools/_verify_weather_upstream.py`（探针，非交付码）与将来的 `web/backend/app/weather_fetch.py`（生产）。
-两边都从这里拼 URL ⇒ §242 钉的那条「URL 只有一处」仍然成立。
+两边都从这里拼 URL ⇒ 钉的那条「URL 只有一处」仍然成立。
 
 ⚠ 本模块**不持坐标状态**（没有 `LAT/LON` 全局）：坐标一律显式传参。
-§242 那条 `assert mod is up()` 自证防的是「坐标设进 A 对象、取数用 B 对象」；
+ 那条 `assert mod is up()` 自证防的是「坐标设进 A 对象、取数用 B 对象」；
 把状态从共享模块里拿掉，这类错就没有藏身处了（探针仍自己持有它的默认坐标，生产自己读表里的站点）。
 """
 from __future__ import annotations
@@ -19,10 +19,10 @@ from __future__ import annotations
 import datetime
 from typing import Any
 
-#: 探针与真机套件**共用**的四个日值（§242 起这里是唯一真值源；`_WeatherCache` 里 OM 供数那四项）。
+#: 探针与真机套件**共用**的四个日值（这里是唯一真值源；`_WeatherCache` 里 OM 供数那四项）。
 DAILY = "temperature_2m_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max"
 
-#: 接管取数要的全量清单（§250 现量自宏的 `dailyVars`：14 项基础 + forecast 才有 pop/uv）。
+#: 接管取数要的全量清单（现量自宏的 `dailyVars`：14 项基础 + forecast 才有 pop/uv）。
 #: 旧 `DAILY` 只有 4 项 ⇒ 它是按「套件要比的四个值」长的，不是按「接管要写的 19 格」长的。
 DAILY_FULL = ("weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,"
               "relative_humidity_2m_mean,pressure_msl_mean,wind_direction_10m_dominant,"
@@ -30,7 +30,7 @@ DAILY_FULL = ("weather_code,temperature_2m_max,temperature_2m_min,precipitation_
               "rain_sum,snowfall_sum")
 DAILY_FORECAST_ONLY = "precipitation_probability_max,uv_index_max"
 
-#: 问厂商必须带的时区（§242 唯一真值源）。实测依据：同坐标同一天的 archive 日值，
+#: 问厂商必须带的时区（唯一真值源）。实测依据：同坐标同一天的 archive 日值，
 #: 不带 timezone（按 GMT 聚合）是 precip=22.2 / wind=30.8 / gust=67.0 / tempMin=24.3，
 #: 带 `Asia/Shanghai` 是 precip=10.5 / wind=25.9 / gust=58.3 / tempMin=24.6
 #: —— **后者与宏写进缓存的那组逐字相同（5/5）** ⇒ 要比「同源」连这个参数也必须同源。
@@ -111,7 +111,7 @@ def primary_for(start: str) -> str:
     """按宏的规则决定哪个端点是主判据（>7 天 ⇒ archive；否则 forecast）。
 
     单独成函数是为了能被自检直接验到（不必发请求）—— 这条一旦与宏漂开，
-    探针就会**长期指错对象**（§178 就差点把 forecast 的正常行为报成上游故障）。
+    探针就会**长期指错对象**（差点把 forecast 的正常行为报成上游故障）。
     """
     return ("archive" if (datetime.date.today()
                          - datetime.date.fromisoformat(start)).days > 7 else "forecast")
@@ -121,7 +121,7 @@ def classify(status: int, body: Any) -> tuple[str, str]:
     """**唯一判据**：200 且 `daily` 里**至少一个非 null 值**才算通。
 
     「有 daily 这个键」不等于「取到数」：archive 过载时会给 **daily 全 null** 的 200，
-    宏拿到这种载荷照样落进 warn ⇒ 内容级判据会拒绝它。只看状态码 / 只截 200 字节都判不出来（§178 的假阴）。
+    宏拿到这种载荷照样落进 warn ⇒ 内容级判据会拒绝它。只看状态码 / 只截 200 字节都判不出来（假阴）。
     """
     if status != 200:
         return "DEGRADED", "HTTP %s（上游有响应但不可用）" % status
@@ -142,7 +142,7 @@ def classify(status: int, body: Any) -> tuple[str, str]:
 def entry_usability(entry: dict) -> tuple[bool, str]:
     """A-28 的语义内核：把**「没查过」**与**「查过但那次全是无数据」**分开。
 
-    §241 三臂实测：`ENABLE_*` 关闭那一趟宏**照样往 `_WeatherCache` 写一条**（全字段无数据），
+     三臂实测：`ENABLE_*` 关闭那一趟宏**照样往 `_WeatherCache` 写一条**（全字段无数据），
     之后恢复联网重跑**同一天** ⇒ 0 请求、天气栏仍 `N/A` ⇒ 那条失败结论把这一天永久堵死。
     ⇒ 判据只留**一条保守向规则**：`data.log` 必须恰为 `OK`。误判成「没查过」的代价是多发一次请求，
     误判成「查过」的代价就是 A-28 那个病 ⇒ 向「宁可重取」偏。

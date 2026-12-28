@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""本仓 HTTP 出口的统一收口（SSRF guard · 2026-10-27 §125 轮新增）。
+"""本仓 HTTP 出口的统一收口（SSRF guard · 2026-10-27 新增）。
 
 为什么需要
 ----------
@@ -12,7 +12,7 @@
 不存在「用户可控 URL 打向任意主机」的合法场景 ⇒ 在**出口处**统一校验
 scheme + host 白名单，把「动态 URL 直接进 ``urlopen``」这一形状从源头堵死
 （Mimosa ssrf 规则的正式处置；威胁模型见 ``.mimosa/security-policy.json``
-与 ``docs/开发日志.md`` §125）。
+与 ``docs/开发日志.md``）。
 
 已知边界（如实登记，不是"全覆盖"）
 ----------------------------------
@@ -22,7 +22,7 @@ scheme + host 白名单，把「动态 URL 直接进 ``urlopen``」这一形状�
   主机，不存在"攻击者控制的域名"。
 * 白名单按调用方传入（``allow_hosts``）：默认只放本机回环；Gitea 工具显式
   传入自己的主机。默认**拒绝私网段**语义由白名单本身承载（不在名单 = 拒绝）。
-* 出口前做 **IRI → URI 转义**（``encode_iri``，§175）：中文目录/中文安装包名的地址
+* 出口前做 **IRI → URI 转义**（``encode_iri``）：中文目录/中文安装包名的地址
   不转义就发不出去（``http.client`` 用 ascii 编请求行 ⇒ ``UnicodeEncodeError``），
   转义放在这里而不是各调用点，是为了让"守卫校验的那串"和"真正发出去的那串"
   是**同一串字节**。
@@ -41,7 +41,7 @@ LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 #: IRI → URI 转义时**保持原样**的字符：RFC 3986 的保留字 + 已转义用的 ``%``。
 #: ``%`` 必须在安全集里 —— 清单里可能给出**已经转义好**的地址，再转一次就变成
 #: ``%25E7`` ⇒ 404。钉住它的是 ``test_netguard.py::test_half_escaped_url_keeps_its_existing_escapes``：
-#: §175 变异实证（M2）先发现「全已编码」那种地址本身是纯 ASCII、在 ``encode_iri`` 入口就短路
+#: 变异实证（M2）先发现「全已编码」那种地址本身是纯 ASCII、在 ``encode_iri`` 入口就短路
 #: 返回 ⇒ 那条用例**证不到这里**（删掉 ``%`` 照样绿）。只有「半转义 + 中文混排」才会真的
 #: 走到 ``quote``，才把「不二次编码」变成有判别力的判据。
 _IRI_SAFE = "!#$%&'()*+,/:;=?@[]~"
@@ -50,7 +50,7 @@ _IRI_SAFE = "!#$%&'()*+,/:;=?@[]~"
 def encode_iri(url: str) -> str:
     """把含非 ASCII 的地址（中文目录、中文安装包文件名）转成真正能上线的 URI。
 
-    为什么必须有这一条（2026-11-02 §175 实测）：交付的安装包**文件名本身是中文**
+    为什么必须有这一条（2026-11-02 实测）：交付的安装包**文件名本身是中文**
     （``监测数据自动添加工具_安装器_<版本>.exe``），清单里照抄进 ``installer.url`` ⇒
     ``http.client`` 在写请求行时用 **ascii** 编码 ⇒ ``UnicodeEncodeError`` ⇒
     「退出时安装」验收的第一步（下载）502，而本地契约测试把 ``open_guarded``
@@ -117,14 +117,14 @@ def open_guarded(req, *, timeout: float, allow_hosts=tuple(LOCAL_HOSTS)):
     地址在本次修复前**必然抛**，所以对既有路径是纯增益。
 
     ⚠ ``req`` 有两种形态（:class:`urllib.request.Request` 或裸字符串），**两种都要转**：
-    只对 Request 回写会让字符串形态绕过修复（§175 写这层时先漏在这一处，是"真起一台
+    只对 Request 回写会让字符串形态绕过修复（写这层时先漏在这一处，是"真起一台
     回环服务器"的那条用例把它抓出来的 —— 替身网络层永远抓不到）。
     """
     url = req.full_url if isinstance(req, urllib.request.Request) else req
     encoded = encode_iri(url)
     if encoded != url:
         # Request.full_url 的 setter 会保留 headers / unredirected headers /
-        # method（实测见 §175）⇒ 回写不会把调用方加的请求头弄丢。
+        # method（实测）⇒ 回写不会把调用方加的请求头弄丢。
         if isinstance(req, urllib.request.Request):
             req.full_url = encoded
         else:
@@ -136,10 +136,10 @@ def open_guarded(req, *, timeout: float, allow_hosts=tuple(LOCAL_HOSTS)):
     # 而 netguard **就是**全仓 HTTP 出口的单源守门（AGENTS「安全」段）。
     # ⇒ 用**行级** `# nosec B310` 精确豁免这一行，而不是全局 `--skip B310`
     #   （那会把"新起的裸 urlopen"一起放掉），也不是把出口换成 requests（另起一套判据）。
-    #   背景：CI run 1716 的 bandit 步就是在这里判红（§125 的代码从没在 CI 上跑过 ⇒ 积压到今天）。
-    # 【§514】换 urllib.request.urlopen（等价于 build_opener().open）为**带逐跳校验**的
+    #   背景：CI run 1716 的 bandit 步就是在这里判红（代码从没在 CI 上跑过 ⇒ 积压到今天）。
+    # 换 urllib.request.urlopen（等价于 build_opener().open）为**带逐跳校验**的
     # opener：默认实现会无条件跟随 301/302，白名单只保护了**第一跳** ⇒ 白名单主机
-    # 302 到任意外部地址就是一条现成的 SSRF 缝（§513 审查 P2-2）。这里每一跳都重跑
+    # 302 到任意外部地址就是一条现成的 SSRF 缝（审查 P2-2）。这里每一跳都重跑
     # `_validate`，与非重定向路径同一把尺子（不是另写一套判据）。
     opener = urllib.request.build_opener(_GuardedRedirect(tuple(allow_hosts)))
     return opener.open(req, timeout=timeout)  # nosec B310 - scheme/host 双白名单（含每跳重校验）

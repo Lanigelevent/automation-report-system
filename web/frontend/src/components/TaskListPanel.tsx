@@ -178,7 +178,7 @@ export function TaskListPanel({
                   （「去导入数据」）。两个按钮相隔几十像素却做同一件事，
                   用户会以为它们不同 —— 留一个更清楚。有任务时才作为头部快捷入口保留。 */}
 
-              {/* 【§336d · A】「清空全部记录」是**不可逆**的破坏性动作，此前与左侧
+              {/* 「清空全部记录」是**不可逆**的破坏性动作，此前与左侧
                   「去创建任务」同为普通描边按钮，只在文案上区分 ⇒ 视觉层级把两者
                   摆在同一位阶（实测基线截图：两个按钮边框色、字号完全一致）。
                   改两处：① 与「去创建任务」之间加一条竖直分隔线，先声明"这是另一组"；
@@ -190,7 +190,7 @@ export function TaskListPanel({
               {/* 触发条件：取不到盘点、或盘点显示已无可清空 → 置灰并说明原因 */}
               <Button
                 variant="danger"
-                className="px-3.5 py-2 text-xs"
+                className="px-3.5 py-2 text-xs leading-[1.5]"
                 icon={<Icons.trash />}
                 disabled={purging || (!inv && !invErr) || Boolean(inv?.empty)}
                 title={invErr ? '读取盘点失败，点此重试'
@@ -299,7 +299,7 @@ export function TaskListPanel({
                   <Chip tone={meta.tone}>
                     {meta.label}
                   </Chip>
-                  {/* 【§336d · A】**已交付**的任务不再显示百分比。
+                  {/* **已交付**的任务不再显示百分比。
                       实测基线：已完成的任务右侧是「已交付 100%」并排 —— 两个词说的是
                       同一件事（终态 + 跑满），占位却等于一行进度信息。百分比只在
                       「没跑满」的时候有信息量（跑到哪了 / 停在哪了）⇒ 只对 succeeded
@@ -309,7 +309,7 @@ export function TaskListPanel({
                   {t.status === 'succeeded' ? null : (
                     <span className="hidden t-xs text-muted2 sm:inline">{t.progress}%</span>
                   )}
-                  {/* §233 · 台账 A-19：行内「查看」每行一个 ⇒ 可访问名必须带任务标题，
+                  {/* 行内「查看」每行一个 ⇒ 可访问名必须带任务标题，
                       否则读屏用户连按 Tab 只听到「查看、查看、查看」（J4 的类锚点盯着这层）。 */}
                   <Button aria-label={`查看：${t.title}`} onClick={() => onNavigate(`task/${t.id}`)}>查看</Button>
                 </div>

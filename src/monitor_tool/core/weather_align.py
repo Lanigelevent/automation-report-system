@@ -1,6 +1,6 @@
-"""天气**取数日期**对齐到本期新增列（A-17 的修法，2026-11-03 §186 立项）。
+"""天气**取数日期**对齐到本期新增列（A-17 的修法，2026-11-03 立项）。
 
-要修的是什么（一手证据 = 开发日志 §185 与 `logs/_tmp/_s185_a17_*.txt`）
+要修的是什么（一手证据 = 开发日志与 `logs/_tmp/_s185_a17_*.txt`）
 --------------------------------------------------------------------------
 宏的天气步按「天气表第 2 行日期格**当时求到的值**」去查天气，而这一格在真实模板里
 **不是常量，是一条公式链**：
@@ -12,14 +12,14 @@
 ⇒ 取数日期 = 「上次时间」+ 步长，**与宏这次往数据区插入的那一列没有任何因果绑定**。
 而宏期 `initRuntimeEnvironment` 把计算切成 MANUAL（恢复 AUTO 在天气运行器的 `finally`）
 ⇒ `processRows` 用 Value2 读到的还是**上一次重算**留下的缓存值。
-真机实测（§185）：正常每日一跑也会 新增列 11-03 / 取数 11-02 ⇒ **每天都差一期**。
+真机实测：正常每日一跑也会新增列 11-03 / 取数 11-02 ⇒ **每天都差一期**。
 
 修法（本模块只有一条动作）
 --------------------------
 **改上游输入格，不碰那条公式**：把链尾那一格常量（NI2）写成
 ``序列号(本期日期) − 步长``，再显式重算一次 ⇒ `B2` 自然求到本期日期 ⇒ 宏随后取对的那一天。
 
-* ⚠ **写整数序列号，绝不写 `datetime`**（§185 又踩一次：写 datetime 被 WPS 按 UTC
+* ⚠ **写整数序列号，绝不写 `datetime`**（又踩一次：写 datetime 被 WPS 按 UTC
   存成「前一天 16:00」⇒ 取数再偏一天），口径单源 = ``core/column_insert.date_serial``；
 * ⚠ **不许覆盖 `B2` 的公式**（那是 `set_weather_date` 的老动作，会把这张表永久改成常量；
   普查 316 份里已有 25 份是常量 ⇒ 那批只能继续走常量分支，见 :func:`resolve_date_chain` 的
@@ -211,7 +211,7 @@ def weather_row_date(ctx: Any) -> datetime.date | None:
 
     为什么用这一格而不是 ``B2`` 链的求值：宏跑完时 `restoreRuntimeEnvironment` 会把
     计算切回 AUTO 并整表重算 ⇒ `B2` 已经"追上"本期日期，**但天气行里装的可能还是上一趟
-    那一天的数**（§186 实测：`B2` 已是 11-03、天气行还是 08-09）⇒ 判断"要不要重取"
+    那一天的数**（实测：`B2` 已是 11-03、天气行还是 08-09）⇒ 判断"要不要重取"
     只能看**行里的日期**，不能看链的当前求值。
     """
     found = _find_weather_sheet(ctx)
@@ -239,7 +239,7 @@ def align_weather_date(ctx: Any, target: Any, *,
     :param chain: 已经算好的链（省一次读）；缺省时内部自取 :func:`resolve_date_chain`。
     :param force: ``True`` ⇒ 即使链现在**求值已等于** target 也照写上游格并重算一次。
 
-        ⚠ 为什么需要它（§186 真机实测）：宏跑完 `restoreRuntimeEnvironment` 会把计算切回
+        ⚠ 为什么需要它（真机实测）：宏跑完 `restoreRuntimeEnvironment` 会把计算切回
         AUTO 并整表重算 ⇒ `B2` 已经"追上"本期日期，但**天气行里装的是上一趟那天的数**
         ⇒ 只看链的求值会误判成"已同源"而跳过 ⇒ 缺陷照旧。调用侧应当先比
         :func:`weather_row_date` 与本期日期，不等就 ``force=True`` 重取。
@@ -328,7 +328,7 @@ def apply_after_macro(ctx: Any, *, safe_op: Callable[..., Any] | None = None,
                       log: Callable[[str], Any] | None = None) -> dict[str, Any]:
     """**单趟路径宏跑完之后**的那一步：把天气对齐到本期、再重取一次。
 
-    为什么需要它（§186 真机两次实测）
+    为什么需要它（真机两次实测）
     --------------------------------
     * 宏内的天气步读的是宏期缓存（旧日期）⇒ 报告会拿上一趟那天的天气；
     * 宏跑完 `restoreRuntimeEnvironment` 切回 AUTO 整表重算 ⇒ `B2`（同时就是天气行
@@ -338,7 +338,7 @@ def apply_after_macro(ctx: Any, *, safe_op: Callable[..., Any] | None = None,
 
     :param refresh: 重取天气的回调（生产传 ``run_macro_robust(..., MF_RefreshWeather, ...)``
         的闭包）；返回 ``False`` ⇒ 只留痕不抛错。**传 ``None`` = 另有取数通道**
-        （软件侧接管会整行覆盖天气行）⇒ 只做日期对齐、不调宏（§293 省一次网络往返）。
+        （软件侧接管会整行覆盖天气行）⇒ 只做日期对齐、不调宏（省一次网络往返）。
     :param say: 面向用户的提示通道（生产传 ``print``）。
     :param log: 持久化留痕通道（生产传 ``_disk_log``）。
     :return: ``{"target", "row", "aligned", "refreshed", "reason"}`` —— **跳过也有 reason**。

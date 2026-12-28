@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """运行参数归一（**领域逻辑**，不依赖 Flask / request）。
 
-【2026-10-30 · W2-3 · §144 服务层正式化】从 ``api/common.py`` **纯搬移**：
+【2026-10-30 · W2-3 · 服务层正式化】从 ``api/common.py`` **纯搬移**：
 「把前端传来的运行参数按契约归一」本来就是领域能力，与服务层（``app/services/``）
 同层；留在 ``api/common.py`` 会让服务层只能反向 import API 层（分层倒置）。
 
@@ -72,7 +72,7 @@ def _clean_run_params(body: dict[str, Any], notes: list | None = None) -> dict[s
         # 【2026-10-18】确定性随机种子（维护·诊断用）。0=真随机，非法值回落 0。
         "randomSeed": run_params.coerce_seed(body.get("randomSeed"))[0],
         "randomParams": _clean_random_params(body.get("randomParams"), notes),
-        # 【2026-10-24 · §96】「重跑某一期」：目标期次（1 起）+ 源运行记录文件名。
+        # 【2026-10-24】「重跑某一期」：目标期次（1 起）+ 源运行记录文件名。
         # ⚠ **原样透传**（不做静默归一）：非法值必须在入口**报错**（400），
         # 否则会被悄悄当成"普通运行"⇒ 用户以为重跑了、其实整批重跑（静默假绿）。
         "rerunRound": body.get("rerunRound"),

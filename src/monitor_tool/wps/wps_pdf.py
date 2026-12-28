@@ -745,7 +745,7 @@ def _wait_pdf_stable(path, timeout=6):
         if sz >= 0 and sz == last:
             stable += 1
             if stable >= 2:
-                # §300 C3：稳定 ≠ 有效。大小不再变也可能是写了一半就卡住的坏文件，
+                # 稳定 ≠ 有效。大小不再变也可能是写了一半就卡住的坏文件，
                 # 必须再过一次有效性判据（头部 %PDF / 尾部 %%EOF 由 _is_valid_pdf 管）。
                 return _is_valid_pdf(path)
         else:
@@ -943,7 +943,7 @@ def export_pdf_via_com(app, main_hwnd, pid_set, pdf_path, wb_target):
 
     # 等待落盘并通过有效性校验（COM 调用返回后写盘偶有滞后）
     deadline = time.time() + EXPORT_DONE_TIMEOUT
-    # §300 C3（默认关）：首轮轮询步长 0.3 → 0.1；收紧后若稳定判据失效，
+    # （默认关）：首轮轮询步长 0.3 → 0.1；收紧后若稳定判据失效，
     # 读到半截文件的概率会上升 ⇒ 上面的 _wait_pdf_stable 已同步改成「超时即 False」。
     _poll = 0.1 if perf_switches.on("c3") else 0.3
     while time.time() < deadline:

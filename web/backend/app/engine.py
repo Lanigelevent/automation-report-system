@@ -759,7 +759,7 @@ class TaskRuntime:
         # 线程 ident 不会是负数，故不会与真实线程撞键。
         _task_tid = threading.get_ident()
         _TEE.register(self, _task_tid)
-        # 【§369 · S4】本任务线程的 COM 降级告警要进**本任务**的事件流（按线程登记）。
+        # 本任务线程的 COM 降级告警要进**本任务**的事件流（按线程登记）。
         _com_vis_tid = com_visibility.attach(self._emit, ident=_task_tid)
         # 【2026-10-06 A2】巡检线程与任务线程同期启动：刷新心跳 + 判定两道超时。
         # 巡检线程自己 print（如「超时状态落盘失败」）也要走同一套出口，故一并登记。
@@ -945,12 +945,12 @@ class TaskRuntime:
         #   文件在超时路径下同样不登记）。
         files = self._collect_files(payload)
         status = "failed" if failed else ("cancelled" if cancelled else "succeeded")
-        # 【2026-10-25 · §112 轮 A3】**先登记交付记录，再落终态**（顺序反了会出现窗口）。
+        # 【2026-10-25】**先登记交付记录，再落终态**（顺序反了会出现窗口）。
         #
         # 原顺序：「终态先落盘（update_task(force=True)，带 fsync）→ 交付记录后登记
         # （add_report）」⇒ 中间有个**窗口**：此时**轮询式**读接口
         # （`/api/maintenance/records` 等）会看到「任务 succeeded、交付记录还没登记」
-        # ⇒ **盘点计数少 1** ⇒ §106 轮那条 CI 偶发红
+        # ⇒ **盘点计数少 1** ⇒ 那条 CI 偶发红
         # （`任务成功应登记交付记录` 0≠1）就是这么撞出来的。
         #
         # ⚠ **UI 无感**（SSE 的 `done` 事件本来就在 add_report 之后才发）⇒
@@ -1057,7 +1057,7 @@ class TaskRuntime:
         # ⚠ `sleep_scale` 早先已修过同类（`or 1.0` 吞掉合法 0），同一个坑不踩第二次。
         rounds = run_params.coerce_rounds(
             rp.get("rounds") or self.task.get("rounds"))[0]
-        # 【2026-10-24 · §96】「重跑某一期」：把轮数与日期清单**换成**重跑计划里的
+        # 【2026-10-24】「重跑某一期」：把轮数与日期清单**换成**重跑计划里的
         # 那一份，并让 run_core 在打开汇总表**之前**先恢复快照。
         # ⚠ 语义：回到第 N 期之前的状态 ⇒ 重跑第 N 期**及其后续期次**（增量依赖链，
         #   后续期次必须整段重算才自洽）；第 N 期之前的数据逐字不变。
@@ -1078,7 +1078,7 @@ class TaskRuntime:
             self._emit("log", level="warn",
                        message=("重跑会**覆盖**该期及其后续期次的数据（按当前参数面板"
                                 "重新抽样）；该期之前的数据不变。"))
-            # ⚠ 真机实测（2026-10-24 · §96）：WPS 是**多实例**的 ⇒ 上一次运行留在
+            # ⚠ 真机实测（2026-10-24）：WPS 是**多实例**的 ⇒ 上一次运行留在
             #   **另一个实例**里的那份汇总表（还开着**重跑前**的旧内容）本进程**看不到**、
             #   也关不掉 ⇒ 若用户随后在那个旧窗口里保存，会把**旧内容**存回磁盘，
             #   盖掉重跑结果。⇒ 如实提示，不假装能替用户关窗。
@@ -1218,9 +1218,9 @@ class TaskRuntime:
             # 【ADR-1 决策①】交给 run_core 在会话内写；_wnotes 由其内部填充
             random_values=rand_values,
             random_notes=_wnotes,
-            # 【2026-10-24 · §96】重跑某一期：打开汇总表前先恢复快照。
+            # 【2026-10-24】重跑某一期：打开汇总表前先恢复快照。
             restore_snapshot=restore_snapshot,
-            # 【A-29② · §257/§264】软件侧天气接管：**默认开**（MONITOR_WEATHER_TAKEOVER=0 可关）；
+            # 【A-29②】软件侧天气接管：**默认开**（MONITOR_WEATHER_TAKEOVER=0 可关）；
             # 开着才注入回调，坐标从这份模板自己的缓存键取（不拿城市默认值冒充本站）。
             weather_fetch=_maybe_weather_fetcher(tpl, kv),
         )

@@ -13,7 +13,7 @@ templates / datasets（+ 批量删除 datasets_batch）/ tasks / reports /
 update（自动更新，W1-2）；
 共用助手在 common.py（tests 的 patch 点）；bp 在 blueprint.py。
 2026-10-03 工程化轮由 1521 行单文件拆分而来，URL 规则逐条不变。
-【2026-10-30 · §144 W2-3③】maintenance / ledger 从 system.py 按职责再拆
+【2026-10-30】maintenance / ledger 从 system.py 按职责再拆
 （纯搬移，URL 规则仍逐条不变）。
 """
 from __future__ import annotations

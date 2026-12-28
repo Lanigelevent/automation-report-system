@@ -93,7 +93,7 @@ export function Settings({ data, onOpenShortcuts, onChanged }: {
       />
 
       {/* ---------------- 外观 ---------------- */}
-      {/* 【§334 审查】原排布有三套规则混在一个卡片里：
+      {/* 【审查】原排布有三套规则混在一个卡片里：
             · 主题：控件在左，说明文字甩到右边；
             · 减弱动效：标签在开关**右边**（与全站"标签在左、控件在右"相反），
               且它没有自己的行，寄生在主题那一行的右半边；
@@ -175,7 +175,7 @@ export function Settings({ data, onOpenShortcuts, onChanged }: {
         </p>
       </Card>
 
-      {/* ---------------- 天气与联网（§244 · UI 第一刀） ----------------
+      {/* ---------------- 天气与联网（UI 第一刀） ----------------
           原先天气的唯一入口埋在导入页三层折叠下，而总开关只在旧 Tkinter 版有；
           本卡把它升成设置页里的全局入口（同一条后端写路，不新增语义）。 */}
       <WeatherSettingsCard templates={data.templates} />
@@ -185,7 +185,7 @@ export function Settings({ data, onOpenShortcuts, onChanged }: {
           + P1-7 演练模式：三块的 state 与 handler 已整体下沉到
           components/ValidationCard.tsx，主组件不再持有也不读取其中任何一个，
           故为纯结构搬迁、DOM 逐字保留。 */}
-      {/* §270 高频设置保持直达；低频、辅助、诊断类收进二级菜单（默认折叠）。
+      {/*  高频设置保持直达；低频、辅助、诊断类收进二级菜单（默认折叠）。
           用原生 <details>：DOM 全在、键盘可达、展开后内容与原来逐字一致。 */}
       <details className="adv-group">
         <summary className="adv-summary">
@@ -213,7 +213,7 @@ export function Settings({ data, onOpenShortcuts, onChanged }: {
           信任锚只在后端环境变量里 ⇒ 本卡不持有任何配置输入，只展示状态与操作。 */}
       <UpdateCard />
 
-      {/* ---------------- 无人引用的上传件（§152 · 台账 C-9 后半） ----------------
+      {/* ---------------- 无人引用的上传件（后半） ----------------
           批次记录已删但文件因占用没删成 ⇒ 维护清理按记录认文件、看不见它。
           本卡把这类文件**摆到界面上**并给一键清理（只读扫描 + 确认后才删）。
           同样是自闭合子卡：主组件不持有其 state。 */}

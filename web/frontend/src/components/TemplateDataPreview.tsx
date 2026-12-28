@@ -92,7 +92,7 @@ export function TemplateDataPreview({
   }
   // matrix 派生：按 dates 顺序对齐每点值序列；期数过滤同步作用于曲线与表格
   const matrixData = previewData?.mode === 'matrix' && previewData.dates ? previewData : null
-  // 【§313 续】filteredDates 必须**引用稳定**：原先 `allDates.slice(cut)` 每次渲染
+  // 【续】filteredDates 必须**引用稳定**：原先 `allDates.slice(cut)` 每次渲染
   // 都新建数组 ⇒ 下面 matrixSeries 的 useMemo 恒失效，points × dates 嵌套 map
   // 每次重算（改前实测：切 tab 后内容逐字相同、引用却换了一份）。
   // 只依赖 matrixData / filterN —— 切 tab、显隐系列这类无关态变化不再触发重算。

@@ -162,11 +162,11 @@ def build_view(wb: Any, daily_provided: bool = False,
     ⚠ **任何读取异常都不得冒泡** —— 契约是诊断旁路，读不到就标"未验证"，
     绝不把异常抛给主链路（那会让「体检失败」变成「运行失败」）。
 
-    ``scores`` 可选（§317）：调用方若已跑过
+    ``scores`` 可选：调用方若已跑过
     :func:`template_recog.score_sheets`，把那份快照传进来即可省掉配置/天气两次
     重复全表打分；**不传时逐字走原路径**。
 
-    ``failed`` 可选（§337）：``score_sheets(failed_out=...)`` 收集到的「打分抛错的
+    ``failed`` 可选：``score_sheets(failed_out=...)`` 收集到的「打分抛错的
     表名」。传了它 ``detect_data_sheets`` 才会吃分数快照（省掉一次全表实算）；
     ⚠ 那些表仍在 ``detect_data_sheets`` 里**抛错** ⇒ 本函数照样标「未验证」——
     「逐表记 0」的口径**没有**被用来替代「读不出来」这个信号，这正是本条的前提。

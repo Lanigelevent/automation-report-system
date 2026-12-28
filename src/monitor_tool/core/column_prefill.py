@@ -31,7 +31,7 @@
 本切片**一条新语义都不加**，只把 B 轨接到那套已有实现上
 ⇒ 这正是「复用而非另写」的落点，也避免了「同一语义两处实现」。
 
-⚠ **【§114/§115 轮】块头行语义已收口到 ``core/block_header.py``**：
+⚠ **块头行语义已收口到 ``core/block_header.py``**：
    定位（``direction_label_rows`` / ``is_double_block``）、写入
    （``write_block_header_dates``，**插列侧**调用）、校验（``block_header_dates_ok``）
    三段此前**分散在两个模块**（``column_insert.py`` 内联写入 + 本模块内联定位/校验）
@@ -189,7 +189,7 @@ def fill_new_column(ws: Any, sheet: str, target_col: int, *, seed: str,
 
     if is_double_block(ws):
         rep.double_block = True
-        # ⚠ 【§114 轮 A3】双块表**不再一律拒绝** —— 插列侧（``core/column_insert.py``）
+        # ⚠ 双块表**不再一律拒绝** —— 插列侧（``core/column_insert.py``）
         #   已按宏的 ``[BLOCK-HDR-V1]`` 把新日期写进各块块头行 ⇒ 块 2 认得出本期。
         #   ⇒ 这里**验证前提**（块头行确实拿到本期日期），不就位就**拒绝填**
         #   （fail-closed，绝不交出一张半残的表）。

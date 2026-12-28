@@ -91,7 +91,7 @@ def _t2_seed(ctx: Any) -> str:
         base = ""
     if not base:
         # 单趟模式没有期号 ⇒ 用**本次运行的时刻**（秒级）⇒ 每次运行都不同。
-        # §294：显式开了 RANDOM_SEED 的用户要的是**可复现** ⇒ 用该种子当基（否则同种子两跑仍不同）
+        # 显式开了 RANDOM_SEED 的用户要的是**可复现** ⇒ 用该种子当基（否则同种子两跑仍不同）
         _sk = int(getattr(ctx, "random_seed", 0) or 0)
         base = ("seed%d" % _sk) if _sk else time.strftime("%Y%m%d-%H%M%S")
     cache = getattr(ctx, "_t2_seeds", None)
@@ -108,7 +108,7 @@ def _t2_seed(ctx: Any) -> str:
 
 #: XL 日期序列号的**可接受区间**（开区间）。与宏 ``_mfIsDate`` 的字面量同源：
 #: ``v instanceof Date || (20000 < v < 80000)``。
-#: ⚠ 命名成常量的理由（§128 · N1）：这个口径此前只以两个字面量存在，消费方（真机对照
+#: ⚠ 命名成常量的理由：这个口径此前只以两个字面量存在，消费方（真机对照
 #:   套件）只能把整段判据**抄一份** ⇒ 生产改了口径而抄的那份不会红 ⇒「测试与生产不同源」
 #:   这类假绿的温床。现在消费方一律 import 本模块的 ``first_date_run_from_row1``，
 #:   判别力由 `tests/test_sampling_wiring.py` 的**边界探针**钉住（改这两个数必被看见）。
@@ -155,7 +155,7 @@ def _row1_values(block: Any, n: int) -> list[Any] | None:
 def first_date_run_from_row1(vals: list[Any]) -> list[int]:
     """行 1 的取值列表 ⇒「首段连续日期列」的列号（1-based，升序）；没有 ⇒ ``[]``。
 
-    【§128 · N1 单源化】本函数是**纯函数**（只吃一个 list，不碰 COM）⇒ 它同时是
+    【单源化】本函数是**纯函数**（只吃一个 list，不碰 COM）⇒ 它同时是
     生产 `date_run_columns_of` 的判据与真机对照套件（``tests/verify_b_layer_insert.py``）
     的判据 —— 两边**同一个实现**，不再各抄一份。
     口径（与宏 ``MF_DetectSheet`` 的 ``dateCols`` 同源）：取行 1 所有日期列，
@@ -202,7 +202,7 @@ def date_run_columns_of(ws: Any) -> list[int]:
 def _is_sampling_source_formula(formula: str) -> bool:
     """这条公式是不是**抽样生成列**？三种随机源都认：``RAND(...)``、种子化的
     ``MOD(ABS(SIN(...)),1)``、以及**无 LET** 的 ``OFFSET(..)+RAND()*..``
-    （§293：用户模板有 4 张表是这个形态 ⇒ 只认 LET 会整表静默不接管、变化量恒 0）。
+    （用户模板有 4 张表是这个形态 ⇒ 只认 LET 会整表静默不接管、变化量恒 0）。
 
     ⚠ 识别只是第一步：能不能算还要过 ``KNOWN_SHAPES`` ⇒ 没登记仍「拒绝算，不猜」。
     """
@@ -212,7 +212,7 @@ def _is_sampling_source_formula(formula: str) -> bool:
     return ("MOD(ABS(SIN(" in u) or ("SIN(" in u and "MOD(" in u)
 
 
-#: §300 C4-a（默认关）：同一张表、同一版式（ncol/nrow 不变）内的生成列定位结果。
+#: （默认关）：同一张表、同一版式（ncol/nrow 不变）内的生成列定位结果。
 #: 键里带 ncol/nrow ⇒ 宏插列后自动失效；宏边界再显式清一次做双保险。
 _SOURCE_COL_CACHE: dict[tuple[int, int, int], int | None] = {}
 
@@ -233,7 +233,7 @@ def sampling_source_column_of(ws: Any) -> int | None:
     used = ws.UsedRange
     ncol = (used.Column or 1) + (used.Columns.Count or 1) - 1
     nrow = (used.Row or 1) + (used.Rows.Count or 1) - 1
-    # §300 C4-a：键含 ncol/nrow ⇒ 宏插列后自动 miss；再配合宏边界显式 clear 双保险。
+    # 键含 ncol/nrow ⇒ 宏插列后自动 miss；再配合宏边界显式 clear 双保险。
     key = (id(ws), ncol, nrow)
     if perf_switches.on("c4") and key in _SOURCE_COL_CACHE:
         return _SOURCE_COL_CACHE[key]
@@ -329,7 +329,7 @@ def apply_t2_sampling(ctx: Any, *, disabled: set[str] | None = None,
         if log is not None:
             log(msg)
 
-    _po = point_effect.active()   # §295 逐测点参数（无 CSV ⇒ 空覆盖，行为与本轮前一致）
+    _po = point_effect.active()   # 逐测点参数（无 CSV ⇒ 空覆盖，行为与本轮前一致）
     pre_dates = getattr(ctx, "_t2_pre_dates", None)
     if not isinstance(pre_dates, dict):
         pre_dates = {}
@@ -393,7 +393,7 @@ def apply_t2_sampling(ctx: Any, *, disabled: set[str] | None = None,
             _log("! A 层：%s 生成计划失败：%r\n" % (name, exc))
             continue
         limit_apply.apply_from_config(plan, ws, getattr(ctx, "config_values", None),
-                                      log=_log, overrides=_po)  # §294 限差 / §295 逐点报警线
+                                      log=_log, overrides=_po)  # 限差 / 逐点报警线
         rep = sampling_apply.apply_sampling_plan(ws, plan)
         if rep.error:
             _log("! A 层：%s 写值失败：%s\n" % (name, rep.error))

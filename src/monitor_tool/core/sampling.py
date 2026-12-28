@@ -49,7 +49,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-# 列号 ↔ 列字母：§128 · N2 收敛到 `core/column_ref.py`（单一事实源，本模块只转发）。
+# 列号 ↔ 列字母：收敛到 `core/column_ref.py`（单一事实源，本模块只转发）。
 # 别名沿用既有私有名（`_col_index` / `_col_letters`）⇒ 本模块内的调用点与
 # 既有「非法引用 ⇒ #REF!」的容错行为都不变。
 from monitor_tool.core.column_ref import col_index as _col_index
@@ -437,7 +437,7 @@ class _Parser:
     def postfix(self) -> tuple:
         """后缀级（百分号 ``%``，可连写：``=50%%`` ⇒ 除以 100 两次）。
 
-        ⚠ **为什么不是 `while self.accept_op("%") is not None`**（§212 由变异试点查出）：
+        ⚠ **为什么不是 `while self.accept_op("%") is not None`**（由变异试点查出）：
           那一形的退出判据被写反（`is not None`）时**既不消费 token 也不退出** ⇒ 死循环 ⇒
           测试套件只能撞 `runner` 的 180s 上限，被记成 ``timeout`` 而进不了分数
           ⇒ 这一行的判别力**永远量不到**（基线还要求 `error/timeout == 0` ⇒ 整个模块并不进来）。

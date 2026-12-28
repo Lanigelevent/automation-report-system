@@ -160,7 +160,7 @@ interface Handlers {
   onGenerate: Mock<(dataset: Dataset) => Promise<void>>
   /** 【U3】「仅模板」运行（不导入现场数据） */
   onGenerateFromTemplate: Mock<(templateId: string) => void>
-  /** 【2026-10-24 · §96】「重跑某一期」 */
+  /** 【2026-10-24】「重跑某一期」 */
   onRerunPeriod: Mock<(templateId: string, round: number) => void>
   onNavigate: Mock<(route: string) => void>
   setActionBar: Mock<(cfg: ActionBarConfig | null) => void>

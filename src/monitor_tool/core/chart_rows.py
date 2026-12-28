@@ -25,7 +25,7 @@
 4. 把**新列**的时程数据行写成**分析区对应行的值**，横轴行写成**新列的日期表头**
    ⇒ 曲线右端立刻变成真实数据，紧接着刷新的日报表/PDF 也就是对的。
 
-§128 · N3 删掉的「离线双胞胎」
+ 删掉的「离线双胞胎」
 ------------------------------
 本模块曾另有 ``plan_series_rows`` / ``repair_series_rows``（**离线纯 zip 手术**写盘），
 以及只为它们服务的 ``_analysis_columns`` / ``_date_cols`` / ``_plan`` / ``_cell_xml`` /
@@ -48,7 +48,7 @@ from monitor_tool.core.module_autofill import (  # 复用 zip 手术小工具（
 from monitor_tool.core.sampling_wiring import DATE_SERIAL_MAX as _SERIAL_HI
 from monitor_tool.core.sampling_wiring import DATE_SERIAL_MIN as _SERIAL_LO
 
-# ✅ §129 · N12：上面两行是**唯一**的日期序列号区间定义处（宏 `_mfIsDate` 的同一条开区间）。
+# ✅ 上面两行是**唯一**的日期序列号区间定义处（宏 `_mfIsDate` 的同一条开区间）。
 #   此前本模块自带 `_SERIAL_HI = 60000` ⇒ 与 `sampling_wiring` 的 80000 **两套口径**，
 #   序列号落在 60000~80000（约 2064-06 之后）时两条路径结论相反（宏认是日期、
 #   本模块认不是 ⇒ 「真日期列不足 2 列」⇒ 时程源行静默 skip）。
@@ -57,7 +57,7 @@ from monitor_tool.core.sampling_wiring import DATE_SERIAL_MIN as _SERIAL_LO
 #   **字面量**边界探针 ⇒ 改单源那两个数当场判红，N1 同一手法）+ 台账 N12 绑定。
 
 #: 分析区里代表「累计变量」的列标题口径（**单一事实源**）。
-#: §128 · N3：此前 ``_ANALYSIS_TAGS``（离线路径）与 ``apply_series_rows`` 里的内联元组
+#: 此前 ``_ANALYSIS_TAGS``（离线路径）与 ``apply_series_rows`` 里的内联元组
 #: 是**两套**写法 ⇒ 删掉离线路径后把内联元组提成这个常量（取值逐字相同 ⇒ 行为不变）。
 _ACC_TAGS = ("累计变量", "累计变形", "累计沉降量", "累计变化量", "本次累计")
 

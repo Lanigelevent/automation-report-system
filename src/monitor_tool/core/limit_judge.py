@@ -81,8 +81,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-# 列字母→列号：§128 · N2 收敛到 `core/column_ref.py`（单一事实源，本模块只转发）。
-# ✅ 【§129 · N11 已闭合】`_RE_OFFSET` / `_RE_ISNUM_OFFSET` 的 `re.IGNORECASE` **已去掉**，
+# 列字母→列号：收敛到 `core/column_ref.py`（单一事实源，本模块只转发）。
+# ✅ 【已闭合】`_RE_OFFSET` / `_RE_ISNUM_OFFSET` 的 `re.IGNORECASE` **已去掉**，
 #   与本模块 `_RE_REF` 同口径：**只认大写**。此前小写引用（`offset($f$2,…)`）会被
 #   `_col_index("f")` 算成 `102-64=38`（应为 6）⇒ **静默错列**（比报错更坏：判官拿着
 #   一个错列号给出"看起来正常"的结论）。修法取**收紧识别**而非 `letters.upper()`：

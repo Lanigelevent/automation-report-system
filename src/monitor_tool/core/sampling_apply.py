@@ -43,7 +43,7 @@ from monitor_tool.core import merge_probe
 from monitor_tool.core.sampling_plan import SamplingPlan, cell_ref
 from monitor_tool.utils import perf_switches
 
-#: 开关（**2026-10-25 · §113 轮起：默认开 + 生产 3 张表灰度**；2026-10-22 起为单表灰度）。
+#: 开关（**2026-10-25 · 默认开 + 生产 3 张表灰度**；2026-10-22 起为单表灰度）。
 #:
 #: 历史：2026-10-21 验收轮曾**默认开**，但那一版**写错列**（计划写入生成列 G，
 #:   而分析读的是本期新列 E；真机 43/48 不一致，且**覆写生成列公式** ⇒ 抽样停滞）
@@ -60,7 +60,7 @@ from monitor_tool.utils import perf_switches
 #:     断言是"与上一列**绝大多数**不同"、**未覆盖**表结构变化/新增表/批量追加 N 列。
 #:   ⇒ 故当时**不**全量开，只对**一张**表开，把风险面压到 1/3，并保留一行回退。
 #:
-#: 【2026-10-25 · §113 轮 · A5 决策落地 ⇒ 扩到生产 3 张表】
+#: 【2026-10-25 · 决策落地 ⇒ 扩到生产 3 张表】
 #:   维护者拍板（问卷 A5）：「扩到生产 3 张表」⇒ 灰度名单见 ``T2_SAMPLING_SHEETS``。
 #:   · **证据**：三表同时接管的双轨真机对照 **ALL PASS · rc=0**
 #:     （结构等价 · A1 不变量 0 差异 · 落盘值 == 计划值 · 分布等价 · 判据稳定）；
@@ -74,7 +74,7 @@ T2_SAMPLING_ENABLED = True
 
 #: 灰度名单：**只有**列在这张表里的表会被接管（空 = 全部表）。
 #:
-#: 【2026-10-25 · §113 轮 · A5 决策落地：扩到生产汇总表的 **3 张监测表**】
+#: 【2026-10-25 · 决策落地：扩到生产汇总表的 **3 张监测表**】
 #:   维护者拍板（问卷 A5）：「扩到生产 3 张表」⇒ 本名单由
 #:   ``("垂直位移",)`` 扩为 **三张表全覆盖**。
 #:
@@ -97,7 +97,7 @@ T2_SAMPLING_ENABLED = True
 #: 【2026-10-22 灰度：只接管「垂直位移」（历史，已被上条取代）】
 #:   · 选它的理由：真机证据最厚 + 日报表外链引用最多（效果可见、出问题看得见）。
 #:   · 代价（**已知且接受**）：同一张汇总表内**口径不齐**（已由扩名单消解）。
-#: 【2026-11-09 · §293】再扩到**用户模板的 7 个类别**并改**后缀命中**
+#: 【2026-11-09】再扩到**用户模板的 7 个类别**并改**后缀命中**
 #:   （`地表垂直位移` 以 `垂直位移` 结尾 ⇒ 命中）：这 10 张表的生成列形态全部已在
 #:   KNOWN_SHAPES 登记、求值器支持 OFFSET/RAND/IF/EXP ⇒ 卡住的只是"精确表名"。
 T2_SAMPLING_SHEETS: tuple[str, ...] = (
@@ -182,7 +182,7 @@ def apply_sampling_plan(ws: Any, plan: SamplingPlan, *,
         return rep
     if not plan.cells:
         return rep
-    # 🔴 **合并格**处理（§112 轮 A4 切片① · 语义**与宏完全一致**）：
+    # 🔴 **合并格**处理（切片① · 语义**与宏完全一致**）：
     #   宏的 `[MERGE-FILL-V1]`（core/template_vba.py）：
     #     `var oc = ws.Cells(r, insCol); try { if (oc.MergeCells) { oc = oc.MergeArea.Cells(1,1); } } catch(eM) {}`
     #     `oc.Value2 = outV;`
@@ -193,7 +193,7 @@ def apply_sampling_plan(ws: Any, plan: SamplingPlan, *,
     #   ⇒ 之前 Python 侧表现为「读回校验失败 ⇒ 还原 + 报错」（fail-closed，不静默）。
     # ⚠ **只做锚点映射，不另写一份合并语义**：判据、写入目标、兜底口径**逐条对齐宏**
     #   （本仓最忌「同一语义两处实现」——这里不是两处实现，是**同一语义的 Python 实现**）。
-    # §300 C1（默认关）：一次 Range.MergeCells 查询替代逐格探测。
+    # （默认关）：一次 Range.MergeCells 查询替代逐格探测。
     # 严格等价的关键：只有 False（整区无合并）/ True（整区恰是一个合并区）两种
     # 结果能直接给锚点；None（混合）与属性异常**一律回退逐格**，绝不猜。
     anchors = _merge_anchors_bulk(ws, plan) if perf_switches.on("c1") else None

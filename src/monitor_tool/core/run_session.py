@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """会话生命周期：开簿 → 执行准备 → 保存前闸 → 收尾（S1–S16 + 看门狗）。
 
-【§103 行数债轮 · 2026-10-24】从 ``core/run_core.py`` 搬出（**纯搬移**）：判定、顺序、
+【行数债轮 · 2026-10-24】从 ``core/run_core.py`` 搬出（**纯搬移**）：判定、顺序、
 回退条件、异常语义、**日志文案逐字未改**；``run_core`` 继续显式再导出同名 ⇒ 外部
 ``from monitor_tool.core.run_core import ...`` 零改动。
 
@@ -22,7 +22,7 @@
 依赖方向
 --------
 ``run_core → run_session``（单向）；本模块**不** import ``run_core`` ⇒ 无循环依赖
-（已用 AST 双向闭合校验实证，见开发日志 §103）。
+（已用 AST 双向闭合校验实证）。
 
 ⚠ **搬移不改行为**：真正的判据是**重构等价性工具**
 ``tools/_verify_refactor_equivalence.py``（逐行 stdout 对比 + AST print 实参多重集
@@ -296,7 +296,7 @@ def _file_is_locked(path: str) -> bool:
 
 
 def _c2_sleep(hooks, seconds: float) -> None:
-    """§300 C2（默认关）：开册段固定等待按已验证的 0.3 系数缩短。
+    """（默认关）：开册段固定等待按已验证的 0.3 系数缩短。
 
     ⚠ **不改成零等待/纯条件轮询**：`app.Ready` 为真不代表版面已重排，
     直接取消等待的历史症状是「偶发数据未加载完 ⇒ 宏写错表」。保留一个真实的
@@ -330,7 +330,7 @@ def _open_session(ctx) -> None:
     pids = ctx.pids
 
     # ---- S1 打开/复用汇总表（占用即报错，绝不覆盖他人未保存修改）----
-    # 【§96】重跑某一期：先恢复快照（并关掉 WPS 里已打开的汇总表）再打开——顺序不可颠倒。
+    # 重跑某一期：先恢复快照（并关掉 WPS 里已打开的汇总表）再打开——顺序不可颠倒。
     if ctx.restore_snapshot:
         rerun_period.restore_before_open(app, template_path, ctx.restore_snapshot,
                                          find_open=_find_open_workbook)
@@ -481,9 +481,9 @@ def _locate_and_check_template(ctx):
     # except 分支引用 _cfg_name 会触发 NameError，反而掩盖真实的定位失败原因。
     _cfg_name = CONFIG_SHEET
     try:
-        # 【§317】一次遍历的分数供下面两处复用（S5 两探测 + S5d build_view）：
+        # 一次遍历的分数供下面两处复用（S5 两探测 + S5d build_view）：
         # 同一工作簿此前在本函数内被全表枚举 6 遍；此处全程只读，快照可跨段复用。
-        # 【§337】failed 一并收集：build_view 传给 detect_data_sheets 后，S5d 那一次
+        # failed 一并收集：build_view 传给 detect_data_sheets 后，S5d 那一次
         # 全表实算（10 表真模板实测 ≈303ms）也被省掉；打分抛错的表仍在 detect_data_sheets
         # 里抛错 ⇒ 契约照样标「未验证」。
         _scores_failed: list[str] = []

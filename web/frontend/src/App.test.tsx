@@ -43,7 +43,7 @@ import type {
 // 少 mock 一个就是"因网络请求失败而红"，那是环境噪声，会被误读成产品缺陷。
 // --------------------------------------------------------------------------- //
 vi.mock('./lib/api', async (importOriginal) => {
-  // 【§382】`ApiError` 必须用**真实的类**：`createMany` 靠 `err instanceof ApiError`
+  // `ApiError` 必须用**真实的类**：`createMany` 靠 `err instanceof ApiError`
   // 判断 409（容量满 ⇒ 停），用测试里另造一个类会让 instanceof 恒 false ⇒ 那条分支
   // 永远测不到（假绿）。故只 mock `api` 的方法，错误类原样透传。
   const actual = await importOriginal<typeof import('./lib/api')>()
@@ -113,8 +113,8 @@ interface DashboardProps {
 interface ImportDataProps {
   data: AppData
   onGenerate: (dataset: Dataset, templateId: string) => void
-  /** 【§382】批量生成：与真实页面同签名（`onGenerateMany?.(已校验批次, 模板号)`）。
-   *  §382 前 stub 没接这个 prop ⇒ App 的 `createMany`（含「绝不假装全部成功」的 409 中断）
+  /** 批量生成：与真实页面同签名（`onGenerateMany?.(已校验批次, 模板号)`）。
+   * 前 stub 没接这个 prop ⇒ App 的 `createMany`（含「绝不假装全部成功」的 409 中断）
    *  在测试里**完全够不着**，分支覆盖率长期空缺。 */
   onGenerateMany?: (datasets: Dataset[], templateId: string) => void
   onChanged: (scope?: SharedDataKey[]) => void
@@ -163,10 +163,10 @@ function DataPanel({ data }: { data: AppData }) {
 }
 
 /**
- * §313 页面 memo 判别力探针（模块顶层，stub 在**渲染时**读写）。
+ * 页面 memo 判别力探针（模块顶层，stub 在**渲染时**读写）。
  *
  * 为什么不用 <Profiler>：它的 onRender 在子树被 memo 跳过时照样触发，
- * 拿它数"重渲染次数"会恒真（§312 实测踩过）。这里直接数薄壳组件体被执行了几次。
+ * 拿它数"重渲染次数"会恒真（实测踩过）。这里直接数薄壳组件体被执行了几次。
  */
 const memoProbe: {
   dashboardRenders: number
@@ -206,7 +206,7 @@ function ImportDataStub({
     <section aria-label="导入数据页面">
       <DataPanel data={data} />
       <button onClick={() => first && onGenerate(first, 'tpl-from-dropdown')}>按所选模板生成</button>
-      {/* 【§382】批量生成的三个入口，逐一对应 createMany 的分支：
+      {/* 批量生成的三个入口，逐一对应 createMany 的分支：
           全部批次（全成功/部分成功/全失败）、空选（提前返回）、无模板（COM 模式守卫）。 */}
       <button onClick={() => void onGenerateMany?.(data.datasets, 'tpl-from-dropdown')}>
         批量生成（全部批次）
@@ -963,7 +963,7 @@ describe('创建生成任务', () => {
 // 5b. 批量生成（ImportData 的 onGenerateMany → App.createMany）
 //
 // 为什么单列一段：`createMany` 是「绝不假装全部成功」的落点（409 ⇒ 停 + 如实报
-// 已受理 N/总），但 §382 之前 importData 的 stub 没接 onGenerateMany ⇒ 这条链在测试里
+// 已受理 N/总），但之前 importData 的 stub 没接 onGenerateMany ⇒ 这条链在测试里
 // **完全够不着**，分支覆盖长期空缺。四个用例逐一钉住它的分支。
 // --------------------------------------------------------------------------- //
 describe('批量生成（多选批次逐个提交）', () => {
@@ -1826,9 +1826,9 @@ describe('启动崩溃提示（W2-5）', () => {
 })
 
 // --------------------------------------------------------------------------- //
-// N. 页面 memo 的引用稳定性（§313）
+// N. 页面 memo 的引用稳定性
 //
-// §312 给五个页面包了 memo，但 useAsync 每次渲染返回**新对象**，而 App 的
+// 给五个页面包了 memo，但 useAsync 每次渲染返回**新对象**，而 App 的
 // create* 回调依赖整份 shared ⇒ 全局态一变，回调全重建、页面 props 全变，
 // memo 形同虚设。这里用「真的触发一次全局态」来量，而不是看代码里有没有 memo。
 // --------------------------------------------------------------------------- //

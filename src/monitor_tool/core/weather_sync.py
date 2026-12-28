@@ -42,7 +42,7 @@ from monitor_tool.core.date_conv import date_serial
 from monitor_tool.core.template_recog import detect_weather_sheet_candidates
 from monitor_tool.utils import perf_switches
 
-#: §300 B2（默认关）：一次运行内「天气表定位结果」缓存，键 = (id(ctx), id(wb))。
+#: （默认关）：一次运行内「天气表定位结果」缓存，键 = (id(ctx), id(wb))。
 #: 只缓存**命中**（认不出绝不缓存成"没有"）；宏会插列 ⇒ 宏后必须失效。
 _WEATHER_SHEET_CACHE: dict[tuple[int, int], tuple[str, Any, int]] = {}
 
@@ -62,7 +62,7 @@ def invalidate_weather_sheet_cache(ctx: Any) -> None:
 #: ``app.Run`` **只接受零参函数** ⇒ 带参的调不动 ⇒ 逐轮路径永远刷不到天气。
 WEATHER_REFRESH_MACRO = "MF_RefreshWeather"
 
-#: 日志列里算成功的两种结论：宏取到 = `OK`；软件接管取到并覆盖 = `OK(SOFTWARE)`（§256 · A-29②）。
+#: 日志列里算成功的两种结论：宏取到 = `OK`；软件接管取到并覆盖 = `OK(SOFTWARE)`。
 #: ⚠ 用**精确集合**，不用「含 OK」/`startswith("OK")`：宏失败写的 `SYSTEM:weather:无数据+NO_DATA; …`
 #:   与将来的 `OK-ish` 都会被子串放进来 ⇒ 那正是 A-28 的病根（一条失败结论占住这一天）。
 SOFTWARE_OK_NOTE = "OK(SOFTWARE)"
@@ -122,7 +122,7 @@ def _find_weather_sheet(ctx) -> tuple[str, Any, int] | None:
     wb = getattr(ctx, "wb", None)
     if wb is None:
         return None
-    # §300 B2：命中才缓存；开关关时这一层完全不参与（逐字等价）。
+    # 命中才缓存；开关关时这一层完全不参与（逐字等价）。
     if perf_switches.on("b2"):
         hit = _WEATHER_SHEET_CACHE.get((id(ctx), id(wb)))
         if hit is not None:
@@ -205,7 +205,7 @@ def date_column_index(hdr: list[Any]) -> int:
 
     口径：优先**精确**等于「日期」；否则取**包含**「日期」的那一列（用户改过列名时兜底）。
 
-    ⚠ 单源（§128 · N1 同族纪律）：本函数同时被 :func:`set_weather_date` 与
+    ⚠ 单源（同族纪律）：本函数同时被 :func:`set_weather_date` 与
     ``core/weather_align.py`` 的链解析用 ⇒ 「哪一列是日期」在两处**必须是同一个判据**。
     """
     col = 0
@@ -230,17 +230,17 @@ def set_weather_date(ctx, date_str: str) -> dict[str, Any]:
       （天气表是辅助表，被 ``MF_IsAuxSheet`` 跳过）⇒ 天气表日期**不会自动前进**；
     ⇒ 逐轮每轮必须先把日期写对，再让宏去查。
 
-    ⚠ 两条纪律（§186）：
+    ⚠ 两条纪律：
     ① **先试** ``core/weather_align.align_weather_date``（改上游输入格、保住公式）——
        直接写本函数会**毁掉**日期格那条公式；
     ② 写了就写**整数序列号**（``core.date_conv.date_serial``）并补 ``NumberFormat``：
        写 `datetime` 会被 WPS 按 UTC 存成「前一天 16:00」⇒ 取数偏一天（陷阱 A29）。
 
-    【§189 · A-17 剩余②】走到这里说明链**认不出来**（``mode="none"``）⇒ 这一写是用客户表的
+    【剩余②】走到这里说明链**认不出来**（``mode="none"``）⇒ 这一写是用客户表的
     递轮换本期取数日期对上。为何**不"写完自动还原"**（我一度要做的那个更漂亮版本，被一条
     数据流事实否掉）：``sync_weather_row`` 回写的是**整行**、日期格自己也在其中 ⇒ 提前还原
     会把**报告那一行的日期**带回链上的旧值（模板保住了、产出错了 ⇒ 比原缺陷更糟）；完整
-    推演与普查读数见陷阱清单 **A30** 与开发日志 §189。
+    推演与普查读数见陷阱清单 **A30** 。
     ⇒ 本轮只把代价变成**可审计**：覆盖前把原公式抄进返回值，由调用侧留痕并告诉用户怎么填回。
 
     :return: ``{"written": bool, "sheet": 表名, "col": 列号, "skipped": [...],
@@ -266,7 +266,7 @@ def set_weather_date(ctx, date_str: str) -> dict[str, Any]:
     except Exception:  # noqa: BLE001 - 解析不了就写原字符串（宏侧能解析 ISO 串）
         value = str(date_str).strip()
     out["value"] = value
-    # 【§189 · A-17 剩余②】**覆盖前先把这一格原本的公式抄下来**（一次 COM 读，不改任何值）。
+    # 【剩余②】**覆盖前先把这一格原本的公式抄下来**（一次 COM 读，不改任何值）。
     # 读不到就当没有：这一格本来就是常量时不该报"毁掉公式"，而读失败也不该挡住写值
     # —— 写值失败另有兜底，这里的职责只是让"万一毁掉"这件事**留下还原凭据**。
     try:
@@ -408,7 +408,7 @@ def weather_fetch_verdict(header: list[Any], row: list[Any]) -> dict[str, Any]:
         # 有日志列但**空的** ⇒ 宏没写过结论（可能整步没跑）⇒ 判不了，不猜。
         out["ok"] = None
         return out
-    out["ok"] = (note in WEATHER_OK_NOTES)   # §256：精确集合，理由见常量处
+    out["ok"] = (note in WEATHER_OK_NOTES)   # 精确集合，理由见常量处
     if not out["ok"]:
         # 失败态：三格留着旧值（真机实证）⇒ 标记 stale，调用方不得回写。
         out["stale"] = True

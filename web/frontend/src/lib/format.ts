@@ -68,7 +68,7 @@ export function datasetStatus(
   return {
     label: DATASET_STATUS_LABELS[key],
     cls: DATASET_STATUS_CHIP[key],
-    tone: DATASET_STATUS_TONE[key],   // 【§387】语义单一来源，别再拿 cls 反推
+    tone: DATASET_STATUS_TONE[key],   // 语义单一来源，别再拿 cls 反推
   }
 }
 
@@ -80,7 +80,7 @@ export function taskStatus(
     return {
       label: TASK_STATUS_LABELS[status],
       cls: TASK_STATUS_CHIP[status],
-      tone: TASK_STATUS_TONE[status],   // 【§387】同 datasetStatus：语义单一来源
+      tone: TASK_STATUS_TONE[status],   // 同 datasetStatus：语义单一来源
     }
   }
   return { label: status, cls: 'chip-blue', tone: 'blue' }

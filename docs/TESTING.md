@@ -71,7 +71,7 @@
 | A | `_verify_dual_track_equivalence` | 双轨等价闸 CLI（T2 阶段 0）：比较两条产出路径的产品 |
 | A | `_verify_acceptance_ws_e2e` | 验收补验 5 条真机项（A4/A5/A6/A11/A12，需真机 WPS，约 1 分钟） |
 | A | `_verify_concurrency_limits` | 并发与边界 UAT（并发建任务/上传、大文件、超长名，约 20s） |
-| A | `_verify_ui_interactions` | 界面真点击走查（11 段交互因果，需后端 + venv 解释器，约 16s） |
+| A | `_verify_ui_interactions` | 界面真点击走查（11 段交互因果；默认自起隔离演示后端并清空演示批次，I4 空态可重复；venv 解释器，约 16s） |
 | A | `_verify_failure_modes` | 失败模式与剩余能力面（A 段需 pywebview，约 30s） |
 | A | `_verify_remaining_aspects` | 最后一批未覆盖项 G1-G5（需 venv 解释器 + 后端，约 45s） |
 | A | `_verify_icon_contrast` | 图标对比度门禁（WCAG 2.1，需隔离 venv 的 Pillow） |

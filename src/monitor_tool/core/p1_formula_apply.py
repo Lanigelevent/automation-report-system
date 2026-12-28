@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""P1 · 把生产侧写入计划交给 COM 执行（**默认关**，2026-11-09 §292）。
+"""P1 · 把生产侧写入计划交给 COM 执行（**默认关**，2026-11-09）。
 
 放进主链路的位置
 ----------------
@@ -138,7 +138,7 @@ def _apply_plan(ws: Any, plan: SheetWritePlan, log: Callable[[str], None]) -> in
 def apply_p1_formula_writes(ctx: Any, *, log: Callable[[str], None] | None = None) -> dict:
     """宏后执行 P1 写入；返回统计字典。
 
-    🔴 兜底放在**本模块内部**（§292）：主链路 `run_single.py` 是行数顶格锁的受管模块，
+    🔴 兜底放在**本模块内部**：主链路 `run_single.py` 是行数顶格锁的受管模块，
     这里保证绝不向外抛异常 ⇒ 主链路只需一行调用，不必再包一层 try/except。
     """
     global _LAST_STATS

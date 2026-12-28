@@ -1,4 +1,4 @@
-// ThemeProvider 的后端写回行为（§313 续）。
+// ThemeProvider 的后端写回行为（续）。
 //
 // 旧实现每次 setPref / setLowMotion 都直接发一个 PATCH ⇒ 快速连点发出 N 个
 // 并发请求，服务端按到达顺序应用 ⇒ 最终落库的可能是**旧值**，而界面已经显示

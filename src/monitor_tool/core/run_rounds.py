@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""逐轮执行链（**从 run_core.py 拆出** · §102 行数债轮）。
+"""逐轮执行链（**从 run_core.py 拆出** · 行数债轮）。
 
 这块是**一条完整的能力链**（自洽、与编排无关）：
 
@@ -10,7 +10,7 @@
 --------
 ``run_core.py`` 既是「跑一次」的**编排**（开簿 → 分派 → 保存 → 收尾），
 又塞着这条与编排无关的**逐轮链** ⇒ 读编排的人要跳过 450 行与主线无关的代码；
-改逐轮的人怕碰主线。拆开后各管一段（§101 已拆走单趟链，本轮拆走逐轮链）。
+改逐轮的人怕碰主线。拆开后各管一段（单趟链已拆走，本轮拆走逐轮链）。
 
 ⚠ **搬移不改行为**：判定、顺序、回退条件、**日志文案逐字未改**。
 真正的判据是**重构等价性工具** ``tools/_verify_refactor_equivalence.py``
@@ -19,7 +19,7 @@
 ⚠ 本模块**不碰 T1 开关**（逐轮模式恒走 auto-calc）⇒ T1 开关的归属不受本轮影响。
 
 ⚠ 本模块用到 4 个**共享公共件**（_StageTimer / _drain_alerts / _recalc_daily /
-  _update_links_to_summary），它们现在住在 ``core/run_single.py``（§101 随单趟链搬走）
+  _update_links_to_summary），它们现在住在 ``core/run_single.py``（随单趟链搬走）
   ⇒ 从那里 import（依赖方向 **run_rounds → run_single**，单向 ⇒ 无环）。
   将来若把它们独立成 ``core/run_common.py``，两边各改一行 import 即可。
 """
@@ -122,7 +122,7 @@ def _round_append(ctx, idx: int, rounds: int, tmr) -> "tuple[bool, str | None, s
     _safe_com_op(ctx.wb.Activate, main_hwnd=ctx.main_hwnd, pid_set=ctx.pids)
     ctx.hooks.sleep(0.3)
     app_logger.info("【第 %d/%d 轮】追加下一期日期列（宏 %s）" % (idx, rounds, APPEND_NEXT_MACRO))
-    # 【§96】留「第 N 轮之前」的快照（重跑某一期的回退点；失败只降级）。
+    # 留「第 N 轮之前」的快照（重跑某一期的回退点；失败只降级）。
     rerun_period.capture_round_snapshot(ctx, idx)
     # 【T2 A 层 · 2026-10-22】**宏前**快照：逐轮路径此前**完全没接** A 层
     # （宏前快照 + 宏后写值两处都只在 `_run_single` 里）⇒ 连续导出时 A 层
@@ -215,7 +215,7 @@ def _refresh_weather_for_round(ctx, date_str: str) -> None:
     · 宏的天气步**只读**日期格、从不写它 ⇒ 日期必须由 exe 写
       （否则天气是按旧日期查出来的）。
 
-    ⚠ **怎么写**（A-17 · 2026-11-03 §186）：日期格在真实模板里是**公式链**
+    ⚠ **怎么写**（A-17 · 2026-11-03）：日期格在真实模板里是**公式链**
     （``B2`` → ``垂直位移!MU1`` → ``=NJ2`` → ``=NI2+1``）⇒ 直接写它会把公式毁掉
     （历史后果：普查 316 份里已有 25 份变成常量）。⇒ 现在**先试**
     :func:`monitor_tool.core.weather_align.align_weather_date`（改链尾的**上游输入格**、
@@ -241,7 +241,7 @@ def _refresh_weather_for_round(ctx, date_str: str) -> None:
                 for _s in (_wd.get("skipped") or [])[:2]:
                     _disk_log("! 天气日期未写入：%s\n" % _s)
                 return
-            # 【§189 · A-17 剩余②】链认不出 ⇒ 这一写**把日期格的公式换成了常量**（不可逆）。
+            # 【剩余②】链认不出 ⇒ 这一写**把日期格的公式换成了常量**（不可逆）。
             # 不自动还原的理由见 `weather_sync.set_weather_date` 的 docstring：回写抄的是
             # **整行**（含日期格自己）⇒ 提前还原会让报告那一行的日期跟着退回旧值。
             # ⇒ 至少把还原凭据（原公式原文 + 格子地址）落到日志与屏幕，别让这事无声发生

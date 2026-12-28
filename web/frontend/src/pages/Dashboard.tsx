@@ -23,7 +23,7 @@ interface Props {
    */
   onGenerateFromTemplate: (templateId: string) => void
   /**
-   * 【2026-10-24 · §96】「重跑某一期」：回到该期之前的状态，把该期**及其后续期次**
+   * 【2026-10-24】「重跑某一期」：回到该期之前的状态，把该期**及其后续期次**
    * 整段重跑（期与期之间是增量依赖链）；该期之前的数据不变。
    */
   onRerunPeriod: (templateId: string, round: number) => void
@@ -58,7 +58,7 @@ export function Dashboard({
   const [exporting, setExporting] = useState(false)
   // 【U3】仅模板运行选用的汇总表（**显式**下拉，不替用户做选择）
   const [tplId, setTplId] = useState('')
-  // 【2026-10-24 · §96】「重跑某一期」对话框的开关
+  // 【2026-10-24】「重跑某一期」对话框的开关
   const [rerunOpen, setRerunOpen] = useState(false)
   const tplOptions = (templates ?? []).filter((t) => t.exists !== false)
   const effTplId = tplId || tplOptions[0]?.id || ''
@@ -173,7 +173,7 @@ export function Dashboard({
           <div className="flex items-start gap-4">
             <span className="flow-icon"><Icons.doc className="h-6 w-6" /></span>
             <div className="flex min-w-0 flex-col gap-1">
-              <h2 className="m-0 text-[19px] font-semibold tracking-[-.02em]">从汇总表生成新报表</h2>
+              <h2 className="m-0 text-[17px] font-semibold tracking-[-.02em]">从汇总表生成新报表</h2>
               <p className="m-0 max-w-[56ch] text-sm leading-relaxed text-muted">
                 选择一份汇总表，直接追加数据（是否导出 PDF 由当前运行参数决定）；不需要先上传现场数据。
               </p>
@@ -318,7 +318,7 @@ export function Dashboard({
           <div className="flex items-center gap-5">
             <div className="quality-ring" style={{ '--quality': `${stats?.validatedRatio ?? 0}%` } as CSSProperties}>
               <span>
-                <b className="metric !text-[26px]">{stats ? stats.validatedRatio.toFixed(1) : '0.0'}%</b>
+                <b className="metric !text-[22px]">{stats ? stats.validatedRatio.toFixed(1) : '0.0'}%</b>
                 <small className="t-caption text-muted">通过率</small>
               </span>
             </div>
@@ -372,7 +372,7 @@ export function Dashboard({
                   {projectName(projects, r.projectId)} · {fmtRelative(r.deliveredAt)}
                 </span>
                 <span className="mt-auto flex items-center justify-between gap-3 pt-1">
-                  <Chip tone={meta.tone}>{meta.label}</Chip>   {/* §387：原先写死 `ok/warn` 反推（此处输入只有 succeeded/cancelled 恰好对，但映射将来加 bad 就会静默错色） */}
+                  <Chip tone={meta.tone}>{meta.label}</Chip>   {/* 原先写死 `ok/warn` 反推（此处输入只有 succeeded/cancelled 恰好对，但映射将来加 bad 就会静默错色） */}
                   <span className="t-caption font-medium text-blue">打开</span>
                 </span>
               </Card>
@@ -387,7 +387,7 @@ export function Dashboard({
         </div>
       </section>
 
-      {/* 【2026-10-24 · §96】「重跑某一期」对话框 */}
+      {/* 【2026-10-24】「重跑某一期」对话框 */}
       <RerunPeriodDialog
         templateId={effTplId}
         open={rerunOpen}

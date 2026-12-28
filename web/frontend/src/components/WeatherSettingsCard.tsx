@@ -6,7 +6,7 @@ import { useToast } from '../toast'
 import type { TemplateItem, TplConfigSnapshot } from '../types'
 
 /**
- * 「天气与联网」（§244 · UI 深度优化第一刀）
+ * 「天气与联网」（UI 深度优化第一刀）
  *
  * 为什么这块**必须在设置页**：天气在界面上原本只有一个入口，而且埋在
  * 数据导入页 → `ConfigPanel` 折叠卡（有批次时默认收起）→ `TemplateConfigPanel` 三层之下，
@@ -19,7 +19,7 @@ import type { TemplateItem, TplConfigSnapshot } from '../types'
  * `stamp` 原样回传：读完后文件被 WPS 改过时后端会 409，本卡如实报错并提示重读，
  * **不**自动覆盖（那会把用户在表里改的东西抹掉）。
  *
- * 当前行为（A-29② / §264 起）：运行期默认由工具在宏之后取数并写回天气表；
+ * 当前行为（A-29②）：运行期默认由工具在宏之后取数并写回天气表；
  * 四个厂商开关与宏共用同一份配置表，四个全关时工具自身也不联网（保持宏写的那一行）。
  */
 
@@ -116,14 +116,14 @@ export function WeatherSettingsCard({ templates }: { templates: TemplateItem[] }
         }
       />
 
-      <p className="m-0 t-body">
+      <p className="mt-3 mb-0 t-body">
         运行期默认由本工具在宏之后按本期日期取数并写回「天气查询」表（免费兜底使用 Open-Meteo）；
         下面四个开关与宏读取同一份配置表。四个来源全部关闭时，本工具不联网、保持宏写的那一行；
         取不到时不会拿上一期旧值冒充本期。
       </p>
 
       {templates.length > 1 && (
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="选择汇总表">
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="选择汇总表">
           {templates.map((t) => (
             <Button
               key={t.id}
@@ -139,18 +139,18 @@ export function WeatherSettingsCard({ templates }: { templates: TemplateItem[] }
       )}
 
       {templates.length === 0 ? (
-        <p className="m-0 t-body text-muted">
+        <p className="mt-3 mb-0 t-body text-muted">
           还没有可用的汇总表：先把 .xlsm 放进模板目录并重新扫描，再回来配置天气来源。
         </p>
       ) : !snap && !busy ? (
-        <p className="m-0 t-body text-danger" role="alert">
+        <p className="mt-3 mb-0 t-body text-danger" role="alert">
           {error || '读不到这份表的配置（可能是没有配置表）'}
         </p>
       ) : null}
 
       {snap && (
         <>
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="天气来源开关">
+          <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="天气来源开关">
             {SWITCH_KEYS.map((key) => (
               <Button
                 key={key}
@@ -166,7 +166,7 @@ export function WeatherSettingsCard({ templates }: { templates: TemplateItem[] }
               </Button>
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button disabled={busy} onClick={() => setAll(true)}>
               全部开启天气 API
             </Button>
@@ -175,14 +175,14 @@ export function WeatherSettingsCard({ templates }: { templates: TemplateItem[] }
             </Button>
           </div>
           {error && (
-            <p className="m-0 t-body text-danger" role="alert">
+            <p className="mt-3 mb-0 t-body text-danger" role="alert">
               {error}
             </p>
           )}
         </>
       )}
 
-      <p className="m-0 t-caption">
+      <p className="mt-3 mb-0 t-caption">
         联网说明：软件侧天气取数默认开启，会把站点坐标与查询日期发送给天气服务（当前 Open-Meteo）；
         把四个来源全部关闭后，本工具不发起天气请求。四个开关的状态会保存到当前选中的汇总表配置表
         （与宏共享），不会改动模板数据区。

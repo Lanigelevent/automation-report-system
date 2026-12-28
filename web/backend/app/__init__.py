@@ -200,7 +200,7 @@ def create_app(store_path: Path | None = None,
         token = os.environ.get("MONITOR_API_TOKEN", "")
         if token and not _token_ok(request.cookies.get(api.TOKEN_COOKIE), token):
             bt = request.args.get("bt") or ""
-            # 【§369 · S3/F2】桌面外壳签发的引导令牌只接受**本机回环**兑换
+            # 【/F2】桌面外壳签发的引导令牌只接受**本机回环**兑换
             #   （浏览器就在本机，没有理由让局域网地址换到 cookie）。手工 `--serve`
             #   模式不设这个开关 ⇒ 局域网演示路径不受影响。
             if bt and _bootstrap_source_ok(request.remote_addr):
@@ -257,7 +257,7 @@ def _bootstrap_source_ok(remote_addr: str | None) -> bool:
     为什么做成**开关**而不是一律回环：``web/backend/run.py --host 0.0.0.0 --token``
     是文档化的局域网演示路径，那条路径必须能从别的机器打开带凭据的入口；而桌面外壳
     （令牌会被放进子进程命令行的那条路径）只服务本机浏览器 ⇒ 由**签发方**决定收紧。
-    未设开关 = 手工模式（行为与 §369 之前逐字一致）。
+    未设开关 = 手工模式（行为与之前逐字一致）。
     """
     if os.environ.get("MONITOR_BOOTSTRAP_LOOPBACK_ONLY", "") != "1":
         return True
@@ -290,7 +290,7 @@ def _consume_bootstrap(supplied: str, used: set) -> bool:
     后一个用例连第一次都 401 ⇒ 判据测不出差别）；而生产形态是**一个进程一个 app**
     ⇒ 按 app 隔离与按进程隔离**语义相同**。
 
-    【§369 · S3/F2】再加一道**到期**闸（见 :func:`_bootstrap_expired`）：外壳签发时
+    【/F2】再加一道**到期**闸（见 :func:`_bootstrap_expired`）：外壳签发时
     打上 60s 时标 ⇒ 即使令牌被同机进程从命令行读走，也只在很短窗口内可兑换。
     """
     expected = os.environ.get("MONITOR_BOOTSTRAP_TOKEN", "")

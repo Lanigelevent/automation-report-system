@@ -9,7 +9,7 @@ import sys
 import zipfile
 from typing import Any
 
-# A-16②：宏部件注册项的**净化**下沉到 `jsa_parts`（受管模块只留调用；§187 结构拆分）
+# A-16②：宏部件注册项的**净化**下沉到 `jsa_parts`（受管模块只留调用；结构拆分）
 from monitor_tool.core import jsa_parts as _jsa
 
 # 【2026-12-11 · 行数债拆分】备份创建/轮转/预运行快照已搬到 core/auto_backup.py；

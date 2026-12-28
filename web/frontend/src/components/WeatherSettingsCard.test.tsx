@@ -1,4 +1,4 @@
-// WeatherSettingsCard（§244 天气入设置页）的行为测试。
+// WeatherSettingsCard（天气入设置页）的行为测试。
 //
 // 盯的是四件"看不见就会出事"的事实：
 //   · 开关的**当前状态来自配置表读回**，不是前端自己的默认值（否则显示与实际相反）；
@@ -105,7 +105,7 @@ describe('WeatherSettingsCard · 开关状态与写入', () => {
     vi.mocked(api.templateConfig).mockRejectedValue(new Error('未找到配置表 _WeatherConfig'))
     renderWithProviders(<WeatherSettingsCard templates={templates} />)
     // 钉在**面板那块**（role=alert），而不是 toast：toast 几秒后自己消失，
-    // 且 findByText 会退回去匹配 toast ⇒ 曾量出「摘掉面板报错仍然绿」的假承重（§245 变异 M5）。
+    // 且 findByText 会退回去匹配 toast ⇒ 曾量出「摘掉面板报错仍然绿」的假承重（变异 M5）。
     const box = await screen.findByRole('alert')
     expect(box.textContent).toContain('未找到配置表')
     // 失败后「重新读取」必须仍可点（此前 disabled={busy || !snap} 把它永久锁死）

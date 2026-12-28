@@ -459,7 +459,7 @@ export function App() {
     } catch (err) {
       toast.show(errorMessage(err), 'error')
     }
-    // 【§383 · FE-1】依赖里**不列** `data.settings`：函数体只经 `runParamsPayload`（其自身
+    // 【FE-1】依赖里**不列** `data.settings`：函数体只经 `runParamsPayload`（其自身
     //   依赖 `data.settings?.runParams`）间接读它 ⇒ 已由 `runParamsPayload` 传递。多列一项会让
     //   本 callback 在 settings 的**任何**字段变化时重建（外观/引导偏好也算）⇒ 下游 memo 白失效。
   }, [data.engine, data.templates, dismissOnboarding, go, toast, shared, runParamsPayload])
@@ -524,7 +524,7 @@ export function App() {
   }, [createFrom, toast])
 
   /**
-   * 「重跑某一期」（2026-10-24 · §96）。
+   * 「重跑某一期」（2026-10-24）。
    *
    * 语义（与后端 `core/rerun_period.py` 同源，界面不另编一套）：回到**该期之前**的状态，
    * 把该期**及其后续期次**整段重跑（期与期之间是增量依赖链）⇒ 该期之前的数据不变。

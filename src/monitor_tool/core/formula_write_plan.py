@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """生产侧：`MF_FixRateFormula` 的**写入计划**（纯函数，不碰 COM、不写文件）。
 
-定位（2026-11-09 §292 · P1）
+定位（2026-11-09）
 ----------------------------
 这是全仓**唯一**的计划生成实现。`tools/_p1_write_plan.py` 只提供 openpyxl 快照
 与便利入口，判据 `tools/_verify_p1_write_plan.py` 与表内**宏产物**逐格对账、
@@ -16,12 +16,12 @@
   ⚠ 只允许用它读「本次时间 / 本次X」这类**结构元数据**来反解轮次与 OFFSET 基准列，
   **绝不读待写目标格再回写**（那是自读自比，会让判据恒真）。
 
-行范围（§291）
+行范围
 --------------
 ``strict=True``（默认）复刻宏的 ``headerRows`` 循环：``hr===1`` 用
 ``Cells(Rows.Count, prof.pointIdCol).End(xlUp)`` 定末行，其余按 ``prof.blocks``
 的 ``[firstRow, lastRow]``；结构画像来自生产同源的 ``detect_sheet``。
-``strict=False`` 是 §290 的宽口径，**只作诊断对照**，会多写宏不碰的历史残留格。
+``strict=False`` 是宽口径，**只作诊断对照**，会多写宏不碰的历史残留格。
 """
 from __future__ import annotations
 
@@ -173,7 +173,7 @@ def headers_of(snap: SheetSnapshot) -> dict[str, int]:
 
 
 def wide_last_row(snap: SheetSnapshot, hdr: dict[str, int]) -> int:
-    """§290 宽口径末行（**仅诊断对照**）：点号候选 = 表头匹配 + 首两列。"""
+    """宽口径末行（**仅诊断对照**）：点号候选 = 表头匹配 + 首两列。"""
     cand = sorted({c for h, c in hdr.items() if h in PID_TITLES} | {1, 2})
     for r in range(snap.max_row, 1, -1):
         if any(not _empty(snap.value(r, c)) for c in cand):

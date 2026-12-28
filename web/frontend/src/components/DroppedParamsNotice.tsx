@@ -1,5 +1,5 @@
 /**
- * 值级丢弃留痕的显式展示（§234 · A-22 后半从 `pages/TaskDetail.tsx` 平移，内容一字未改）。
+ * 值级丢弃留痕的显式展示（后半从 `pages/TaskDetail.tsx` 平移，内容一字未改）。
  */
 import { Card, Chip, SectionHead } from './ui'
 import type { DroppedParam } from '../types'

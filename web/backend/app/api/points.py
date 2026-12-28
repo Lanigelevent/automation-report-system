@@ -197,7 +197,7 @@ def template_points_save(template_id: str):
                 bad_items.append("%s/%s 的 %s 不是数字（%r）" % (sheet, pid, js_key, v))
                 break
             # 🔴 JSON 可带 NaN/Infinity/1e999（Python json 默认接受），float() 不抛异常
-            # ⇒ 入口就拒（§385）：报警线=nan 会让位移>nan 恒 False ⇒ 超限静默漏检。
+            # ⇒ 入口就拒：报警线=nan 会让位移>nan 恒 False ⇒ 超限静默漏检。
             # 与 core 的 isfinite 纵深：这里报字段名，那里兜所有调用方。
             if not math.isfinite(f):
                 bad_items.append("%s/%s 的 %s 必须是有限数（%r）" % (sheet, pid, js_key, v))

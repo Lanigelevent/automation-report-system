@@ -46,7 +46,7 @@ from monitor_tool.core.constants import (
     MACRO_DEFAULT,
 )
 
-# 【§320】指纹读取层下沉到 template_fingerprint（单表级纯读取，不依赖 _iter_sheets）。
+# 指纹读取层下沉到 template_fingerprint（单表级纯读取，不依赖 _iter_sheets）。
 # 这里按**模块名**重新绑定这些名字：既让 __all__ / 测试的 `tr._config_hits` 仍可用，
 # 也让 patch 语义不变（既有多条判据依赖这一点）。
 from monitor_tool.core.template_fingerprint import (
@@ -143,7 +143,7 @@ def _is_weather_sheet(ws: Any) -> bool:
 _CONFIG_KNOWN = frozenset({CONFIG_SHEET})
 _WEATHER_KNOWN = frozenset({_WEATHER_FALLBACK})
 
-#: 【§318】「调用方没传」哨兵 —— **必须**与 ``None`` 区分开。``None`` 在这几个探测
+#: 「调用方没传」哨兵 —— **必须**与 ``None`` 区分开。``None`` 在这几个探测
 #: 函数的入参语义里是「已探测过、结论是没有」，若与「没传」共用 ``None``，就会对着
 #: 「模板没有天气表」这个常见形态白跑几遍全表枚举（read_only 工作簿每遍重解析 XML）。
 _UNSET: Any = object()
@@ -162,7 +162,7 @@ def _score_all(wb: Any, scorer) -> list[tuple[str, int]]:
 
 def score_sheets(wb: Any,
                  failed_out: list[str] | None = None) -> dict[str, list[tuple[str, int]]]:
-    """一次枚举给所有表**同时**打两类指纹分（§316）。
+    """一次枚举给所有表**同时**打两类指纹分。
 
     此前 ``detect_config_sheet`` + ``recognition_warnings`` 会把同一工作簿
     全表枚举/打分 3 遍（config 2 + weather 1），config_io 读/存配置各付一次。
@@ -173,7 +173,7 @@ def score_sheets(wb: Any,
     ⚠ **不缓存 wb**：分数只是本次调用的快照，工作簿在 WPS 里是可变的；
     复用窗口由调用方在一次读/存动作内自行决定，绝不跨请求持有。
 
-    ``failed_out`` 可选（§337）：本函数为保住「一张表读不出来不连累整本」而逐表吞
+    ``failed_out`` 可选：本函数为保住「一张表读不出来不连累整本」而逐表吞
     异常记 0，但**「读不出来」与「命中 0」是两件事**。调用方若要把快照交给
     ``detect_data_sheets(scores=...)`` 省掉一次全表实算，就必须同时知道哪些表没读成，
     否则它们会被当成普通数据表（「没验」被渲染成「满足」）。传 list 进来即按表序
@@ -295,12 +295,12 @@ def detect_data_sheets(wb: Any,
     「配置表副本」），也按内容指纹排除，避免误当作监测数据表写入。与宏侧
     MF_IsAuxSheet 行为对齐。
 
-    ⚠ 【§318】``_UNSET`` 与 ``None`` 是**两种意思**，不可混用：``None`` = 调用方
+    ⚠ ``_UNSET`` 与 ``None`` 是**两种意思**，不可混用：``None`` = 调用方
     已探测过、结论是「没有」⇒ **不得再探测一遍**；只有不传（``_UNSET``）才自行探测。
     此前两者共用 ``None`` ⇒「模板没有天气表」这个常见形态会白跑 3 遍全表枚举
     （read_only 工作簿每遍都要重新解析该表 XML，实测单次 ``_config_hits`` ≈44ms）。
 
-    ⚠ 【§337】``scores`` / ``failed`` 可选：调用方若已跑过 :func:`score_sheets`，
+    ⚠ ``scores`` / ``failed`` 可选：调用方若已跑过 :func:`score_sheets`，
     把快照与「打分失败的表名」一起传进来即可省掉**一次全表实算**（实测 10 表真模板
     占 _read_recognition 全程 48%、≈303ms）。语义**必须**逐字保住：``failed`` 里的表
     仍要**抛错**而不是当普通数据表 —— 否则「读不出来」会被渲染成「这是一张正常数据表」

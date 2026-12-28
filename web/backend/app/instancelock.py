@@ -102,7 +102,7 @@ def acquire(data_dir) -> None:
     except FileExistsError:
         pass                                    # → 落到 ② 判定陈旧/存活
     else:
-        # ⚠【§123 轮 P1-6 修复】原实现「``with os.fdopen(...)`` + ``except: unlink``」在
+        # ⚠【修复】原实现「``with os.fdopen(...)`` + ``except: unlink``」在
         # Windows 上**清不掉**：``os.fdopen`` 失败时句柄仍归我们，而带着打开的句柄删文件
         # 是 sharing violation（实测 ``PermissionError`` / winerror 32）⇒ 下面那个
         # ``except OSError: pass`` 把它静默吞掉 ⇒ 盘上照样留下「O_EXCL 已建、内容为空」

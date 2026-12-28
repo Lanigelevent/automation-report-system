@@ -5,7 +5,7 @@ Python 侧不另做转换层）；任何异常都回结构化 JSON。monkeypatch
 ``_open_folder`` 是唯一有外部副作用的 seam，契约测试按 ``app.api.common._open_folder``
 打桩；参数归一的 patch 接缝在 ``app.params``（见下）。
 
-【2026-10-30 · W2-3 · §144】参数归一（``_clean_run_params`` / ``_clean_random_params``
+【2026-10-30 · W2-3】参数归一（``_clean_run_params`` / ``_clean_random_params``
 / ``BadRandomParams`` / 两个 token 映射）已**纯搬移**到 ``app/params.py``
 （领域逻辑不该长在 API 层：服务层要用它，却只能反向 import ⇒ 分层倒置）。
 本模块保留**同名再导出** ⇒ 既有导入方式（含 ``from app.api import _clean_run_params``）

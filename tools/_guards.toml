@@ -966,8 +966,10 @@ grade = "A"
 # 2026-09-18 新增（UAT 方向②：界面真点击）：`_verify_ui_web.py` 验的是**静态**的
 # 「元素在不在、够不够大、对比度够不够」；本闸门验**交互的因果** ——
 # 点下去之后路由/宽度/存储/后端数据是否真的变了（hook fetch/input.click/onerror 才证伪"点了没反应"）。
-# ⚠ 必须用 venv 解释器跑（系统 py -3 没装 pywebview）：
-# PYTHONPATH= web/backend/.venv/Scripts/python.exe tools/_verify_ui_interactions.py --base http://127.0.0.1:8790
+# ⚠ 必须用 venv 解释器跑（系统 py -3 没装 pywebview）；默认自起隔离演示后端并清空演示批次
+# （I4 需要真实空数据态；不碰真实 data/）：
+# PYTHONPATH= web/backend/.venv/Scripts/python.exe tools/_verify_ui_interactions.py
+# 可选复用既有空数据后端：... --base http://127.0.0.1:8790
 [[guard]]
 id = "_verify_ui_interactions"
 path = "tools/_verify_ui_interactions.py"

@@ -1,6 +1,6 @@
 """任务域：列表/创建/详情/取消/SSE 进度流/产物下载。
 
-【2026-10-30 · W2-3 · §144 服务层正式化】创建任务的**领域编排**已下沉到
+【2026-10-30 · W2-3 · 服务层正式化】创建任务的**领域编排**已下沉到
 ``app/services/tasks.py``（校验顺序 / 文案 / 状态码逐字未动）；本模块只留
 HTTP 形状：解析请求体 → 调服务 → 把 ``TaskCreateError.status`` 映射成状态码，
 成功回 202（受理时的资源快照）。
@@ -88,7 +88,7 @@ def cancel_task(task_id: str):
     return _ok({"cancelled": True, "taskId": task_id})
 
 
-# 【2026-10-30 · §144】`_SPREADSHEET_EXTS` 随创建编排一并下沉到
+# 【2026-10-30】`_SPREADSHEET_EXTS` 随创建编排一并下沉到
 # ``app/services/tasks.py``；本别名保留是因为契约测试直接引用它。
 #
 # 【P1-3 修复】演练（simulated）模式的任务并发上限。真实 WPS 模式硬编码为 1

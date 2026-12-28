@@ -570,7 +570,7 @@ describe('ImportData · 模板自动选中', () => {
 // 为什么用真定时器而不是 vi.useFakeTimers：userEvent 与假定时器组合在本档会
 // 直接挂死（实测 5s 超时）。而真定时器下这三条用例**不会 flaky-red**：核心那条
 // 无论 400ms 内还是恰好越过窗口，PATCH 都必然带着新值发出（只是判定来源不同）。
-// ⚠ **2026-11-16 §339 更正**：上面那句「不会 flaky-red」被 CI 实测**否证**了 ——
+// ⚠ **2026-11-16 更正**：上面那句「不会 flaky-red」被 CI 实测**否证**了 ——
 // run 2859 的「去抖窗口正常到期后再卸载」报 `expected 1, got 2`，本机单跑三次全绿。
 // 追下去不是测试问题而是产品竞态（详见下面第四条用例的说明），修在
 // `ImportData.tsx::save`（提交即清 dirty）+ cleanup。**结论要写准**：
@@ -636,7 +636,7 @@ describe('ImportData · 参数保存（卸载补发，S8）', () => {
     expect(mocked.patchSettings).toHaveBeenCalledTimes(1)
   })
 
-  // §339：上面那条用例在 CI（run 2859 · gate-frontend）上真红过一次
+  // 上面那条用例在 CI（run 2859 · gate-frontend）上真红过一次
   // （expected 1, got 2），本机单跑三次全绿 ⇒ 时序敏感。追下去发现**不是测试问题，
   // 是产品代码的竞态**，两个后果：
   //   ① 补发重复：PATCH 已发出但 promise 未 resolve 时卸载 ⇒ dirty 仍为真 ⇒ 补发第二次；
@@ -745,7 +745,7 @@ describe('ImportData · 配置卡折叠语义（ConfigPanel）', () => {
     expect(screen.getByLabelText(MACRO_LABEL)).toBeTruthy()
   })
 
-  // 【§336d · D】折叠头的**结构**：窄屏必须能变成「标题独占一行 / 摘要+展开在下一行」。
+  // 折叠头的**结构**：窄屏必须能变成「标题独占一行 / 摘要+展开在下一行」。
   // 为什么这条值得钉：原写法把「标题 + 摘要 + 展开」塞进同一条 `justify-between` 横排，
   // 窄屏（390px）可用宽 338px、标题本身 264px ⇒ 末字「数」单独成行（实测证据
   // `logs/narrow-evidence/before/import.narrow.png`）。而**单测环境是 jsdom、不做排版**，
@@ -832,7 +832,7 @@ describe('ImportData · 上传与批次操作', () => {
     await waitFor(() => expect(screen.getByText('删除这个数据批次？')).toBeTruthy())
     expect(mocked.batchDeleteDatasets).not.toHaveBeenCalled()
 
-    // §233：行内「删除」的名字带批次名，确认框里那个仍是纯「删除」 ⇒ 按 dialog 取，别再靠"最后一个"
+    // 行内「删除」的名字带批次名，确认框里那个仍是纯「删除」 ⇒ 按 dialog 取，别再靠"最后一个"
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: '删除' }))
 

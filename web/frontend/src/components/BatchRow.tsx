@@ -5,7 +5,7 @@
  * 列表行是其中重复度最高、耦合最低的一块。抽取只做 **JSX 平移**、不改写结构，
  * 故 DOM 逐字不变；父级只负责提供数据与回调。
  *
- * 【§233 · 台账 A-19】行内四个动作的**可访问名带上行标识**（`aria-label={...：批次名}`）：
+ * 行内四个动作的**可访问名带上行标识**（`aria-label={...：批次名}`）：
  * 元素本来就能 Tab 到（J4-1 已证），缺的是**可辨识性** —— 读屏用户连按 Tab 只会听到
  * 「校验、校验、校验」。可见文本保持不变（视觉无误），只补无障碍名。
  */
@@ -85,7 +85,7 @@ export function BatchRow({
         ) : null}
         {/* 删除与「校验 / 生成报表 / 列映射」之间加一条竖分隔：这几颗按钮本来就
             紧挨着（row-act 的 gap-3），危险操作与主操作在视觉上没有边界，误点成本高
-            （§334 审查）。分隔线只做分组，不改变命中区大小。 */}
+            （审查）。分隔线只做分组，不改变命中区大小。 */}
         <span aria-hidden className="mx-0.5 hidden h-4 w-px shrink-0 bg-linesoft md:block" />
         <Button variant="ghost" disabled={deleting} aria-label={`删除：${d.name}`}
                 onClick={() => onDelete(d)}>

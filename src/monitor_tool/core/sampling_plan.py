@@ -47,7 +47,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-# 列号→列字母：§128 · N2 收敛到 `core/column_ref.py`（单一事实源，本模块只转发）。
+# 列号→列字母：收敛到 `core/column_ref.py`（单一事实源，本模块只转发）。
 from monitor_tool.core.column_ref import col_letter as _col_letters
 from monitor_tool.core.sampling import (
     CorrectionInfo,
@@ -191,9 +191,9 @@ def plan_sampling_column(read_formula: ReadFormula, read_value: ReadValue,
         if not (isinstance(raw, str) and raw.startswith("=")):
             continue
         raw = re.sub(r"MOD\(ABS\(SIN\(\(\d+\+ROW\(\)\*13\+COLUMN\(\)\*7\)\*0\.7391\)\*10000\),1\)",
-                     "RAND()", raw)        # §294 归一须先于 RAND 判断（种子化式里没有 RAND）
+                     "RAND()", raw)        # 归一须先于 RAND 判断（种子化式里没有 RAND）
         if overrides is not None:
-            raw = overrides.apply(sheet, r, raw)[0]   # §295 逐测点参数（只用于求值）
+            raw = overrides.apply(sheet, r, raw)[0]   # 逐测点参数（只用于求值）
         if "RAND" not in raw.upper():
             continue                       # 不是抽样格（派生式/其它公式）
         coord = cell_ref(r, target_column)
@@ -270,9 +270,9 @@ _UNSET: Any = object()
 
 def _effective_data_rows(ws: Any, nrow: int, target_column: int,
                          col_cache: dict) -> set[int] | None:
-    """**有效数据行**集合（§329）：挡住「幻影 UsedRange」里带 RAND 公式的空白行。
+    """**有效数据行**集合：挡住「幻影 UsedRange」里带 RAND 公式的空白行。
 
-    判据按语义、不按列字母（§327/§328 已连踩多次「验证对象选错 = 结论错」）：
+    判据按语义、不按列字母（已连踩多次「验证对象选错 = 结论错」）：
       · 点号候选列 = 1 / 2（本仓 10 张真模板里，8 张点号在 col1，
         墙顶水平位移与立柱水平位移在 col2，col1 是空或方向标签）；
       · **新列左邻** = `target_column - 1`，即上一期日期列（新列插在日期矩阵
@@ -301,7 +301,7 @@ def _effective_data_rows(ws: Any, nrow: int, target_column: int,
             v = snap.get(r)
             if v is None or v == "":
                 continue
-            # 方向标签行（"南北方向"/"东西方向"）**不是数据行**（§291 同款口径）：
+            # 方向标签行（"南北方向"/"东西方向"）**不是数据行**（同款口径）：
             # 双块表用它分块，若把它当有效行会让过滤集合只剩这一行 ⇒ 反而漏写全部数据行。
             if isinstance(v, str) and "方向" in v:
                 continue
@@ -378,7 +378,7 @@ def plan_from_com(ws: Any, sheet: str, *,
                 return None
         return cache.get(row)
 
-    # [PHANTOM-ROW-GUARD] §329：幻影 UsedRange 的空行也带 RAND 公式，
+    # [PHANTOM-ROW-GUARD] 幻影 UsedRange 的空行也带 RAND 公式，
     # 不过滤就会往空白行写值（墙身测斜真机实测 877 行 / 新列 942 格）。
     # 过滤失败一律 fail-open（见 _effective_data_rows），不丢真数据。
     data_rows = _effective_data_rows(ws, nrow, int(target_column), col_cache)

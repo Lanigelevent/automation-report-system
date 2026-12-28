@@ -278,7 +278,7 @@ html.low-motion { --stagger: 0ms; }
   .page-header { @apply flex flex-col gap-4 md:flex-row md:items-end md:justify-between; }
   .page-header-main { @apply flex min-w-0 flex-col gap-1.5; }
   .page-eyebrow { @apply m-0 text-xs font-medium tracking-[.02em] text-muted; line-height: var(--lh-caption); }
-  .page-title { @apply m-0 text-[32px] font-semibold leading-[1.18] tracking-[-.035em] md:text-[38px]; }
+  .page-title { @apply m-0 text-[32px] font-semibold leading-[1.3] tracking-[-.035em] md:text-[38px]; }
   .page-description { @apply m-0 max-w-[66ch] text-[15px] leading-relaxed text-muted; }
   .page-header-actions { @apply flex shrink-0 flex-wrap items-center gap-2 md:justify-end; }
   .page-enter { animation: pageEnter 420ms cubic-bezier(.22, 1, .36, 1) both; }
@@ -324,7 +324,7 @@ html.low-motion { --stagger: 0ms; }
 
 
   /* ---------------------------------------------------------------------- */
-  /* §270 交互分层与视觉节奏（只改间距/层级，不改任何 --c-* 值）                */
+  /*  交互分层与视觉节奏（只改间距/层级，不改任何 --c-* 值）                */
   /*   · 主路径一眼可见 → 低频操作退到第二行并降级                              */
   /*   · 页面副标题限宽，避免长句横跨整屏；空状态/上传区收紧留白                */
   /*   · 命中区仍 >= 24px：action-secondary 的按钮 py-2 + text-xs = 34px       */
@@ -335,7 +335,7 @@ html.low-motion { --stagger: 0ms; }
   .action-secondary { @apply flex flex-wrap items-center gap-2; }
   .action-secondary .btn { @apply min-h-9 px-3.5 py-2 text-[13px]; }
   .card-compact { @apply p-5; }
-  /* §270 高级设置二级菜单：summary 命中区 >= 24px，展开指示用原生 marker */
+  /*  高级设置二级菜单：summary 命中区 >= 24px，展开指示用原生 marker */
   .adv-group { @apply rounded-3 bg-surface shadow-[inset_0_0_0_1px_rgb(var(--c-line))]; }
   .adv-summary {
     @apply flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-5 py-3.5;
@@ -717,7 +717,7 @@ html.low-motion { --stagger: 0ms; }
   .toast-item .text-warn { color: rgb(var(--c-warn-on-dark)); }
   .toast-item .text-danger { color: rgb(var(--c-danger-on-dark)); }
 
-  /* 【§386】多行报错变体：后端整批拒绝最多 20 行，胶囊装不下（会撑成横跨屏幕的
+  /* 多行报错变体：后端整批拒绝最多 20 行，胶囊装不下（会撑成横跨屏幕的
      巨大药丸、把"哪一条错了"糊成一片）。这里换成块状气泡：左对齐、保留换行、
      限宽可读、圆角收敛（不再是 rounded-full 的半圆端）。
      ⚠ border-radius 直接写 px 而不靠 @apply 覆盖：`rounded-full` 来自 .toast-item，

@@ -793,7 +793,7 @@ class Store:
     def update_datasets_bulk(self, patches: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
         """批量改写数据批次记录，**只落盘一次**，返回被改记录的快照（顺序同原表）。
 
-        【§313 · 与 ``delete_datasets`` 同口径】``uploads/prune`` 这类维护动作会给
+        【与 ``delete_datasets`` 同口径】``uploads/prune`` 这类维护动作会给
         N 条记录写同一个字段；逐条调 ``update_dataset`` 会让每条都触发一次
         ``_flush()``（全库 ``json.dumps`` + ``os.replace`` + 读缓存失效），成本随
         N 线性放大。这里在锁内一次性应用全部 patch，末尾只落盘一次。

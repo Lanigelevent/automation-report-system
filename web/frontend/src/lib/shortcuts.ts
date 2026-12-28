@@ -169,7 +169,7 @@ export function isTypingTarget(target: EventTarget | null): boolean {
 export function matchesShortcut(keys: string, e: KeyboardEvent): boolean {
   if (e.isComposing || e.repeat) return false
   const p = parseShortcut(keys)
-  // 【§392 修真实缺陷】平台键判据必须是「**显式声明了什么**」而不是「只认 mod」。
+  // 【修真实缺陷】平台键判据必须是「**显式声明了什么**」而不是「只认 mod」。
   //
   // 旧实现 `if (p.mod !== (e.ctrlKey || e.metaKey)) return false` 有个致命边角：
   //   `mod` 在按下 Ctrl/⌘ 时恒为 true，而写 `ctrl+k` / `meta+k` 时 `p.mod` 是 false
@@ -211,7 +211,7 @@ export function formatShortcut(keys: string): string {
   if (p.meta && !p.mod) parts.push('⌘')
   if (p.alt) parts.push(mac ? '⌥' : 'Alt')
   if (p.shift) parts.push('Shift')
-  // §392：`parseShortcut` 会把整串转小写 ⇒ 多字符主键（F5 / Enter）此前原样输出成
+  // `parseShortcut` 会把整串转小写 ⇒ 多字符主键（F5 / Enter）此前原样输出成
   // "Ctrl + f5"。功能键与单字符主键都该大写；纯单词键（enter/space）保持原样。
   const key = p.key === ' '
     ? 'Space'

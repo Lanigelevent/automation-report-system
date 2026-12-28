@@ -74,7 +74,7 @@ def _lim_step(value: str) -> str | None:
     第二实参的 `1` 是"向上取整倍数"，**不是步长** —— 报它就把用户指向了错误的数字。
     现代写法 `CEILING(_xlpm.excess_mm,_xlpm.CorrectionStep_mm)`：步长位引用参数 ⇒ 正常。
 
-    【§496 修正】判"步长位已参数化"只能看**步长位本身**（第二实参），不能看整段 body。
+    【修正】判"步长位已参数化"只能看**步长位本身**（第二实参），不能看整段 body。
     旧实现写成"body 里出现 `_xlpm.CorrectionStep` 就放过"，于是两族**半改形态被静默放过**：
     `CEILING((ABS(x)-9.6)/0.5,_xlpm.CorrectionStep_mm)`（第二实参接了参数、除数仍写死）与
     `CEILING(_xlpm.CorrectionStep_mm*2,0.5)`（参数在上限位、步长位仍是裸数）。
