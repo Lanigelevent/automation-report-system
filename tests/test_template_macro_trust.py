@@ -29,7 +29,7 @@ import re
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
-_RC = _ROOT / "src" / "monitor_tool" / "core" / "run_core.py"
+_RC = _ROOT / "src" / "monitor_tool" / "core" / "run_core_context.py"
 # 【§103 行数债轮 · 2026-10-24】会话生命周期搬到 core/run_session.py ⇒ 两处
 #   ``open_workbook`` **调用点**（模板/日报表）随之离开 run_core 本体。
 #   ⚠ 本守卫是「读源码文本」型结构断言 ⇒ **只扫 run_core 会假红**（字面不在那儿了）；
@@ -110,10 +110,11 @@ def test_update_links_stays_disabled_for_both():
 def test_security_level_is_restored_after_open():
     """打开后必须恢复原值（不得把进程级安全级永久改掉）。"""
     src = _code_only(_src())
-    m = re.search(r"def open_workbook\(self.*?\n\n", src, re.S)
+    m = re.search(r"def open_workbook\(self.*?(?=\n    def |\nclass |\Z)", src, re.S)
     body = m.group(0) if m else ""
-    assert "finally:" in body and re.search(r"finally:\s*\n\s*_set_automation_security\(app,\s*prev\)",
-                                           body), \
+    assert "finally:" in body and re.search(
+        r"finally:\s*\n\s*(?:[A-Za-z_][A-Za-z0-9_]*(?:\(\))?\.)*_set_automation_security\(app,\s*prev\)",
+        body), \
         "必须在 finally 里恢复原 AutomationSecurity"
 
 

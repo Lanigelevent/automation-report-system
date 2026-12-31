@@ -401,7 +401,8 @@ BUDGETS = {
     os.path.join("src", "monitor_tool", "core", "config_validate.py"): 326,  # 2026-11-16 287⇒311（+24）⇒**322**（+11：真机双限差套件抓出的口径修正——限差 >=0（0 合法，E2E 用它验证全夹）、步长 >0，拆成 _limit_tokens/_step_tokens 两口径并写明为何不能照抄逐点路径的 >0；加一条判据钉住「限差=0 合法」。原始需求在 code-review-param-integrity-2026-10-17.md 第2项）：表级限差/步长值域校验（_positive_tokens 从 _KIND_PARAMS 的 label 取「限差/步长」token，CorrectionStep=0 ⇒ CEILING(x,0)=0 静默失效、MaxDeviation<0 ⇒ 整表拉向 0）；口径与逐点 point_params._check_spec 严格 >0 一致，判据见 tests/test_run_core_pure.py 两条，变异实证注入去校验判红、还原复绿
     os.path.join("src", "monitor_tool", "core", "constants.py"): 356,
     os.path.join("src", "monitor_tool", "core", "dual_track.py"): 420,
-    os.path.join("src", "monitor_tool", "core", "limit_judge.py"): 787,
+    os.path.join("src", "monitor_tool", "core", "limit_judge.py"): 494,   # 2026-12-30 A4b：公式解析抽到 limit_parse.py（787⇒494）
+    os.path.join("src", "monitor_tool", "core", "limit_parse.py"): 308,   # A4b 新登记（LimitSpec/parse_limit_spec 纯搬移）
     # §294 新建（自动发现规则：≥250 行必须登记）：限差夹取 + 运行前校验 + 留痕
     os.path.join("src", "monitor_tool", "core", "limit_apply.py"): 322,
     # §295 新建（自动发现规则）：逐测点参数（识别 / CSV 往返 / 配错即拒 / 行号漂移核对）
@@ -419,18 +420,27 @@ BUDGETS = {
     os.path.join("web", "backend", "app", "api", "points.py"): 250,
     # 【2026-12-11 · F1-2/F1-4/行数债拆】604⇒**514**（-90）：备份创建/轮转/预运行快照整体
     #   搬到 `core/auto_backup.py`（只搬不改），本模块只留再导出 ⇒ 棘轮**调小**锁住瘦身。
-    os.path.join("src", "monitor_tool", "core", "macro_patch.py"): 514,
-    os.path.join("src", "monitor_tool", "core", "module_autofill.py"): 849,
-    os.path.join("src", "monitor_tool", "core", "random_inject.py"): 1323,  # 2026-11-16 1301⇒**1322**（+21）：参数写回跟随每表开关（产品拍板）——_plan_random_writes/_from_disk/write_in_session 各加可选 sheet_values；关掉的表不写、未登记表按 on（与 run_session 的 get(n,True) 同口径）；不传时**连参数都不出现**（兼容 11 处旧 lambda 桩）+ 判据 4 条，变异实证注入去过滤判红、还原复绿
+    os.path.join("src", "monitor_tool", "core", "macro_patch.py"): 473,
+    os.path.join("src", "monitor_tool", "core", "module_autofill.py"): 491,   # 2026-12-30 A4b：内容指纹/XML 读取 helper 抽到 weather_sheet_probe.py（849⇒679）
+    os.path.join("src", "monitor_tool", "core", "weather_sheet_probe.py"): 199,
+    os.path.join("src", "monitor_tool", "core", "autofill_xml.py"): 210,   # 2026-12-31 A4f 新登记（XML 写回/改名）   # A4b 新登记（纯搬移）
+    os.path.join("src", "monitor_tool", "core", "random_inject.py"): 308,   # 2026-12-30 A4c：值域/输入归一/块参数健全性抽到 random_param_domain.py（1323⇒971）
+    os.path.join("src", "monitor_tool", "core", "random_inject_detect.py"): 334,   # 2026-12-31 A4t 新登记（识别层）
+    os.path.join("src", "monitor_tool", "core", "random_inject_plan.py"): 409,   # 2026-12-31 A4t 新登记（计划层）
+    os.path.join("src", "monitor_tool", "core", "random_param_domain.py"): 406,   # A4c 新登记（值域四层函数 + 读路径降级闸门）  # 2026-11-16 1301⇒**1322**（+21）：参数写回跟随每表开关（产品拍板）——_plan_random_writes/_from_disk/write_in_session 各加可选 sheet_values；关掉的表不写、未登记表按 on（与 run_session 的 get(n,True) 同口径）；不传时**连参数都不出现**（兼容 11 处旧 lambda 桩）+ 判据 4 条，变异实证注入去过滤判红、还原复绿
     # 【2026-12-11 · F1-1′】662⇒**677**（+15）：对账新增「推进量」维度必需的三个接点
     #   （pre_last_date / not_advanced 字段、ok、参数、组装调用）。采集/口径/文案已分别拆到
     #   `readback_pre.py` / `readback_advance.py`；剩余净增是字段与接线本身。实施计划步骤 12。
-    os.path.join("src", "monitor_tool", "core", "readback.py"): 677,
+    os.path.join("src", "monitor_tool", "core", "readback.py"): 498,
+    os.path.join("src", "monitor_tool", "core", "readback_models.py"): 202,   # 2026-12-31 A4g 新登记（表头解析/报告模型）
     os.path.join("src", "monitor_tool", "core", "rerun_period.py"): 463,
     # 2026-12-25 目标轮 1143⇒1176（+33）：开簿前宏重打遇占用跳过 + 自动填充前模板已在 WPS 打开跳过 + start_app 后异常统一 _wind_down 清理（接线与注释）
     # 2026-12-27 1177⇒1252（+75）：竞品探测收紧为核对 LocalServer32 真实 EXCEL.EXE 路径
     #   （拒 WPS 抢注 Excel.Application 指向 et.exe）；纯注册表读取、无新依赖/无新模块。
-    os.path.join("src", "monitor_tool", "core", "run_core.py"): 1246,   # 【A-37 · WP-07（2026-12-28）】拆分 run_core（406→~120 行，7 个 helper）：净 -10 行（重排注释），预算随实测下调 1252⇒1242   # 【2026-12-11 · F1-1′】1133⇒1143（+10）：宏前日期值基线的一处接线（ctx 槽位 + 采集调用 + import）；采集本体在 readback_pre.py。 # §257 1118⇒1122：装配处多传一个注入回调 + 注释（A-29② 接线；数字取守卫打印的实测）；2026-11-16 1122⇒**1133**（+11）：_inject_random_values 两处调用按条件传 sheet_values（关掉的表不写随机参数，口径与 _readback_target_names 一致）+ 注释
+    os.path.join("src", "monitor_tool", "core", "run_core.py"): 493,   # 【A-37 · WP-07（2026-12-28）】拆分 run_core（406→~120 行，7 个 helper）：净 -10 行（重排注释），预算随实测下调 1252⇒1242   # 【2026-12-11 · F1-1′】1133⇒1143（+10）：宏前日期值基线的一处接线（ctx 槽位 + 采集调用 + import）；采集本体在 readback_pre.py。 # §257 1118⇒1122：装配处多传一个注入回调 + 注释（A-29② 接线；数字取守卫打印的实测）；2026-11-16 1122⇒**1133**（+11）：_inject_random_values 两处调用按条件传 sheet_values（关掉的表不写随机参数，口径与 _readback_target_names 一致）+ 注释
+    os.path.join("src", "monitor_tool", "core", "run_core_env.py"): 274,   # 2026-12-31 A4x 新登记（环境/注册表探测）
+    os.path.join("src", "monitor_tool", "core", "run_core_context.py"): 391,   # 2026-12-31 A4x 新登记（RunHooks/_RunContext）
+    os.path.join("src", "monitor_tool", "core", "run_core_prep.py"): 457,   # 2026-12-31 A4x 新登记（运行前准备）
     # 【§297 413 ⇒ 309】把 `summary_lines()` 整体拆到 `core/run_result_summary.py`
     #   （U-1 需要加「PDF 路径逐行进摘要」；摘要是只读展示逻辑，与数据契约无耦合）。
     #   ⇒ 模块回到 309，预算**顶格锁到实测**。
@@ -446,19 +456,24 @@ BUDGETS = {
     # 【2026-12-11 · F1-5′】549⇒**561**（+12）：逐轮预运行/中间落盘两条备份失败告警进
     #   `backup_warnings`（与单趟同口径；print 通道保留）。实施计划步骤 8。
     # 2026-12-25 目标轮 561⇒590（+29）：逐轮非超时异常转 fatal_err + 中间落盘前后恢复/还原 SILENT_MODE（接线与注释）
-    os.path.join("src", "monitor_tool", "core", "run_rounds.py"): 591,
-    os.path.join("src", "monitor_tool", "core", "run_session.py"): 1118,  # 【A-37 · WP-07（2026-12-28）】_prepare_execution（205 行）拆 3 个 helper：+17 行（helper docstring/return），预算顶格重标 1101⇒1118  # 【2026-12-11 · F1-5′/F1-1′】1093⇒1100（+7）：备份失败进 backup_warnings(2)+对账传 pre_last_dates(1)+import(1)+注释(3)。 # §300 1069→1084（+15）：A 档 1 import + 3 打点；C2 助手与 4 处接线；ruff I001 排序 +1；§317 1084→1088（+4 = 1 import + 1 取分 + 2 注释）：_prepare_execution 内同一工作簿原被全表枚举 6 遍（S5 三遍 + S5d build_view 三遍），改为一份 score_sheets 快照跨 S5/S5d 复用 ⇒ 6 遍降 2 遍；判据见 tests/test_template_recog_bulk.py 的 prepare_chain 用例。⚠ 加代码前已尽量压注释（首版 +6），若后续还要在此模块加分叉，应先做结构拆分而不是再上调；§337 1088⇒**1093**（+5）：S5 取分时一并收集 `_scores_failed`（1 行）+ build_view 传 `failed`（1 行）+ 3 行注释，与 template_recog 同批省掉 S5d 那次重复实算
-    os.path.join("src", "monitor_tool", "core", "run_shift.py"): 658,
+    os.path.join("src", "monitor_tool", "core", "run_rounds.py"): 499,
+    os.path.join("src", "monitor_tool", "core", "run_session.py"): 449,  # 【A-37 · WP-07（2026-12-28）】_prepare_execution（205 行）拆 3 个 helper：+17 行（helper docstring/return），预算顶格重标 1101⇒1118  # 【2026-12-11 · F1-5′/F1-1′】1093⇒1100（+7）：备份失败进 backup_warnings(2)+对账传 pre_last_dates(1)+import(1)+注释(3)。 # §300 1069→1084（+15）：A 档 1 import + 3 打点；C2 助手与 4 处接线；ruff I001 排序 +1；§317 1084→1088（+4 = 1 import + 1 取分 + 2 注释）：_prepare_execution 内同一工作簿原被全表枚举 6 遍（S5 三遍 + S5d build_view 三遍），改为一份 score_sheets 快照跨 S5/S5d 复用 ⇒ 6 遍降 2 遍；判据见 tests/test_template_recog_bulk.py 的 prepare_chain 用例。⚠ 加代码前已尽量压注释（首版 +6），若后续还要在此模块加分叉，应先做结构拆分而不是再上调；§337 1088⇒**1093**（+5）：S5 取分时一并收集 `_scores_failed`（1 行）+ build_view 传 `failed`（1 行）+ 3 行注释，与 template_recog 同批省掉 S5d 那次重复实算
+    os.path.join("src", "monitor_tool", "core", "run_session_diag.py"): 272,   # 2026-12-31 A4w 新登记（诊断层）
+    os.path.join("src", "monitor_tool", "core", "run_session_finish.py"): 470,   # 2026-12-31 A4w 新登记（收尾层）
+    os.path.join("src", "monitor_tool", "core", "run_shift.py"): 376,   # 2026-12-31 A4i 658→313：预平移纯判定/列读写抽到 run_shift_plan.py（374）
+    os.path.join("src", "monitor_tool", "core", "run_shift_plan.py"): 309,   # 2026-12-31 A4i 新登记
     # §186：单趟宏后新增「对齐取数日期 + 重取天气」一步（编排已搬去 weather_align.py，
     #       这里只剩调用与闭包）⇒ 显式上调 525 → 553（先拆分、后上调）
-    os.path.join("src", "monitor_tool", "core", "run_single.py"): 539,   # 【A-37 · WP-07（2026-12-28）】_run_single（268 行）拆 5 个 helper：+27 行（docstring/return），预算顶格重标 512⇒539   # §300 482→502（+20）：A 档 1 import + 11 打点（不碰 _StageTimer ⇒ stdout 逐字不变）；B2/C4-a 宏边界两处缓存失效接线。§293 588⇒482（**瘦身**）：宏后天气整段（对齐→接管→回写→复核→回落，126 行）整体下沉到新模块 core/weather_post.py，判定链改成可单测的纯函数 weather_refresh_decision + 一次 run_post_macro_weather 调用。§292 584⇒588：宏后接入 P1 公式接管（+4 行 = 1 import + 1 注释 + 1 调用 + 1 空行）。§257 553⇒584：宏后插入天气接管段（默认不注入则不执行）（A-29② 接线；数字取守卫打印的实测）
+    os.path.join("src", "monitor_tool", "core", "run_single.py"): 460,   # 【A-37 · WP-07（2026-12-28）】_run_single（268 行）拆 5 个 helper：+27 行（docstring/return），预算顶格重标 512⇒539   # §300 482→502（+20）：A 档 1 import + 11 打点（不碰 _StageTimer ⇒ stdout 逐字不变）；B2/C4-a 宏边界两处缓存失效接线。§293 588⇒482（**瘦身**）：宏后天气整段（对齐→接管→回写→复核→回落，126 行）整体下沉到新模块 core/weather_post.py，判定链改成可单测的纯函数 weather_refresh_decision + 一次 run_post_macro_weather 调用。§292 584⇒588：宏后接入 P1 公式接管（+4 行 = 1 import + 1 注释 + 1 调用 + 1 空行）。§257 553⇒584：宏后插入天气接管段（默认不注入则不执行）（A-29② 接线；数字取守卫打印的实测）
     # 【§212】945 ⇒ 957：并入抽样内核的变异判据时，`postfix()` 的 `while accept_op("%") is not None`
     #   被改成**有界推进**（+3 行循环本体 ‖ +12 行说明）。不改的代价：那一形的退出判据被写反时
     #   既不消费 token 也不退出 ⇒ 变异体只能撞 `_TIMEOUT` 记成 `timeout`，而基线要求 error/timeout=0
     #   ⇒ 这一行的判别力**永远量不到**（`core/sampling.py` 也并不进试点）。既无新算法也无新分支
     #   ⇒ 本轮不为此拆 945 行的递归下降解析器（拆分会新增 import 面与回归面，与度量改动不同批做）；
     #   真要瘦身 = 独立一轮，按本文件头那句"先拆分、再上调"的顺序来。
-    os.path.join("src", "monitor_tool", "core", "sampling.py"): 957,
+    os.path.join("src", "monitor_tool", "core", "sampling.py"): 100,
+    os.path.join("src", "monitor_tool", "core", "sampling_eval.py"): 431,   # 2026-12-31 A4r 新登记（求值内核）
+    os.path.join("src", "monitor_tool", "core", "sampling_parser.py"): 286,   # 2026-12-31 A4r 新登记（词法/语法解析）
     os.path.join("src", "monitor_tool", "core", "sampling_apply.py"): 497,  # §300 C1 485→497（+12）：判定链已下沉 core/merge_probe.py，这里只留 2 import + 4 行接线 + 4 行薄 wrapper
     # §329 394⇒457（+63）：有效数据行过滤（防幻影 UsedRange 把 RAND 值写进空行）。
     #   row_filter 默认 None ⇒ 既有调用方/判据逐字不变；方向标签行不算数据行；fail-open 保真数据。
@@ -468,9 +483,11 @@ BUDGETS = {
     os.path.join("src", "monitor_tool", "core", "sheet_sync.py"): 437,
     os.path.join("src", "monitor_tool", "core", "template_health.py"): 275,
     os.path.join("src", "monitor_tool", "core", "template_js_text.py"): 209,
-    os.path.join("src", "monitor_tool", "core", "template_patch.py"): 924,
+    os.path.join("src", "monitor_tool", "core", "template_patch.py"): 448,   # 2026-12-31 A4d：bin 编解码/外壳重建抽到 template_bin.py（924⇒875）
+    os.path.join("src", "monitor_tool", "core", "template_patch_ops.py"): 486,   # 2026-12-31 A4q 新登记（donor 注入/关系修复/verify/upgrade）
+    os.path.join("src", "monitor_tool", "core", "template_bin.py"): 69,   # A4d 新登记（JDEData.bin 编解码纯函数）
     os.path.join("src", "monitor_tool", "core", "template_patch_jsa.py"): 216,
-    os.path.join("src", "monitor_tool", "core", "template_recog.py"): 623,   # §316 666⇒706：新增 score_sheets 一次遍历打两类指纹 + 5 个探测函数加可选 scores 参数，消除 config_io 读/存配置的重复全表打分（3 遍⇒1 遍）；数字取守卫打印的实测；§318 706⇒721（+15）：_UNSET 哨兵区分「调用方没传」与「已探测、结论是没有」（此前共用 None ⇒ 无天气表的模板白跑 3 遍全表枚举）+ 回退表名从分数快照取（不再 _all_names 再枚举一遍）+ detect_data_sheets 文档；⚠ 本模块已连续两轮顶格，下一轮应先做结构拆分（指纹层下沉独立模块）再谈加代码；§320 721⇒**580**（-141，**下调**）：指纹读取层（COM 块规范化 / 单元格取值 / _col_a_sig / _config_hits / _weather_hits + 两个常量）整体下沉到新模块 `core/template_fingerprint.py`（190 行 < 250 免登记）；`_iter_sheets` 与 `_is_config_sheet`/`_is_weather_sheet` 薄壳**留在本模块**以保住既有 monkeypatch 语义（判据 patch 的是 template_recog._config_hits 这个绑定）；§337 580⇒**623**（+43）：`score_sheets` 加可选出参 `failed_out`（收集打分抛错的表名，返回值契约零变化）+ `detect_data_sheets` 加可选 `scores`/`failed`（吃快照省掉一次全表实算，failed 表仍抛错、没给 failed 时**回落实算**的 fail-closed）+ `_MIN_HITS` 常量把「实算」与「用分数判定」两条路径的阈值收成单源。实测 A/B（判定逐字相同）：10 表真模板 519⇒**285ms**（−45%）、3 表汇总表 249⇒**88ms**（−65%）；6 条判据并入 test_template_recog_bulk.py，两处变异各判红 2 条、字节级还原复绿
+    os.path.join("src", "monitor_tool", "core", "template_recog.py"): 478,   # §316 666⇒706：新增 score_sheets 一次遍历打两类指纹 + 5 个探测函数加可选 scores 参数，消除 config_io 读/存配置的重复全表打分（3 遍⇒1 遍）；数字取守卫打印的实测；§318 706⇒721（+15）：_UNSET 哨兵区分「调用方没传」与「已探测、结论是没有」（此前共用 None ⇒ 无天气表的模板白跑 3 遍全表枚举）+ 回退表名从分数快照取（不再 _all_names 再枚举一遍）+ detect_data_sheets 文档；⚠ 本模块已连续两轮顶格，下一轮应先做结构拆分（指纹层下沉独立模块）再谈加代码；§320 721⇒**580**（-141，**下调**）：指纹读取层（COM 块规范化 / 单元格取值 / _col_a_sig / _config_hits / _weather_hits + 两个常量）整体下沉到新模块 `core/template_fingerprint.py`（190 行 < 250 免登记）；`_iter_sheets` 与 `_is_config_sheet`/`_is_weather_sheet` 薄壳**留在本模块**以保住既有 monkeypatch 语义（判据 patch 的是 template_recog._config_hits 这个绑定）；§337 580⇒**623**（+43）：`score_sheets` 加可选出参 `failed_out`（收集打分抛错的表名，返回值契约零变化）+ `detect_data_sheets` 加可选 `scores`/`failed`（吃快照省掉一次全表实算，failed 表仍抛错、没给 failed 时**回落实算**的 fail-closed）+ `_MIN_HITS` 常量把「实算」与「用分数判定」两条路径的阈值收成单源。实测 A/B（判定逐字相同）：10 表真模板 519⇒**285ms**（−45%）、3 表汇总表 249⇒**88ms**（−65%）；6 条判据并入 test_template_recog_bulk.py，两处变异各判红 2 条、字节级还原复绿
     # §330 166⇒175（+9）：新增补丁步 30 的 import 块(5)与编排表条目(5)。
     #   **已先做结构拆分**：步骤本体/标记/JS 全在新模块
     #   `template_steps_prefill_rows.py`（85 行，<250 免登记）。
@@ -489,40 +506,51 @@ BUDGETS = {
     #       ⇒ 显式上调 560 → 580（+20：4 行取证读 + 16 行**为什么不"写完自动还原"**的推导——
     #       那 16 行是本轮唯一的新知识，搬进 docstring 才有机会被下一个想还原的人读到；
     #       真正搬得动的候选是 `weather_*` 那族判据（约 150 行、无 COM 依赖），已登记日后可选）
-    os.path.join("src", "monitor_tool", "core", "weather_sync.py"): 608,   # §300 B2 586→608（+22）：定位结果缓存 + 失效入口 + 三态注释；§256 580⇒586：加了「日志列算成功的精确集合」两个常量 + 判据改一行（A-29② 前置：不认软件成功结论 ⇒ 接管写了值也整行不回写）。不是逻辑膨胀，注释已压到只留 WHY；数字取守卫打印的实测（我自己 split 数会多 1，§223 那条口径账）；下一次仍只许瘦身。
+    os.path.join("src", "monitor_tool", "core", "weather_sync.py"): 476,   # 2026-12-31 A4h 608→476：结论判定/用户文案/日期列 helper 抽到 weather_verdict.py（155 行，<250 免登记）
     # §186 **新登记**：A-17 修法的全部实现（链解析 / 对齐 / 编排 / 本期日期）
     os.path.join("src", "monitor_tool", "core", "weather_align.py"): 394,   # §293 392⇒394：`refresh=None` 这一形态要能被文案说清（"取数交由软件侧接管"），否则日志与实际动作相反；决策函数本身已搬去 core/weather_post.py（本文件净增 2 行）
     # 【§297 302 ⇒ 226】调色板数据面拆到 `ui/palette.py`（U-2/U-5 的设计令牌
     #   不再顶预算）；`theme` 模块 re-export `PALETTES`，消费方零改动。
     os.path.join("src", "monitor_tool", "ui", "theme.py"): 226,
-    os.path.join("src", "monitor_tool", "utils", "log.py"): 377,
-    os.path.join("src", "monitor_tool", "wps", "job_tree.py"): 295,   # §375 新建：M1-a 路径1 WPS 家族进程树 Job 管控。双来源枚举交叉核对（tasklist CSV 精确 PID + Get-Process，fail-closed）+ 白名单 + flag 闸 + assign/kill + 离线判别力自检（合成进程，不碰真 WPS）；295 行含大段风险说明、docstring 与自检样本
+    os.path.join("src", "monitor_tool", "utils", "log.py"): 391,   # 2026-12-29 审阅 OPS-11 377→391（+14）：enable_crash_dump 增 _prune_crash_dumps（保留最近 20 份 crash-*.log）
+    os.path.join("src", "monitor_tool", "wps", "job_tree.py"): 306,   # 2026-12-29 审阅 SEC-03 295⇒306（+11）：新增 _system32_exe 绝对路径解析（防当前目录同名 exe 劫持 PATH 搜索）   # §375 新建：M1-a 路径1 WPS 家族进程树 Job 管控。双来源枚举交叉核对（tasklist CSV 精确 PID + Get-Process，fail-closed）+ 白名单 + flag 闸 + assign/kill + 离线判别力自检（合成进程，不碰真 WPS）；295 行含大段风险说明、docstring 与自检样本
     # 2026-12-25 目标轮 571⇒607（+36）：进程级卡死 worker 登记表（stuck_workers / has_stuck_worker）+ 超时分支登记（接线与注释）
-    os.path.join("src", "monitor_tool", "wps", "com_guard.py"): 607,   # §369 514⇒559（+45）：S4「降级必须在任务事件流可见」的判定侧；§375 559⇒571（+12）：M1-a 超时清场接线 —— lazy import job_tree.kill_wps_tree + on_kill 落盘 + try 兜底（不阻断原 ComCallTimeout）；flag 闸在 job_tree 内部，默认关、行为零变化
+    os.path.join("src", "monitor_tool", "wps", "com_guard.py"): 477,   # 2026-12-29 审阅 DEV-01 607⇒605（-2）：_env_timeout 改复用 env_finite_float 单一口径   # §369 514⇒559（+45）：S4「降级必须在任务事件流可见」的判定侧；§375 559⇒571（+12）：M1-a 超时清场接线 —— lazy import job_tree.kill_wps_tree + on_kill 落盘 + try 兜底（不阻断原 ComCallTimeout）；flag 闸在 job_tree 内部，默认关、行为零变化
     os.path.join("src", "monitor_tool", "wps", "wps_com.py"): 271,
-    os.path.join("src", "monitor_tool", "wps", "wps_pdf.py"): 959,  # §300 C3 948→957（+9）：稳定判据超时即 False + 有效性与步长开关
+    os.path.join("src", "monitor_tool", "wps", "wps_pdf.py"): 318,  # §300 C3 948→957（+9）：稳定判据超时即 False + 有效性与步长开关
+    os.path.join("src", "monitor_tool", "wps", "wps_pdf_uia.py"): 383,   # 2026-12-31 A4v 新登记（UIA/窗口交互层）
+    os.path.join("src", "monitor_tool", "wps", "wps_pdf_files.py"): 323,   # 2026-12-31 A4v 新登记（对话框/文件校验层）
     os.path.join("src", "monitor_tool", "wps", "wps_registry.py"): 407,
-    os.path.join("src", "monitor_tool", "wps", "wps_window.py"): 988,
-    os.path.join("web", "backend", "app", "__init__.py"): 339,   # §538 WP-15：334⇒339（+5）—— `_build_csp` 冻结态不回退 unsafe-inline（新增 frozen 参数/分支 + docstring 口径）；见 docs/OPERATIONS 与开发日志 §538   # §369 289⇒328（+39）：S3 的两道闸（loopback_only 来源判定 + 到期时标判定，各含 docstring 与注释）；判定函数本身 ~6 行，其余是「为什么是开关而不是一律回环」的口径说明；2026-12-16 328⇒327：SPA 静态路由下沉 http_tuning（净瘦身 1 行），预算同步下调；2026-12-25 多轮审查轮 327⇒334（+7）：一次性 bootstrap 令牌消费加锁（import + 扩展槽 + 路由内 with 包住消费 + 理由注释）
+    os.path.join("src", "monitor_tool", "wps", "wps_window.py"): 489,   # 2026-12-31 A4d：deadline 常量/纯函数抽到 wps_deadline.py（988⇒924）
+    os.path.join("src", "monitor_tool", "wps", "wps_window_ui.py"): 479,   # 2026-12-31 A4u 新登记（窗口枚举/弹窗识别/点击层）
+    os.path.join("src", "monitor_tool", "wps", "wps_deadline.py"): 85,   # A4d 新登记（看门狗时限纯函数）
+    os.path.join("web", "backend", "app", "__init__.py"): 358,   # 2026-12-29 审阅 SEC-06 339⇒358（+19）：新增 _asset_authorized；静态资源路由与 /healthz 纳入 token 守卫   # §538 WP-15：334⇒339（+5）—— `_build_csp` 冻结态不回退 unsafe-inline（新增 frozen 参数/分支 + docstring 口径）；见 docs/OPERATIONS 与开发日志 §538   # §369 289⇒328（+39）：S3 的两道闸（loopback_only 来源判定 + 到期时标判定，各含 docstring 与注释）；判定函数本身 ~6 行，其余是「为什么是开关而不是一律回环」的口径说明；2026-12-16 328⇒327：SPA 静态路由下沉 http_tuning（净瘦身 1 行），预算同步下调；2026-12-25 多轮审查轮 327⇒334（+7）：一次性 bootstrap 令牌消费加锁（import + 扩展槽 + 路由内 with 包住消费 + 理由注释）
     # 2026-12-25 目标轮 186⇒201（+15）：_inside_upload_dir 解析后上传目录边界 helper（替代字符串前缀 in parents）
     os.path.join("web", "backend", "app", "api", "common.py"): 201,
     # 2026-12-25 目标轮 449⇒458（+9）：上传边界改调 common._inside_upload_dir（ruff I001 要求的多行导入格式）
-    os.path.join("web", "backend", "app", "api", "datasets.py"): 458,
+    os.path.join("web", "backend", "app", "api", "datasets.py"): 468,   # 2026-12-29 审阅 SEC-12 458⇒468（+10）：新增 Windows 保留设备名拒绝（CON/NUL/COM1…）
     os.path.join("web", "backend", "app", "api", "maintenance.py"): 405,   # §313 373⇒380：prune 攒 patch 一次批量落盘（+4 行理由注释、+2 行 patches、+1 行 if）；数字取守卫打印的实测；2026-12-25 审查轮 380⇒405（+25）：诊断包审计任务数 int 修复 + 结构化脱敏 helper 与 settings/notes 接线 + 恢复后孤儿任务收敛接线；新行均有契约用例
     # 2026-12-25 目标轮 426⇒433（+7）：schedule 改写走 store.update_schedule 原子合并 + 校验错误映射
-    os.path.join("web", "backend", "app", "api", "system.py"): 433,
+    os.path.join("web", "backend", "app", "api", "system.py"): 492,   # 2026-12-29 审阅 OPS-11/PROD-09 471→492（+21）：/health 增 storeWritable/engineMode；_build_version + system/info buildVersion   # 2026-12-29 审阅 SEC-05 433⇒471（+38）：新增 _forbidden_root_reason 拒绝盘符根/系统目录进 pathRoots
     # 2026-12-25 目标轮 225⇒259（+34）：历史事件流并发订阅配额（上限 8 的计数/锁/释放）+ 历史回放按 seq 排序
-    os.path.join("web", "backend", "app", "api", "tasks.py"): 259,
+    os.path.join("web", "backend", "app", "api", "tasks.py"): 267,   # 2026-12-29 审阅 SEC-08 259⇒267（+8）：下载前按 pathguard.output_roots 复验允许根
     # 2026-12-25 目标轮 251⇒293（+42）：ENGINE_COM 卡死 worker 409 拦截 + 规范化路径持久化 + runtime 创建/启动纳入建任务闸并失败回滚
     os.path.join("web", "backend", "app", "services", "tasks.py"): 331,  # 【A-37 · WP-07（2026-12-28）】create_task（234 行）拆 8 个 helper：+38 行（docstring/return），预算顶格重标 293⇒331
     # 2026-12-25 目标轮 642⇒651（+9）：restore / undo 的 FileBusy / RuntimeError 映射为 409
     # 2026-12-26 C-3/E14 收口：矩阵预览扫描/取值纯函数迁到 app/matrix_preview.py（107 行）
     # ⇒ templates.py 651⇒626（表头解析留在本模块以保住既有惰性导入登记面；预算锁住瘦身）
-    os.path.join("web", "backend", "app", "api", "templates.py"): 626,
+    os.path.join("web", "backend", "app", "api", "templates.py"): 458,   # 2026-12-31 A4j：矩阵解析/扫描/载荷抽到 template_matrix.py（541⇒458）；A4d：_scan_preview_window 抽到 template_preview.py（629⇒541）
+    os.path.join("web", "backend", "app", "template_preview.py"): 98,   # A4d 新登记（窗口化预览扫描纯函数）
     os.path.join("web", "backend", "app", "config.py"): 290,   # 2026-12-16 287⇒290：环境变量解析护栏下沉 env_guard（+2 import、+1 空行），预算同步上调
     # 2026-12-25 目标轮 1489⇒1514（+25）：_env_float 非正值回退默认 + 执行前 pathguard 允许根复检 + 规范化路径写回
-    os.path.join("web", "backend", "app", "engine.py"): 1557,   # 【A-37 · WP-07（2026-12-28）】_run_com（229 行）拆 5 个 helper + _TeeRouter 去重：+38 行（docstring/return），预算顶格重标 1514⇒1552；两处延迟导入经 ruff I001 多行格式化 +5 行（1552⇒1557）；§257 1471⇒1475（天气接管回调）；§369 1475⇒1479（+4）：S4「COM 降级必须在任务事件流可见」的三处接线 —— attach/detach 各 1 行 + 任务起点 probe 1 行 + 1 行理由注释（判定逻辑全在 com_visibility，引擎只挂线）；2026-12-25 审查轮 1479⇒1489（+10）：_finish 先停并 join 巡检线程再写终态（堵超时覆盖终态竞态），配变异实证新判据   # §257 1471⇒1475（天气接管回调）；§369 1475⇒1479（+4）：S4「COM 降级必须在任务事件流可见」的三处接线 —— attach/detach 各 1 行 + 任务起点 probe 1 行 + 1 行理由注释（判定逻辑全在 com_visibility，引擎只挂线）；2026-12-25 审查轮 1479⇒1489（+10）：_finish 先停并 join 巡检线程再写终态（堵超时覆盖终态竞态），配变异实证新判据
-    os.path.join("web", "backend", "app", "instancelock.py"): 257,
+    os.path.join("web", "backend", "app", "engine.py"): 484,   # 2026-12-30 A1/A4 架构拆分：_RunLogTee/_TeeRouter/_TEE→engine_log、TaskRuntime 三块→engine_probe/com/sim、RuntimeRegistry→engine_registry（1362⇒806⇒694）；新模块单独登记预算
+    os.path.join("web", "backend", "app", "engine_runtime.py"): 253,   # 2026-12-31 A4p 新登记（事件流/SSE/心跳 mixin）
+    os.path.join("web", "backend", "app", "engine_log.py"): 200,   # 2026-12-30 A1 新登记（stdout 日志路由，纯搬移）
+    os.path.join("web", "backend", "app", "engine_probe.py"): 176,   # 2026-12-30 TaskRuntime 拆分（策略/常量/探测）
+    os.path.join("web", "backend", "app", "engine_com.py"): 318,   # 2026-12-30 TaskRuntime 拆分（COM 路径混入）
+    os.path.join("web", "backend", "app", "engine_registry.py"): 134,   # 2026-12-30 A4 新登记（RuntimeRegistry 混入/提取）
+    os.path.join("web", "backend", "app", "engine_sim.py"): 147,   # 2026-12-30 TaskRuntime 拆分（沙箱路径混入）   # 2026-12-29 审阅 DEV-01 1557⇒1545（-12）：_env_float 与 _run_simulated 的 env 解析改复用 env_finite_float 单一口径   # 【A-37 · WP-07（2026-12-28）】_run_com（229 行）拆 5 个 helper + _TeeRouter 去重：+38 行（docstring/return），预算顶格重标 1514⇒1552；两处延迟导入经 ruff I001 多行格式化 +5 行（1552⇒1557）；§257 1471⇒1475（天气接管回调）；§369 1475⇒1479（+4）：S4「COM 降级必须在任务事件流可见」的三处接线 —— attach/detach 各 1 行 + 任务起点 probe 1 行 + 1 行理由注释（判定逻辑全在 com_visibility，引擎只挂线）；2026-12-25 审查轮 1479⇒1489（+10）：_finish 先停并 join 巡检线程再写终态（堵超时覆盖终态竞态），配变异实证新判据   # §257 1471⇒1475（天气接管回调）；§369 1475⇒1479（+4）：S4「COM 降级必须在任务事件流可见」的三处接线 —— attach/detach 各 1 行 + 任务起点 probe 1 行 + 1 行理由注释（判定逻辑全在 com_visibility，引擎只挂线）；2026-12-25 审查轮 1479⇒1489（+10）：_finish 先停并 join 巡检线程再写终态（堵超时覆盖终态竞态），配变异实证新判据
+    os.path.join("web", "backend", "app", "instancelock.py"): 287,   # 2026-12-29 审阅 SEC-01 257⇒287（+30）：抽 _load_kernel32() 用 WinDLL(use_last_error=True)+ctypes.get_last_error() 替代 ctypes.windll+GetLastError（错误码被覆盖⇒三态误判）；含 docstring 与 argtypes/restype 声明
     # 2026-12-25 目标轮 356⇒360（+4）：load_workbook 前 xlsx zip 限额预检接线
     # 2026-12-25 目标轮 356⇒360（+4）：zip 限额预检接线；随后 +1 为 ADR-3-lazy 标注 ⇒ 361
     os.path.join("web", "backend", "app", "parser.py"): 361,
@@ -531,8 +559,12 @@ BUDGETS = {
     # 2026-12-25 目标轮 340⇒338（-2，净瘦身）：_persist_status 改 store.update_schedule，顶格下调锁住
     os.path.join("web", "backend", "app", "scheduler.py"): 338,
     # 2026-12-25 目标轮 1103⇒1117（+14）：update_schedule 原子读改写落盘方法（与 _persist_status / PATCH settings 共用）
-    os.path.join("web", "backend", "app", "store.py"): 1117,   # §313 1064⇒1090：新增 update_datasets_bulk（与 delete_datasets 同口径，锁内一次改写 + 一次 _flush）；数字取守卫打印的实测；2026-12-16 1090⇒1073：原子 JSON/拷贝 I/O 抽到 file_io（净瘦身 17 行），预算同步下调；2026-12-25 审查轮 1073⇒1103（+30）：_flush finally 清缓存 / settings 深拷贝 / _update 落盘失败回滚 / restore_backup 归一化与事件缓存对齐 / 事件桶代际校验与 replace 同锁；新行均有回归用例
-    os.path.join("web", "backend", "app", "tplconfig.py"): 657,   # §264 ÒA-30Ó 642⇒645：目录里摘掉「已在别处有专用入口」的字段（登记表与构造函数已抽到新模块 tpl_moved.py ⇒ 结构拆分已做），本文件只多一个 import、一个空行与一个响应键；数字取守卫打印的实测；§318 645⇒654（+9）：_read_recognition 改用 score_sheets 一次打分供三个探测复用 + 传已算好的两个表名 ⇒ 全表遍历 7⇒2 遍、_read_recognition 端到端 672⇒352ms（受控 A/B，输出逐字相同）；§337 654⇒**657**（+3）：`score_sheets(failed_out=...)` 收集打分抛错的表名并交给 `detect_data_sheets(scores=, failed=)`，省掉那一次重复全表实算（与 template_recog 同批，A/B 读数见该行）
+    os.path.join("web", "backend", "app", "store.py"): 498,   # 2026-12-30 A2/A2b 架构拆分：事件分片→event_store.py（1117⇒874），schema/初始状态→store_schema.py 与备份恢复→store_backup.py（874⇒633）；新模块单独登记预算
+    os.path.join("web", "backend", "app", "store_schema.py"): 73,   # 2026-12-30 A2b 新登记（now_iso/SCHEMA_VERSION/_DEFAULT_RULES/_empty，纯搬移）
+    os.path.join("web", "backend", "app", "store_backup.py"): 221,   # 2026-12-30 A2b 新登记（损坏隔离/滚动快照/health/restore 混入类，纯搬移）
+    os.path.join("web", "backend", "app", "event_store.py"): 274,   # 2026-12-30 A2 新登记（事件分片混入类）   # §313 1064⇒1090：新增 update_datasets_bulk（与 delete_datasets 同口径，锁内一次改写 + 一次 _flush）；数字取守卫打印的实测；2026-12-16 1090⇒1073：原子 JSON/拷贝 I/O 抽到 file_io（净瘦身 17 行），预算同步下调；2026-12-25 审查轮 1073⇒1103（+30）：_flush finally 清缓存 / settings 深拷贝 / _update 落盘失败回滚 / restore_backup 归一化与事件缓存对齐 / 事件桶代际校验与 replace 同锁；新行均有回归用例
+    os.path.join("web", "backend", "app", "tplconfig.py"): 492,   # 2026-12-31 A4e：纯掩码/字段/开关 helper 抽到 tpl_helpers.py（648⇒492）
+    os.path.join("web", "backend", "app", "tpl_helpers.py"): 177,   # A4e 新登记（纯 helper）   # 2026-12-29 审阅 DEV-05 657→648（-9）：_truthy 改委托 core.config_validate 单一实现   # §264 ÒA-30Ó 642⇒645：目录里摘掉「已在别处有专用入口」的字段（登记表与构造函数已抽到新模块 tpl_moved.py ⇒ 结构拆分已做），本文件只多一个 import、一个空行与一个响应键；数字取守卫打印的实测；§318 645⇒654（+9）：_read_recognition 改用 score_sheets 一次打分供三个探测复用 + 传已算好的两个表名 ⇒ 全表遍历 7⇒2 遍、_read_recognition 端到端 672⇒352ms（受控 A/B，输出逐字相同）；§337 654⇒**657**（+3）：`score_sheets(failed_out=...)` 收集打分抛错的表名并交给 `detect_data_sheets(scores=, failed=)`，省掉那一次重复全表实算（与 template_recog 同批，A/B 读数见该行）
     # 2026-12-25 目标轮 298⇒321（+23）：_find_source_record 模板归属校验 + _ensure_template_free 占用检查 + restore/undo 接线
     # 2026-12-25 目标轮 298⇒321（+23）：还原/撤销占用检查接线；随后 +1 为 ADR-3-lazy 标注 ⇒ 322
     os.path.join("web", "backend", "app", "tplops.py"): 322,
@@ -541,10 +573,45 @@ BUDGETS = {
     # 【2026-12-02 · T6】`version.py` 251：版本号单一源（含历次 bump 的来龙去脉注释）。
     # 【2026-12-28 · A-37 发版】2026.12.28 bump 增一行来龙去脉注释 ⇒ 251→252（只加注释；发版列车重建 exe）。
     #   加了两行 bump 说明后跨过 250 阈值 ⇒ 按"顶格不增"登记，只减不增。
-    os.path.join("src", "monitor_tool", "utils", "version.py"): 252,
+    os.path.join("src", "monitor_tool", "utils", "version.py"): 253,   # 2026-12-30 bump 2026.12.30 增一行来龙去脉注释（252→253；发版列车重建 exe）
     # 2026-12-25 目标轮 428⇒429（+1）：cancel_staged 透传 expected
     os.path.join("web", "backend", "app", "updates_download.py"): 429,
-    os.path.join("web", "backend", "app", "weather_fetch.py"): 172,   # §300 B1 167→172（+5）：openpyxl 改函数内惰性导入 + 4 行理由注释（含 ADR-3-lazy 标记）；§260 首登：240⇒260（保留清单收成唯一真值源 retained_headers + archive 缺项的理由注释）；数字取守卫打印的实测：240⇒260（保留清单收成唯一真值源 retained_headers + archive 缺项的理由注释）；数字取守卫打印的实测
+    os.path.join("web", "backend", "app", "weather_fetch.py"): 174,   # 2026-12-29 审阅 SEC-07 172⇒173（+1）：load_workbook 前统一 check_zip_limits 预检   # §300 B1 167→172（+5）：openpyxl 改函数内惰性导入 + 4 行理由注释（含 ADR-3-lazy 标记）；§260 首登：240⇒260（保留清单收成唯一真值源 retained_headers + archive 缺项的理由注释）；数字取守卫打印的实测：240⇒260（保留清单收成唯一真值源 retained_headers + archive 缺项的理由注释）；数字取守卫打印的实测
+    # 【2026-12-30 A3 前端拆分】显式登记拆出模块（非自动发现树，防债换个文件继续长）：
+    os.path.join("web", "frontend", "src", "App.tsx"): 297,
+    os.path.join("web", "frontend", "src", "useTaskActions.ts"): 331,
+    os.path.join("web", "frontend", "src", "useAppCommands.ts"): 62,
+    os.path.join("web", "frontend", "src", "appHooks.ts"): 88,
+    os.path.join("web", "frontend", "src", "appPages.tsx"): 90,
+    os.path.join("web", "frontend", "src", "useSharedData.ts"): 98,
+    # 【2026-12-30 前端组件拆分】图标目录自 ui.tsx 抽出（ui.tsx 再导出，导入面不变）：
+    os.path.join("web", "frontend", "src", "components", "ui.tsx"): 371,   # A5：Button/ConfirmDialog/Hint 拆出，ui 再导出
+    os.path.join("web", "frontend", "src", "components", "Button.tsx"): 26,
+    os.path.join("web", "frontend", "src", "components", "ConfirmDialog.tsx"): 80,
+    os.path.join("web", "frontend", "src", "components", "Hint.tsx"): 70,
+    # 【2026-12-31 A4e】TemplateConfigPanel 状态机抽成 useTemplateConfigPanel：
+    os.path.join("web", "frontend", "src", "components", "TemplateConfigPanel.tsx"): 427,
+    os.path.join("web", "frontend", "src", "components", "useTemplateConfigPanel.ts"): 196,
+    os.path.join("web", "frontend", "src", "components", "icons.tsx"): 198,
+    # 【2026-12-30 前端页面拆分】ImportData.tsx 892→778（参数镜像/模板选中抽成纯 hook）：
+    os.path.join("web", "frontend", "src", "pages", "ImportData.tsx"): 495,   # 2026-12-31 A4e：upload/delete/mapping 状态拆 hook（778⇒495）
+    os.path.join("web", "frontend", "src", "pages", "useImportUpload.ts"): 199,
+    os.path.join("web", "frontend", "src", "pages", "useDatasetDeletion.ts"): 110,
+    os.path.join("web", "frontend", "src", "pages", "useColumnMapping.ts"): 47,
+    os.path.join("web", "frontend", "src", "pages", "useImportRunParams.ts"): 108,
+    os.path.join("web", "frontend", "src", "pages", "useImportTemplateSelection.ts"): 43,
+    # 【2026-12-30 A4c 前端续拆】Shell 侧栏导航/折叠偏好与路由表拆到 ShellNav/shellRoutes：
+    os.path.join("web", "frontend", "src", "components", "Shell.tsx"): 263,
+    os.path.join("web", "frontend", "src", "components", "ShellNav.tsx"): 270,
+    os.path.join("web", "frontend", "src", "components", "shellRoutes.ts"): 13,
+    # 【2026-12-30 A4 前端续拆】SSE 流解析抽到 taskEvents.ts、PointRow 抽到独立组件：
+    os.path.join("web", "frontend", "src", "lib", "api.ts"): 482,
+    os.path.join("web", "frontend", "src", "lib", "http.ts"): 192,
+    os.path.join("web", "frontend", "src", "lib", "taskEvents.ts"): 127,
+    os.path.join("web", "frontend", "src", "pages", "PointRow.tsx"): 122,
+    # 【2026-12-31 A4e】Points 状态机抽成 usePointsEditor：
+    os.path.join("web", "frontend", "src", "pages", "Points.tsx"): 340,
+    os.path.join("web", "frontend", "src", "pages", "usePointsEditor.ts"): 293,
 }
 
 

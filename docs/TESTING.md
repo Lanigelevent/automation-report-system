@@ -40,6 +40,7 @@
 
 > 级别含义：**A** = 真机/产物/外部环境依赖（本地、发版前或夜间）；**B** = 一次性判别力实证（注入/变异/恢复演练，改对应判据时手跑）；**C** = 业务数据/模板对账（依赖 `data/` 或真产物；模板变更时手跑）；**D** = 开发期钩子/外部工具与取证（pre-commit、自举、安全取证/同步器）。注册表 `tools/_guards.toml` 的每条 `scope = "local"` 都带 `grade` 字段（43/43），与下表同源。
 > 分级口径：**不强行把 A 类挪进 CI**（需要真机 WPS/浏览器/dist/业务数据，CI 上必然假绿或长期 SKIP）；B 类是「判据自身的判别力证明」，属建立/变更时手跑；C 类可在模板变更时本地对账，其中可由 `_verify_data_selfcheck` 覆盖的纯模板子集已在 `gate-static`；D 类服务于开发期/安全取证。CI 常驻的 60 条 static 守卫保持不动。
+> 判别力凭据：static 60/60 带 `--selftest`；local 43 条中 21 条带 `--selftest`，其余 22 条在 `tools/_guards.toml` 逐条带 `selftest_waiver`（≥24 字：A 类需真机/产物/环境手跑，或 B 类脚本本体即一次注入→判红→还原实证），由 `_verify_ci_static_guard_coverage.py` 判据 ⑦ 强制（缺理由必红）。
 
 | 级别 | 守卫 | 依据（首句） |
 |---|---|---|
@@ -143,6 +144,9 @@
 - 单路复现：`py -3 tools/dev.py diffcov --base <上一发版提交>`；契约/外壳两路用 `--scope web/backend/app` / `--scope desktop_shell`。
 - 逐文件下限由 `tools/_verify_frozen_layer_coverage.py::FILE_FLOORS` 判（唯一真值源，现值以文件为准）；冻结层（`app_window.py`/`app_helpers.py`）行数预算只减不增。
 - **变异基线**：`tools/_mutation_baseline.json`；给新模块登记要动三处 `EXPECTED_MODULES` / `EXPECTED_TESTS` / `SCORE_FLOORS`（另加 `MIN_MUTANTS`），登记后**本体与 `--selftest` 都要跑**。分数与杀死数只升不降；survived 必须写 ≥40 字等价理由且**实测**不能推演。详见 `records/archive-2026-12-03-doc-restructure/指南_变异基线登记与T6清债.md`。
+  - ⚠ **算子覆盖面如实口径**（2026-12-29 审阅）：目录只含决策运算符（比较 / 布尔 / not）与方向翻转，不含算术运算符与数字字面量 ⇒ 得分是**这批算子**的判别力，不是通用变异覆盖率；共登记 **155 模块 / 4282 变异体 / 4155 杀（97.03%）**：§554 补登 `readback_advance`/`readback_pre`/`template_precheck`/`weather_cache`；2026-12-29 扩面登记 `xlsx_limits`/`origin`/`http_tuning`/`matrix_preview`/`env_guard`（五模块补边界判据后均实测 1.0）；2026-12-31 A1/A2/A4/A4b/A4c/A4d/A4e/A4f/A4g/A4h/A4i/A4k/A4l/A4m/A4n/A4o/A4p/A4q/A4r/A4s/A4t/A4u/A4v/A4w/A4x 架构拆分将 `engine_log`/`engine_probe`/`engine_com`/`engine_sim`/`engine_registry`/`event_store`/`store_backup`/`weather_sheet_probe`/`limit_parse`/`random_param_domain`/`template_bin`/`wps_deadline`/`tpl_helpers`/`weather_verdict`/`run_shift_plan`/`template_discovery`/`run_single_common`/`com_state`/`template_macro_checks`/`run_rounds_pure`/`engine_runtime`/`template_patch_ops`/`sampling_parser`/`sampling_eval`/`sampling_shape`/`store_seed`/`store_bulk`/`random_inject_detect`/`random_inject_plan`/`wps_window_ui`/`wps_pdf_uia`/`wps_pdf_files`/`run_session_diag`/`run_session_finish`/`run_core_env`/`run_core_context`/`run_core_prep` 单列（engine 141→63+9+13+35+12+9+23、store 79→47+12+20、module_autofill 95→61+34、limit_judge 122→59+63、random_inject 222→138+84→17+75+46、template_patch 86→85+1→22+63、wps_window 90→88+2→43+45、tplconfig 49→23+26、module_autofill 61→42+19、readback 82→61+21、weather_sync 60→43+17、run_shift 88→29+59、macro_patch 69→56+13、run_single 25→17+8、com_guard 32→29+3、template_recog 80→55+25、run_rounds 57→40+17、engine 63→40+23、template_patch 85→22+63、sampling 185→49+96+40、store 47→32+10+5、random_inject 138→17+75+46、wps_window 88→43+45、wps_pdf 154→75+64+15、run_session 82→34+23+25、run_core 73→18+10+11+34，总量不变）；其余 core 模块（如 `constants`/`template_patch_jsa`/`template_steps`/`template_vba`）在该算子目录下 0 变异体（无决策算子）⇒ 不构成缺口。
+
+- ⚠ **本地 pre-commit 的范围**（QA-08）：自动钩子只拦静态快检（ruff F,I / 孤儿 / docstring / 编码 / 配色 / secret）；**不跑 pytest**，eslint/tsc 为 pre-commit 的 manual 阶段（本机 node 便携不在 PATH）。行为回归以 CI `gate-test`/`gate-frontend` 或本地 `py -3 tools/dev.py gate` / `fe` 为准；提交前请显式跑门禁。
 
 ## 7. 前端与浏览器级验证
 
@@ -153,6 +157,49 @@
   - `web/backend/.venv/Scripts/python.exe tools/_uat_keyboard.py`：真实按键走查 K1~K12（需人先把后端起在 `--base`）。
 - 缺 Edge / 缺 Playwright / 前端未构建或产物比源码旧 ⇒ **rc=2 显式跳过**，不当通过。
 - 改 `web/frontend/**` 后建议三把一起跑；视觉基线按默认「舒适」密度截图，改密度令牌默认值会让基线全变。
+
+
+### 7.1 发版前手动 UAT 回归清单（2026-12-29 建立）
+
+个人开源自用口径下没有外部用户反馈通道，发版前在本机按以下组合留证；结果写入发布说明的「验证/诚实边界」或 `records/开发日志.md`。**任何一项 FAIL 先分诊**：UI 改版/文案变化导致的登记表或探针漂移 ⇒ 同批更新判据（不得放宽）；产品回归 ⇒ 阻断发版。
+
+| 项 | 命令 / 前置 | 验收口径（2026-12-29 实测：`v2026.12.29.2016` / `41e85622`） |
+|---|---|---|
+| UAT-A exe 首启 | `web/backend/.venv/Scripts/python.exe tools/_uat_exe_first_launch.py`（需 `dist/*.exe`） | 主窗口出现 / 进程存活 / store.json / 自然退出 / window.json；**5 PASS / 0 FAIL / 2 显式 SKIP**（SKIP 有定向覆盖） |
+| UAT-B 真实用户旅程 | `web/backend/.venv/Scripts/python.exe tools/_uat_user_journey.py`（需真机 WPS） | 选文件→跑轮→PDF→预运行/自动备份→撤销字节级回运行前；**17 PASS / 0 FAIL**；跑后 `tests/_wps_quiesce.py` 收尾并 `_verify_wps_idle.py` 自证 |
+| UAT-D 小屏 GUI | `web/backend/.venv/Scripts/python.exe tools/_uat_small_screen.py`（tkinter） | 16 PASS / 0 FAIL |
+| 产品能力 HTTP C1–C11 | 临时数据目录起 `--wps simulated` 后端 → `tools/_uat_product_capability.py --base` | **30 PASS / 0 FAIL**（C7 已登记产物可下在短流程无终态任务时只给信息提示，由 UAT-B/J1-9 覆盖） |
+| 前端跨页 E2E | `web/backend/.venv/Scripts/python.exe tools/_fe_flow_e2e.py` | J1–J4 **36 PASS / 0 FAIL**；改 UI/路由/文案后必须同步 J4 登记表（`KB_SHELL_ANCHORS`/`KB_ROUTE_ANCHORS`）并跑 `--selftest`（现 **18/18**） |
+| 视觉回归 | `web/backend/.venv/Scripts/python.exe tools/_visual_regression.py` | 5 场景 × 2 主题 **10 PASS**；有意变更才 `--update --reason` |
+| 全键盘走查 | 临时数据目录起后端 → `tools/_uat_keyboard.py --base` | K1–K12 + S1 **13 PASS / 0 FAIL**；改快捷键/文案/焦点顺序后同步 K 探针 |
+| 备份恢复演练 | `web/backend/.venv/Scripts/python.exe tools/_uat_backup_restore_drill.py`（需 WPS；需当前文件 ≠ 最新 `.预运行_` 快照） | **9 PASS / 0 FAIL**；UAT-B 结束会撤销回运行前，故演练前须先把同一轮的真实自动备份覆盖当前文件制造“跑完发现跑错了”现场 |
+
+- **UAT-C 已退役**（WebView 形态下 Win32 定位失效）；覆盖由 UAT-A + `_verify_shell_wps_e2e.py` + `_verify_webview_exe.py` 承接。
+- **联动硬规则**：改 `web/frontend/**` 的文案、入口、路由、折叠/引导逻辑 ⇒ 同批跑 `_fe_flow_e2e` + `_uat_keyboard` + `_visual_regression`，并更新三者的登记表/探针/基线；改 `src/**` 或 `web/**` ⇒ 发版前重建 exe 后再跑 UAT-A/B/D（T6）。
+- **测试隔离**：主套件 `tests/conftest.py` 自动把 `monitor_tool.core.settings.SETTINGS_PATH` 重定向到临时目录；新增测试不得写真实 `config/settings.json`。
+- **UAT 依赖口径**：本机 UAT 所需 Playwright 实测 `1.66.1`（装在 `web/backend/.venv`，不入依赖契约/不进产品/不进 CI）；缺包、缺 Edge、前端产物过期一律 rc=2 显式跳过。依赖安全/新鲜度按季度用 CI 的 `pip-audit`/`npm_audit` 复核一次并记录。
+- **夜间定时 CI**：`on.schedule`（`cron: '0 18 * * *'`）已实测会触发（run 6185，2026-12-29 02:00 +08）；首班失败已分诊为两项非产品缺陷——自托管 runner 上 vitest 默认 forks 并发 worker 启动超时（已限制 `--maxWorkers=4`）与 `test_soak_longrun` 终态状态可见早于事件分片刷盘的测试竞态（已改为等待分片落盘）。下一班观察待次日复核。
+
+### 7.2 自用 dogfooding 记录模板（每版至少一次）
+
+```
+日期/版本：2026-__. __.__ / 构建 ____
+场景（选一）：完整跑一期 / 重跑某一期 / 撤销本次运行 / 查看 PDF / 设置与快捷键 / 低分辨率
+操作步骤：
+耗时与观感（哪一步慢/卡/困惑）：
+期望 vs 实际：
+可复现性：必现 / 偶发（次数）
+结论：无问题 / 记入 TODO / 阻断发版
+```
+
+- 每次发版后至少完成 1 条真实使用记录（含真机模板完整跑一次、检查 PDF 与撤销/重跑至少一项）；记录放在 `records/开发日志.md` 或 `memory/会话日志/`，每月回看并转成 TODO。无新增问题也要写一句「本版无新增问题」。
+
+### 7.3 周期复验节奏
+
+- **每次 UI/文案/路由改动**：`_fe_flow_e2e` + `_uat_keyboard` + `_visual_regression`（联动规则见 §7.1）。
+- **每次发版**：§7.1 全套 + `python -m pytest tests/test_soak_longrun.py`（本机约 13s，防事件分片/资源回归）。
+- **每月**（或 runner 环境变更后）：`py -3 tools/dev.py precheck --base <上一发版提交> --keep` → `guards --base <上一发版提交>`；重跑 UAT/视觉/备份演练；按季度用 `pip-audit` / `tools/npm_audit.py` 复核依赖安全与新鲜度并记录。
+- **每季度/换机**：重跑一次本清单并把结果写入开发日志；依赖升级必须显式变更 + 跑门禁（不接受顺手升级）。
 
 ## 8. WPS 大版本升级预案
 

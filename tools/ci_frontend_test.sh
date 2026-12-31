@@ -16,4 +16,7 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 echo "FRONTEND_VITEST=EXECUTED node=$(node -v)"
 # npm ci 已在本 job 首个前端步骤执行；同 job 内 node_modules 复用，避免重复安装
-npm test
+# 【2026-12-29】限制并发 worker：默认 forks 按 CPU 数启动，在自托管 runner 上
+# 曾出现 20 个 worker 启动超时（「Timeout waiting for worker to respond」）⇒
+# 23/43 文件跑过即报错。4 个并发对 944 例耗时影响可接受，且显著降低启动压力。
+npm test -- --maxWorkers=4

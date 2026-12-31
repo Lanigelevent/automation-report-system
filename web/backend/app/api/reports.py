@@ -6,7 +6,7 @@ from pathlib import Path
 
 from flask import request, send_file
 
-from .. import config
+from .. import config, pathguard
 from .blueprint import bp
 from .common import _ctx, _err, _ok, _paged
 
@@ -52,6 +52,15 @@ def report_download(report_id: str):
         return _err(f"文件 {name} 不在该交付记录名下（本记录登记的是："
                     f"{'、'.join(sorted(allowed))}）", 404)
     path = Path(rep.get("path") or "") if rep.get("path") else (config.REPORTS_DIR / name)
+    # SEC-08：下载前纵深复验允许根（记录路径可能被历史数据/未来写入点污染 ⇒ 防任意读）
+    settings = _ctx()["store"].settings()
+    roots = pathguard.output_roots(settings)
+    resolved = pathguard.resolve_within(str(path), roots)
+    if resolved is None:
+        return _err("交付记录的产物路径不在允许的目录内：{}\n允许的目录：{}\n"
+                    "若该目录确实是交付目录，请在「设置 · 允许的目录」登记后重试。"
+                    .format(path, pathguard.describe_roots(roots)), 403)
+    path = resolved
     if not path.is_file():
         return _err(f"该交付记录的产物文件不存在：{name}\n查找位置：{path}\n"
                     "（交付台账不携带文件本体；请到对应任务的「输出文件」下载）", 404)

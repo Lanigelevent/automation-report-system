@@ -112,18 +112,19 @@ CASES = [
      "    if _BIN_MACRO in names:\n        pass  # 变异: 检出宏缺失却继续往下走（语法合法，语义放行）",
      "运行前必须硬校验 xl/JDEData.bin 存在（Excel 另存会静默剥离宏）"),
 
-    ("donor_integrity", "src/monitor_tool/core/template_patch.py",
-     '        if TRUSTED_DONOR_MACRO_HASHES and sha not in TRUSTED_DONOR_MACRO_HASHES:',
-     '        if False:',
+    # 【§582 锚点随迁】实现随 §572 拆分搬到 template_patch_ops.py（参数名为 trusted_hashes）。
+    ("donor_integrity", "src/monitor_tool/core/template_patch_ops.py",
+     '            if trusted_hashes and sha not in trusted_hashes:',
+     '            if False:',
      "配置哈希白名单后，命中才注入、未命中即拒绝（宏供应链信任加固）"),
 
-    ("repair_donor_selection", "src/monitor_tool/core/template_patch.py",
+    ("repair_donor_selection", "src/monitor_tool/core/template_patch_ops.py",
      "    usable = [p for p in candidates if _has_macro_bin(p)]",
      "    usable = list(candidates)  # 变异: 跳过「确实含宏」校验（语法合法，回到 mtime 选最新）",
      "宏供体必须逐个校验确实含宏后再选用（原实现只按 mtime 取最新）"),
 
     # ---- P0 弹窗 / 看门狗：绝不替用户做未授权确认 ----
-    ("watcher_session_scope", "src/monitor_tool/wps/wps_window.py",
+    ("watcher_session_scope", "src/monitor_tool/wps/wps_window_ui.py",
      "    if hwnd == main_hwnd:\n        return True",
      "    if hwnd == main_hwnd:\n        return True\n    return True  # 变异: 任何窗口都算本会话",
      "看门狗只处理本次会话的弹窗，不得代用户确认同一 WPS 内其它文档的对话框"),
@@ -151,9 +152,11 @@ CASES = [
     #   「同名不同路径」新增识别 ⇒ 循环里先安全取 `name`、再统一比对），旧锚点那串
     #   `_norm_path(str(w.FullName))` 已不在文件里 ⇒ 这条记录退化成「恒绿」≠「已证」。
     #   现锚取比对那一行（全文件唯一命中），变异把 `==` 翻成 `!=` = 复用判据反转。
-    ("find_open_workbook", "src/monitor_tool/core/run_session.py",
-     "            if name is not None and _norm_path(name) == target:",
-     "            if name is not None and _norm_path(name) != target:  # 变异: 复用判据反转",
+    # 【§582 锚点随迁】§578 把 `_find_open_workbook` 搬到 run_session_diag.py，按动态
+    #   `_rs()` 解析 run_session 模块（patch 面不变）。
+    ("find_open_workbook", "src/monitor_tool/core/run_session_diag.py",
+     "            if name is not None and _rs()._norm_path(name) == target:",
+     "            if name is not None and _rs()._norm_path(name) != target:  # 变异: 复用判据反转",
      "已打开的工作簿必须复用而非重复 Open（重复 Open 会让看门狗点「是」丢数据）"),
 
     # ---- P0 结果真实性：不得谎报完成 ----
@@ -170,7 +173,8 @@ CASES = [
      "落后表识别须精确：只认**严格小于**族内最晚的表（改成 <= 会把已推进到位的表全判成落后 ⇒ 逐轮必误报）"),
 
     # ---- P0 数据正确性：识别 / 同步 / 追加（2026-10-07 普查扩展轮，锚点逐字验证唯一）----
-    ("recognition", "src/monitor_tool/core/random_inject.py",
+    # 【§582 锚点随迁】§575 把识别层搬到 random_inject_detect.py。
+    ("recognition", "src/monitor_tool/core/random_inject_detect.py",
      '            if "_xlpm.Noise" in formula:',
      '            if "_xlpm.NoiseX" in formula:  # 变异: 参数名识别失配',
      "表结构自动识别必须按参数名解析 let 表（识别错表类=写错地方）"),
@@ -185,12 +189,14 @@ CASES = [
      "        maxr = _last_row(ws, (1,))  # 变异: 追加基准退回仅 A 列末行（历史缺陷形态）",
      "开关追加必须以 B 列末行为基准，不得覆盖既有 NOTE（B 列数据保全）"),
 
-    ("gui_random", "src/monitor_tool/core/random_inject.py",
+    # 【§582 锚点随迁】§575 把计划/写入后端搬到 random_inject_plan.py。
+    ("gui_random", "src/monitor_tool/core/random_inject_plan.py",
      "                        out[sheet][p[0]] = float(v)",
      "                        out[sheet][p[0]] = float(v) + 1.0  # 变异: 读出值整体 +1",
      "随机注入读出值必须与表内参数一致（错值注入=数据污染）"),
 
-    ("template_macro", "src/monitor_tool/core/template_patch.py",
+    # 【§582 锚点随迁】§572 把 codetext 编解码/转义抽到 template_bin.py。
+    ("template_macro", "src/monitor_tool/core/template_bin.py",
      '    s = body.replace("&", "&amp;")',
      '    s = body  # 变异: 跳过 & 转义',
      "宏补丁 codetext 必须转义 & 等字符（JSA/宿主 XML 完整性）"),
@@ -200,14 +206,16 @@ CASES = [
      "        return self.ws.Cells(self.ws.Rows.Count, 1).End(XL_UP).Row  # 变异: 回退仅 A 列末行",
      "COM/openpyxl 双后端末行口径必须对齐（B 列末行，而非 A 列）"),
 
-    ("pdf_target_guard", "src/monitor_tool/wps/wps_pdf.py",
+    # 【§582 锚点随迁】§577 把 PDF 校验搬到 wps_pdf_files.py。
+    ("pdf_target_guard", "src/monitor_tool/wps/wps_pdf_files.py",
      '    if not head.startswith(b"%PDF-"):',
      '    if head.startswith(b"%PDF-"):  # 变异: 魔数校验反转',
      "PDF 导出目标必须是真实 PDF（伪造拒绝、旧文件允许覆盖，不得谎报）"),
 
-    ("wps_main_window_class", "src/monitor_tool/wps/wps_window.py",
-     "        if cls in WPS_MAIN_WINDOW_CLASSES:\n            return False",
-     "        if cls not in WPS_MAIN_WINDOW_CLASSES:\n            return False  # 变异: 主窗口类一票否决反转",
+    # 【§582 锚点随迁】§576 把 _is_dialog 搬到 wps_window_ui.py（主窗口类经 `_ww()` 动态解析）。
+    ("wps_main_window_class", "src/monitor_tool/wps/wps_window_ui.py",
+     "        if cls in _ww().WPS_MAIN_WINDOW_CLASSES:\n            return False",
+     "        if cls not in _ww().WPS_MAIN_WINDOW_CLASSES:\n            return False  # 变异: 主窗口类一票否决反转",
      "主窗口类识别：用户文档窗口不得被判为弹窗（K11 一票否决）"),
 
     # ---- P0 产物登记：异常也必须带回「已落盘产物」的事实（D3 收口，2026-10-09）----
@@ -216,8 +224,8 @@ CASES = [
     # （test_s12_abort_after_pdfs_carries_payload / test_early_failure_carries_no_payload
     #   两条钉子各管一条路径，故本条目验的是「有产物 → 带载荷」那半）。
     ("run_core_fake", "src/monitor_tool/core/run_core.py",
-     "        _payload = result\n        if _payload is None and getattr(ctx.result, \"pdf_files\", None):\n            _payload = ctx.result\n",
-     "        _payload = result\n        if _payload is None and False:  # 变异: D3 收口判据被旁路，S16 前异常又丢载荷\n            _payload = ctx.result\n",
+     "    _payload = result\n    if _payload is None and getattr(ctx.result, \"pdf_files\", None):\n        _payload = ctx.result\n",
+     "    _payload = result\n    if _payload is None and False:  # 变异: D3 收口判据被旁路，S16 前异常又丢载荷\n        _payload = ctx.result\n",
      "S16 之前的异常在已有 PDF 落盘时必须带 run_result 载荷（盘上产物不得报成没有）"),
 
     # ---- TZFIX 未打补丁硬闸（E13 · P1，2026-10-14 升级为硬闸；2026-10-15 补注入点）----
@@ -225,7 +233,7 @@ CASES = [
     # 「print 告警」——即 2026-10-14 之前的旧行为。守它的套件是 run_core_fake 的
     # test_s0b_unpatched_macro_rejected_before_start_app（未打补丁模板必须就地拦下、
     # 不启动 WPS；放行则真机会令 WPS 崩溃 + COM 永久阻塞）。
-    ("run_core_fake", "src/monitor_tool/core/run_core.py",
+    ("run_core_fake", "src/monitor_tool/core/run_core_prep.py",
      "    _tzfix_warn = check_tzfix_patch(template_path)\n    if _tzfix_warn:\n        raise RuntimeError(_tzfix_warn)",
      "    _tzfix_warn = check_tzfix_patch(template_path)\n    if _tzfix_warn:\n        print(_tzfix_warn)  # 变异: 未打补丁硬闸退回告警（E13 旧行为）",
      "未打补丁模板必须在入口就地拦下（raise），绝不退化为告警后放行（E13：放行=WPS 崩溃）"),
@@ -254,7 +262,8 @@ _P0_EXTRA = [
     # ---- 2026-10-14 修复轮四项（独立验收补齐）------------------------------
     # 这四项此前只存在于一次性脚本里，仓内判别力工具**零覆盖** —— 其中 O2
     # 的守卫本身复制被测逻辑、对生产零判别力，正是在这次补齐后才暴露。
-    ("macro_rel_guard", "src/monitor_tool/core/template_patch.py",
+    # 【§582 锚点随迁】§572 把 verify/关系判定搬到 template_patch_ops.py。
+    ("macro_rel_guard", "src/monitor_tool/core/template_patch_ops.py",
      '            rep["has_rels_rid"] = _has_macro_relationship(rl)',
      '            rep["has_rels_rid"] = "rIdJDEData" in rl  # 变异: 退回只认 rIdJDEData',
      "WPS 认的是 jdeExtension；判据须接受任一指向 JDEData.bin 的关系（只认 rIdJDEData ⇒ 用户模板常态被判「宏不完整」且点修补也修不好）"),
@@ -276,7 +285,7 @@ _P0_EXTRA = [
      "                          if s.last_date is not None and s.last_date < rpt.max_date]  # 变异: 退回跨表最晚基准",
      "behind 必须按表族（同起始日期）比较（真实模板各表起始日期本就不同 ⇒ 退回跨表基准会让逐轮每轮都误报「漏写」）"),
 
-    ("resolve_macro_entry", "src/monitor_tool/core/template_recog.py",
+    ("resolve_macro_entry", "src/monitor_tool/core/template_macro_checks.py",
      "    if preferred and preferred in _zero_arg_funcs(bin_text):",
      "    if preferred and (f\"function {preferred}(\" in bin_text):  # 变异: 不看参数表",
      "app.Run 只能调零参函数；带参内部 API 不得被原样放行（否则静默无效 ⇒ 显示完成但零产出）"),
@@ -287,7 +296,8 @@ _P0_EXTRA = [
     #   但那条判别力此前**从没被真验过**）。现锚取僵尸判据段入口 `healthy = False`
     #   （唯一命中），变异紧随其后 `return None` = 恒不判僵尸；DISP_E 取证分支在它
     #   **之前** ⇒ 只有用例①红，不掺别的原因（归因干净）。
-    ("zombie_diagnose", "src/monitor_tool/core/run_session.py",
+    # 【§582 锚点随迁】§578 把开簿诊断搬到 run_session_diag.py。
+    ("zombie_diagnose", "src/monitor_tool/core/run_session_diag.py",
      "    healthy = False",
      "    healthy = False\n    return None                   # 变异: 恒不判僵尸",
      "Dispatch 连上无窗口残留 WPS 时必须给出「结束残留进程」的可执行归因，不得沿用「文件被占用/损坏/无权限」这类与真相无关的报错"),
@@ -296,7 +306,8 @@ _P0_EXTRA = [
     #   每条都先经一次性探针实证「基线绿 ⇒ 注入红 ⇒ 还原绿」三态，工作树零残留，
     #   再落为永久 case（报告 §五.2：总审计是抽查，新增守卫优先自身文件 selftest；
     #   这里补的是总审计这条抽查通道此前完全没覆盖的高价值面）。
-    ("run_core_pdf_name", "src/monitor_tool/core/run_rounds.py",
+    # 【§582 锚点随迁】§570 把 `_round_pdf_name` 搬到 run_rounds_pure.py。
+    ("run_core_pdf_name", "src/monitor_tool/core/run_rounds_pure.py",
      "    date_ok = bool(appended_date\n                   and _DATE_RE.fullmatch(str(appended_date).strip()))",
      "    date_ok = bool(appended_date\n                   and _DATE_RE.search(str(appended_date).strip()))  # 变异: 白名单 fullmatch 退化为局部匹配",
      "逐轮 PDF 名对宏返回的日期串必须做**全串**白名单；fullmatch→search 会让 '2026-09-01/../../x' 局部命中 ⇒ 危险串拼进文件名（路径穿越）"),

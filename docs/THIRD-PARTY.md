@@ -25,7 +25,7 @@
 | Node.js（便携版） | https://github.com/nodejs/node | 运行时 | `node`/`npm` | `tools/dev.py fe` 调 Vite/Vitest | MIT | `tools/dev.py`；台账 §五 |
 | Inno Setup | https://github.com/jrsoftware/issrc | 运行时 | ISCC 编译器 | 生成安装器 | Inno Setup License | `packaging/installer.iss` |
 | Inno 简体中文语言包（kira-96） | https://github.com/kira-96/Inno-Setup-Chinese-Simplified-Translation | 代码·数据 | `ChineseSimplified.isl`（随包入库） | 安装器中文界面 | 随上游 | `packaging/ChineseSimplified.isl` |
-| Playwright（Python） | https://github.com/microsoft/playwright-python | 运行时 | `sync_playwright` 驱动系统 Edge | 视觉回归与前端流程 E2E（未钉版，两环境未装） | Apache-2.0 | `tools/_visual_regression.py`、`tools/_fe_flow_e2e.py` |
+| Playwright（Python） | https://github.com/microsoft/playwright-python | 测试工具（非交付） | `sync_playwright` 驱动系统 Edge | 视觉回归/跨页 E2E/全键盘走查的本机 UAT 依赖；2026-12-29 实测 venv 装 **1.66.1**（不入 `requirements*.txt` 契约、不进 exe/CI；缺包或产物旧时显式 rc=2 SKIP） | Apache-2.0 | `tools/_visual_regression.py`、`tools/_fe_flow_e2e.py`、`tools/_uat_keyboard.py` |
 | gitleaks | https://github.com/gitleaks/gitleaks | 运行时 | CLI 密钥扫描 | 提交/CI 前扫描（`tools/bin` 为空，版本待复核） | MIT | 台账 §五 |
 | osv-scanner | https://github.com/google/osv-scanner | 运行时 | 依赖漏洞扫描 | SCA 门禁 | Apache-2.0 | 台账 §五 |
 | lxml | https://lxml.de | 仅测试参照 | `tests/test_xml_entity_hardening.py` 的「天真解析器」对照（外置 DTD 载荷活性自证，WP-04b） | 不进 venv、不进产品：自举到 `tools/bin/lxml-ref`（不入库），只在测试子进程里上 `sys.path` | BSD-3-Clause | `tools/external_tools.json`；台账 §〇〇 A-37 |

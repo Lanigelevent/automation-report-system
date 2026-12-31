@@ -9,13 +9,15 @@ import type { ActionBarConfig } from '../components/Shell'
 import { useAsync } from '../hooks'
 import { useToast } from '../toast'
 import {api, streamTaskEvents} from '../lib/api'
-import { fmtDateTime, fmtDuration, outcomeTone, projectName, taskStatus } from '../lib/format'
+import { fmtDateTime, fmtDuration, outcomeTone, projectName } from '../lib/format'
 import {
   estimateEtaSeconds,
   pdfExportLabel,
   resultFacts,
   resultVerdicts,
   taskElapsedSeconds,
+  taskHeadline,
+  taskStatusView,
   templateDisplayName,
 } from '../lib/taskview'
 import type { AppData, Task, TaskEvent } from '../types'
@@ -291,7 +293,7 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onBat
     )
   }
 
-  const statusMeta = taskStatus(merged.status)
+  const statusMeta = taskStatusView(merged)
   const stages = merged.stages ?? []
   const pct = Math.round(merged.progress)
   const currentStage = stages[Math.min(merged.stageIndex, Math.max(0, stages.length - 1))]
@@ -353,7 +355,7 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onBat
       />
 
       <ProgressPanel
-        title={running ? '正在生成报表' : merged.status === 'succeeded' ? '报表生成完成' : '任务已结束'}
+        title={running ? '正在生成报表' : taskHeadline(merged.status, merged.result)}
         percent={pct}
         stepText={
           running
@@ -417,7 +419,7 @@ export function TaskDetail({ taskId, data, onNavigate, onChanged, onRetry, onBat
       {/* 执行结论（原有卡片保留向后兼容，内容合并到上方「执行结果」） */}
       {merged.result?.summary?.length ? (
         <Card className="card-flat">
-          <SectionHead title="执行结论（详细）" extra={<span className="t-body">来自 RunResult</span>} />
+          <SectionHead title="执行结论（详细）" extra={<span className="t-body">来自后端执行结果</span>} />
           <ul className="m-0 list-none p-0">
             {merged.result.summary.map((line, i) => (
               <li key={i} className="flex gap-2.5 py-1.5 text-sm text-ink2">

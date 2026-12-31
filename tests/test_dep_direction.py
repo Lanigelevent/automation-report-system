@@ -180,7 +180,7 @@ _LAZY_WHITELIST: dict[tuple[str, str], dict[str, str]] = {
     ('src/monitor_tool/core/macro_patch.py', '_verify_template_macro'): {
         'html': 'habit',
     },
-    ('src/monitor_tool/core/random_inject.py', '_apply_random_values_openpyxl'): {
+    ('src/monitor_tool/core/random_inject_plan.py', '_apply_random_values_openpyxl'): {
         'openpyxl': 'lazy-重依赖',
     },
     ('src/monitor_tool/core/random_inject.py', 'com_random_write'): {
@@ -197,10 +197,10 @@ _LAZY_WHITELIST: dict[tuple[str, str], dict[str, str]] = {
     },
     # 【§103 行数债轮 · 2026-10-24】会话生命周期搬到 core/run_session.py ⇒
     # 登记键随定义**同步迁移**（留着旧键会被 g3b 的 stale 判据判红：登记与源码失配）。
-    ('src/monitor_tool/core/run_session.py', '_readback_target_names'): {
+    ('src/monitor_tool/core/run_session_finish.py', '_readback_target_names'): {
         'openpyxl': 'lazy-重依赖',
     },
-    ('src/monitor_tool/core/run_core.py', 'detect_rival_spreadsheets'): {
+    ('src/monitor_tool/core/run_core_env.py', 'detect_rival_spreadsheets'): {
         'winreg': 'lazy-平台可选',
     },
     ('src/monitor_tool/core/settings.py', 'save_settings'): {
@@ -232,7 +232,7 @@ _LAZY_WHITELIST: dict[tuple[str, str], dict[str, str]] = {
     ('src/monitor_tool/core/run_result.py', 'summary_lines'): {
         'monitor_tool.core.run_result_summary': 'lazy-真破环',
     },
-    ('src/monitor_tool/wps/wps_pdf.py', '_ensure_uia'): {
+    ('src/monitor_tool/wps/wps_pdf_uia.py', '_ensure_uia'): {
         'uiautomation': 'lazy-重依赖',
     },
     ('web/backend/app/api/common.py', '_open_folder'): {
@@ -305,7 +305,7 @@ _LAZY_WHITELIST: dict[tuple[str, str], dict[str, str]] = {
         'openpyxl': 'lazy-重依赖',
     },
     # 2026-10-17 M2：矩阵表头解析独立成 _parse_matrix_header，惰性 import 随之下移
-    ('web/backend/app/api/templates.py', '_parse_matrix_header'): {
+    ('web/backend/app/api/template_matrix.py', '_parse_matrix_header'): {
         'datetime': 'habit',
         'monitor_tool.core.constants': 'lazy-后端可无WPS启动',
     },
@@ -318,21 +318,11 @@ _LAZY_WHITELIST: dict[tuple[str, str], dict[str, str]] = {
         # 随 _TeeRouter 一并从函数级取用，故本条登记作废——白名单只登记真实存在的
         # 惰性 import，留着会让台账失真（test_g3b 的 stale 判据会判红）。
     },
-    ('web/backend/app/engine.py', '_run_com'): {
-        # 【A-37 · WP-07（2026-12-28）】`_run_com` 拆为 `_resolve_com_source` /
-        # `_coerce_com_params` / `_build_com_config`：`from monitor_tool.core import
-        # config_io, template_recog` 随第一段迁到 `_resolve_com_source`（已写 ADR-3-lazy
-        # 行内理由）⇒ 旧登记 `'monitor_tool.core'` 作废（g3b stale 判据要求同步删）。
-        'monitor_tool.core.run_core': 'lazy-后端可无WPS启动',
-    },
     ('web/backend/app/engine.py', '_wps_version_hint'): {
         'monitor_tool.wps.wps_registry': 'lazy-后端可无WPS启动',
     },
     ('web/backend/app/engine.py', 'detect_engine'): {
         'win32com.client': 'lazy-重依赖',
-    },
-    ('web/backend/app/engine.py', 'write'): {
-        'monitor_tool.utils.log': 'lazy-后端可无WPS启动',
     },
     ('web/backend/app/parser.py', 'parse_uploaded'): {
         'openpyxl': 'lazy-重依赖',

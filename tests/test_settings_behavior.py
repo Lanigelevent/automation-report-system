@@ -211,3 +211,22 @@ def test_settings_migrate_rejects_non_string_theme_and_version():
     v = {"config_version": "2"}
     st._migrate(v)
     assert v["config_version"] == 2 and v["ui_theme"] == "system"
+
+
+def test_pytest_settings_path_is_isolated():
+    """conftest 的全局夹具必须把偏好写路拦在临时目录，真实 config/settings.json 字节不变。
+
+    ⚠ 这里**故意不** monkeypatch ``SETTINGS_PATH``：它验的是全局隔离本身；
+      若夹具被删掉，本用例会往真实 config 写盘并判红（或至少路径断言失败）。
+    """
+    from monitor_tool.core import settings as st
+
+    real_settings = os.path.join(PROJECT_ROOT, "config", "settings.json")
+    before = open(real_settings, "rb").read() if os.path.exists(real_settings) else None
+    assert os.sep.join(("config", "settings.json")) in st.SETTINGS_PATH.replace("/", os.sep)
+    assert "pytest" in st.SETTINGS_PATH.lower() or tempfile.gettempdir().lower() in st.SETTINGS_PATH.lower(), \
+        "偏好路径没有落到临时目录：%r" % st.SETTINGS_PATH
+    st.save_settings({"lastSummaryPath": os.path.join(os.path.dirname(st.SETTINGS_PATH), "a.xlsm")})
+    after = open(real_settings, "rb").read() if os.path.exists(real_settings) else None
+    assert after == before, "全局隔离失效：测试写到了真实 config/settings.json"
+    assert os.path.isfile(st.SETTINGS_PATH), "偏好应写到夹具指定的临时路径"

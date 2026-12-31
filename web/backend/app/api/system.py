@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
+from pathlib import Path
 from typing import Any
 
 from flask import Response, request
@@ -34,7 +35,13 @@ from .common import BadRandomParams, _clean_run_params, _ctx, _err, _json_body, 
 # --------------------------------------------------------------------------- #
 @bp.get("/health")
 def health():
-    return _ok({"status": "up", "at": now_iso()})
+    """健康检查（OPS-11）：除 status=up 外给最小就绪信号（数据目录可写 / 当前引擎模式）。"""
+    return _ok({
+        "status": "up",
+        "at": now_iso(),
+        "storeWritable": bool(os.access(str(config.DATA_DIR), os.W_OK)),
+        "engineMode": str(_ctx()["engine"].mode),
+    })
 
 
 def _log_file_path() -> str:
@@ -58,6 +65,20 @@ def _active_tasks(ctx) -> list:
         return []
 
 
+def _build_version(fallback: str) -> str:
+    """完整构建号（PROD-09）：冻结态读 exe 文件版本四段；源码态回退语义版本。"""
+    try:
+        if not getattr(sys, "frozen", False):
+            return fallback
+        import win32api  # ADR-3-lazy: 仅冻结态读 exe 版本资源，源码态不付导入成本
+        info = win32api.GetFileVersionInfo(sys.executable, "\\")
+        ms, ls = info["FileVersionMS"], info["FileVersionLS"]
+        return "%d.%d.%d.%d" % ((ms >> 16) & 0xffff, ms & 0xffff,
+                               (ls >> 16) & 0xffff, ls & 0xffff)
+    except Exception:
+        return fallback
+
+
 @bp.get("/system/info")
 def system_info():
     ctx = _ctx()
@@ -76,6 +97,7 @@ def system_info():
 
     return _ok({
         "version": __version__,
+        "buildVersion": _build_version(__version__),
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "engine": engine_dict,
@@ -161,6 +183,40 @@ def open_folder():
     return _ok({"opened": detail})
 
 
+_FORBIDDEN_ROOT_ENVS = (
+    "SystemRoot", "WINDIR", "ProgramFiles", "ProgramFiles(x86)",
+    "ProgramData", "ProgramW6432",
+)
+
+
+def _forbidden_root_reason(text: str) -> str | None:
+    """SEC-05：拒绝把盘符根目录 / 系统目录登记为「允许的目录」（写盘面收窄）。"""
+    try:
+        p = Path(text).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError):
+        return "路径无法解析"
+    _drive, rest = os.path.splitdrive(str(p))
+    if rest.strip("\\/") == "":
+        return "不允许把盘符根目录（如 C:\\）登记为允许目录"
+    blocked: list[Path] = []
+    for env in _FORBIDDEN_ROOT_ENVS:
+        val = os.environ.get(env)
+        if val:
+            try:
+                blocked.append(Path(val).resolve())
+            except (OSError, RuntimeError, ValueError):
+                pass
+    if os.name != "nt":
+        blocked.extend(Path(x) for x in ("/etc", "/usr", "/bin", "/var", "/Windows"))
+    for b in blocked:
+        try:
+            if p == b or p.is_relative_to(b):
+                return "不允许登记系统目录或其子目录（命中 %s）" % b
+        except (OSError, ValueError):
+            continue
+    return None
+
+
 def _clean_path_roots(roots: object) -> tuple[list[str] | None, str | None]:
     """「允许的目录」校验（R4-4）：字符串数组 → 去空白 / 去重 / 限量。
 
@@ -181,6 +237,9 @@ def _clean_path_roots(roots: object) -> tuple[list[str] | None, str | None]:
         # 形态下指向不同地方 ⇒ "我明明登记了交付目录" 却报不在允许列表内，且无从排查。
         if not os.path.isabs(t):
             return None, "pathRoots 里的目录必须是**绝对路径**（当前：%r）" % t
+        _forbid = _forbidden_root_reason(t)
+        if _forbid:
+            return None, "pathRoots 里的目录不被允许：%r（%s）" % (t, _forbid)
         seen[t] = None
         if len(seen) > 32:
             return None, "pathRoots 最多登记 32 个目录（当前已超）"

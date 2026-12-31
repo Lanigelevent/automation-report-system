@@ -206,11 +206,66 @@ def pe_file_version(path: str):
     return ""
 
 
+def selftest() -> int:
+    """判别力自检（合成 ICO）：解析出正确载荷 / 改一字节不再相同 / 非法 ICO 被拒。"""
+    import tempfile
+
+    payload = b"\x89PNG\r\n\x1a\n" + b"FAKEICON" * 4
+    header = b"\x00\x00\x01\x00" + struct.pack("<H", 1)
+    entry = struct.pack("<BBBBHHII", 16, 16, 0, 0, 1, 32, len(payload), 22)
+    ico = header + entry + payload
+    ok = 0
+    with tempfile.TemporaryDirectory() as td:
+        good = os.path.join(td, "ok.ico")
+        with open(good, "wb") as fh:
+            fh.write(ico)
+        got = ico_payloads(good)
+        c1 = (len(got) == 1 and got[0][0] == 16 and got[0][1] == 16 and got[0][2] == payload)
+        print("  [%s] 合成 ICO 解析出正确宽高与载荷" % ("OK" if c1 else "FAIL"))
+        ok += 1 if c1 else 0
+
+        bad = os.path.join(td, "tampered.ico")
+        with open(bad, "wb") as fh:
+            fh.write(header + entry + payload[:-1] + bytes([payload[-1] ^ 0xFF]))
+        got2 = ico_payloads(bad)
+        c2 = (got2[0][2] != got[0][2])
+        print("  [%s] 改一字节 ⇒ 与原始载荷不再相同（逐字节比对有判别力）"
+              % ("OK" if c2 else "FAIL"))
+        ok += 1 if c2 else 0
+
+        junk = os.path.join(td, "junk.ico")
+        with open(junk, "wb") as fh:
+            fh.write(b"NOT_AN_ICO")
+        try:
+            ico_payloads(junk)
+            c3 = False
+        except ValueError:
+            c3 = True
+        print("  [%s] 非 ICO 文件 ⇒ ValueError（不静默当空）" % ("OK" if c3 else "FAIL"))
+        ok += 1 if c3 else 0
+
+        notpe = os.path.join(td, "notpe.exe")
+        with open(notpe, "wb") as fh:
+            fh.write(b"NOT_A_PE_FILE")
+        try:
+            pe_icon_payloads(notpe)
+            c4 = False
+        except ValueError:
+            c4 = True
+        print("  [%s] 非 PE 文件 ⇒ ValueError" % ("OK" if c4 else "FAIL"))
+        ok += 1 if c4 else 0
+    print("[SELFTEST] %d/4 格合预期" % ok)
+    return 0 if ok == 4 else 2
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--exe", default=DEFAULT_EXE)
     ap.add_argument("--ico", default=DEFAULT_ICO)
+    ap.add_argument("--selftest", action="store_true", help="合成 ICO 判别力自检")
     args = ap.parse_args(argv)
+    if args.selftest:
+        return selftest()
     P = F = 0
 
     def check(desc, cond, detail=""):

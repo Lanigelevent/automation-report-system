@@ -127,14 +127,16 @@ def coords_from_template(template_path: str) -> tuple[str, str] | None:
     ⚠ **不用城市默认坐标**：实测两者差约 15 km，同一天 `precipitation_sum` 是 10.5 vs 24.5
     ⇒ 拿另一站点的读数写进这张表就是写错数。读不到 ⇒ None（调用方据此如实说「不接管」，不猜）。
     """
-    # 惰性导入：openpyxl 只在这里用，顶层导入会让**启动路径**无条件付
-    # 307ms（实测 importtime `app.weather_fetch` cumulative 306979us）。
+    # 惰性导入：openpyxl 只在这里用，顶层导入会让启动路径无条件付 307ms（实测 importtime）。
     # ⚠ 必须放在 try **之外**：若放进 try，openpyxl 缺失会被下面的 except 吞成
     # 「读不到坐标 ⇒ 静默不接管」——把环境缺陷伪装成正常降级（禁静默假绿）。
     # ADR-3-lazy: openpyxl 只在取坐标时用，顶层导入让启动无条件付 307ms。
     from openpyxl import load_workbook
 
     try:
+        from .xlsx_limits import check_zip_limits  # ADR-3-lazy: 模板载入前 zip 规模闸（SEC-07）
+        if os.path.isfile(template_path):
+            check_zip_limits(template_path)
         wb = load_workbook(template_path, read_only=True, data_only=True)
         try:
             if "_WeatherCache" not in wb.sheetnames:

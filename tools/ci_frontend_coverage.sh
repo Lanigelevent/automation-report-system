@@ -24,7 +24,9 @@ fi
 # 映射而 vite 按链接路径解析，映射必然全丢；以及 summary JSON 本身是不是 0
 #（区分「采集没采到」与「汇报/映射错」）。
 RC=0
-node --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --coverage || RC=$?
+# 【2026-12-29】同 ci_frontend_test.sh：限制 worker 并发，避免自托管 runner 上
+# forks 启动超时（与覆盖率采集无关，只降低并发压力）。
+node --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --coverage --maxWorkers=4 || RC=$?
 
 # 【2026-10-19】采集失效的**自愈重跑**。
 # 现象：本目录下 502 用例全过，但 coverage-summary 里 total.statements.covered=0

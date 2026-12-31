@@ -108,6 +108,10 @@ def _same_origin_guard() -> Response | tuple[Response, int] | None:
     # same_origin_guard 用例锁定（拒伪造 Host / 拒外来 Origin / 放行回环与无 Origin）。
     if origin and not _origin_allowed(origin, request.host_url):
         return _err("Origin 不在信任列表内（拒绝跨站请求）", 403)
+    # SEC-05：--allow-anonymous 的非回环形态由 run.py 置 MONITOR_READONLY=1 ⇒
+    # 只读演示，写操作（POST/PATCH/DELETE）一律拒绝（含 pathRoots 修改与破坏性端点）。
+    if os.environ.get("MONITOR_READONLY") == "1" and request.method not in ("GET", "HEAD", "OPTIONS"):
+        return _err("当前为匿名只读演示模式（--allow-anonymous）：写操作一律拒绝", 403)
     token = os.environ.get("MONITOR_API_TOKEN", "")
     # ⚠ 只有**头**与**cookie**两条通道（查询串 token 已按 P3 收口移除，见 docstring）
     if token and not _token_matches(request.headers.get("X-Api-Token"), token) \

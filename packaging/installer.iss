@@ -88,8 +88,10 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Filename: "{app}\{#AppExe}"; Description: "立即运行 {#AppName}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; runasoriginaluser（2026-10-04 R1）：安装器提权运行，「立即运行」若继承管理员令牌，WPS COM 被提权驱动、拖拽受 UIPI 限制、%LOCALAPPDATA% 数据可能归错主 —— 必须回落到原始用户身份
 
-; 刻意**没有** [UninstallDelete] / [InstallDelete] 段：
-; 卸载只移除程序本体，%LOCALAPPDATA%\MonitorReportShell 下的用户数据一律保留。
+; OPS-10（2026-12-29）：升级安装时先清掉旧的 `_internal\`（程序组件目录），避免新旧 dll/pyd 混版本；
+; **仍没有** [UninstallDelete]：卸载只移除程序本体，%LOCALAPPDATA%\MonitorReportShell 下的用户数据一律保留。
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\_internal"
 
 ; 【A-37 · WP-15（2026-12-28）】安装器检测 WebView2 运行时（缺失时提示，不阻断安装——
 ; 应用本身有四层渲染降级：WebView2 → 系统 Edge --app= → 仅后端 → 内置 Tk 界面）。

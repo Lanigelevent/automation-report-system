@@ -11,6 +11,32 @@
  * 这与后端「绝不静默跳过」（`pdfSkipped` 带原因）是同一口径的两端。
  */
 import type { Task } from '../types'
+import type { ChipTone } from '../constants/status'
+import { taskStatus } from './format'
+
+/**
+ * 【§554 · PROD-03】任务状态徽标展示口径：后端 `status` 仍为 `succeeded`（契约/历史数据
+ * 不迁移），但 `result.zeroAppend` 为真时**不得**显示「已交付」—— USAGE 承诺
+ * 「未追加或部分失败绝不显示『完成』」。
+ */
+export function taskStatusView(
+  task: Pick<Task, 'status' | 'result'>,
+): { label: string; cls: string; tone: ChipTone } {
+  const base = taskStatus(task.status)
+  if (task.status === 'succeeded' && task.result?.zeroAppend) {
+    return { ...base, label: '已执行 · 未追加', tone: 'warn' }
+  }
+  return base
+}
+
+/** 进度面板标题口径：零追加不叫「报表生成完成」（同 USAGE 承诺）。 */
+export function taskHeadline(
+  status: Task['status'],
+  result?: Task['result'] | null,
+): string {
+  if (status !== 'succeeded') return '任务已结束'
+  return result?.zeroAppend ? '未追加数据' : '报表生成完成'
+}
 
 /**
  * 【W2-1 §4.4】由轮次打卡估算剩余时间（秒）；无法给出可信估算时返回 `null`。

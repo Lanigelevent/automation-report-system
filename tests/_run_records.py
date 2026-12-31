@@ -304,3 +304,13 @@ def summarize_run_records(rows: list[dict]) -> dict:
     passed = [r for r in rows if _st(r) == "PASS"]
     return {"total": len(rows), "passed": len(passed),
             "failed": failed, "skipped": skipped}
+
+
+def unique_suite_count(rows: list[dict]) -> int:
+    """去重后的独立套件数（QA-09：records 里 results/counts 两粒度同名各占一行）。
+
+    单列函数而不并入 ``summarize_run_records``：后者与**已落盘证据**的 ``suites``
+    做逐键复现比对（``_verify_evidence_reconciliation`` 第四腿），改返回键会让
+    旧凭据假红。
+    """
+    return len({str(r.get("name") or r.get("rel") or "?") for r in rows})

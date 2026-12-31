@@ -25,6 +25,9 @@
 #       形态由三个**可确定性提取**的特征决定：selftest（该步跑 --selftest）/
 #       exit1（显式 exit 1）/ artifact（读 CI 产物）⇒ 最多 8 种组合。
 #   selftest    —— 是否带 `--selftest` 判别力自检（**能力**，不等于"CI 里跑了它"）
+#   selftest_waiver —— local 守卫无 `--selftest` 时的**必填豁免理由**（≥24 字，写清为何
+#     只能真机/产物手跑或脚本本体即一次注入实证）；2026-12-29 起由
+#     `_verify_ci_static_guard_coverage.py` 判据 ⑦ 强制（缺理由必红）
 #   grade       —— 【A-37 · WP-08（2026-12-28）】local 守卫分级（仅 scope="local" 需要）：
 #     A = 真机 / 产物 / 外部环境依赖（本地、发版前或夜间；CI 自托管 runner 不常驻跑）
 #     B = 一次性判别力实证（注入/变异/恢复演练，改对应判据时手跑；不进日常门禁）
@@ -258,6 +261,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类发版产物手跑：需 dist/*.exe 与发版流水线现场；离线 selftest 无法替代真实产物校验，由发版第 5 步本体执行并留凭据。"
 
 # 2026-09-16 新增（结构整理）：.spec 移入 packaging/ 后的路径守卫 —— 校验入口脚本、
 # pathex、runtime_hooks、hiddenimports、版本产物路径全部指向真实位置。
@@ -268,7 +272,7 @@ path = "tools/_verify_spec_paths.py"
 purpose = "打包配置路径守卫（无需 exe/WPS，秒级）：py -3 tools/_verify_spec_paths.py"
 scope = "static"
 ci_form = "plain"
-selftest = false
+selftest = true
 local_consumer = false
 
 # 【2026-10-17 新增登记】hiddenimports 单源守卫：spec 走源码树派生（不得手抄项目
@@ -280,7 +284,7 @@ path = "tools/_verify_spec_hiddenimports.py"
 purpose = "hiddenimports 单源守卫（无需 exe/WPS，秒级）：py -3 tools/_verify_spec_hiddenimports.py"
 scope = "static"
 ci_form = "plain"
-selftest = false
+selftest = true
 local_consumer = false
 
 # 【2026-10-17 新增登记】前后端 API 路由契约守卫：前端 request/fetch 的每条
@@ -293,7 +297,7 @@ path = "tools/_verify_api_routes.py"
 purpose = "前后端 API 路由契约守卫（无需后端服务，秒级）：py -3 tools/_verify_api_routes.py"
 scope = "static"
 ci_form = "plain"
-selftest = false
+selftest = true
 local_consumer = false
 
 # 2026-10-15 新增（S18）；2026-12-28 A-37 · WP-12 重写口径：删除兜底版本，改为
@@ -331,6 +335,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "B"
+selftest_waiver = "B 类一次性判别力实证：脚本本体执行注入去掉 O_EXCL→判红→还原→复绿，注入失败即 rc=1；独立 selftest 只会同义重复。"
 
 [[guard]]
 id = "_verify_settings_test_discriminates"
@@ -340,6 +345,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "B"
+selftest_waiver = "B 类一次性判别力实证：脚本本体对 Settings.tsx 注入缺陷→vitest 判红→还原→复绿；无独立 selftest 入口。"
 
 # 【2026-10-16 P0-3 新增登记】套件数「非守卫语法的漂移」的端到端判别力验证。
 # 为什么不并进 --selftest：selftest 的探针是**合成模板**，能被正则命中 ≠ 真实文案能被命中
@@ -356,6 +362,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "B"
+selftest_waiver = "B 类一次性判别力实证：脚本本体改坏真实套件数→守卫判红→还原；无独立 selftest 入口。"
 
 # 同上，P0-1 版本指针三个轴（开发版 / 已发版 / 手册自洽）的端到端验证。
 # 它已真实拉出一个缺陷：docs/用户手册.md 与 docs/故障排查Runbook.md 的版本指针本身漂移，
@@ -368,6 +375,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "B"
+selftest_waiver = "B 类一次性判别力实证：脚本本体改坏真实版本指针→守卫判红→还原；无独立 selftest 入口。"
 
 # 【2026-10-16 P1-5 新增登记】前端覆盖率的两道口径守卫：
 # scope   —— src/types.ts 是纯类型模块（35 interface + 6 type alias，转译后只剩
@@ -415,6 +423,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "B"
+selftest_waiver = "B 类一次性判别力实证：脚本本体注入覆盖率阈值 99→vitest 必红→还原；需 Node 环境，不能静态自检。"
 
 # 【2026-10-16 P1-2 新增登记】反「假观测」守卫。治理静默异常族时实测到：
 # exe 形态 console=False → sys.stdout is None → desktop_shell 再把两流指向
@@ -534,6 +543,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类 tkinter GUI 真机守卫：需本机 GUI 运行时验证主题切换生效；离线无法证明，按文档手跑。"
 
 # 2026-09-17 新增（v2 视觉层级）：守"方框表单已消除 + 类型阶梯档差 ≥2pt + 主色竖条 + 区块节奏"。
 # 起因是用户反馈"实际与设计相差非常大"——颜色换对了但视觉语言没改，这类"改了一半"
@@ -547,6 +557,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类 tkinter GUI 真机守卫：需本机 GUI 运行时验证视觉层级落地；离线无法证明，按文档手跑。"
 
 # 2026-09-29 新增（产品评估 R4）：守「文档里写的主套件数/完整门禁数 == 实际值」。
 # 起因：这两个数字散落在 README / docs 索引 / ci.yml 共 6~11 处、一直靠人工同步，
@@ -682,7 +693,7 @@ path = "tools/_verify_ledger_status_tag.py"
 purpose = "台账「状态列」首字符必须是 ✅/❌/👁/⚠/◑/🏃/⏳/⛔ 任一，防止漏标记把已闭环写成可推进的"
 scope = "static"
 ci_form = "plain"
-selftest = false
+selftest = true
 local_consumer = false
 
 [[guard]]
@@ -844,6 +855,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类产物真机守卫：需 dist exe 与 WebView2 壳，验证窗口/服务/渲染；离线无法替代，按发版前手跑。"
 
 # 2026-09-17 新增（面板 UI 审计）：Web 侧此前**没有任何可访问性守卫**（Tkinter 侧有
 # test_gui_a11y.py），实测出 5 类对比度不达 AA。本脚本用与 exe 相同的渲染路径
@@ -858,6 +870,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类 Web UI 门禁：需先起后端并用真实浏览器渲染；离线 selftest 无法替代页面行为。"
 
 # 2026-09-17 新增（B1 逐轮/PDF 真机取证）：走 **HTTP API** 建任务验证
 # 「日报表 + K=3 + 导出 PDF」在 Web 这条链路上真的可用。
@@ -876,6 +889,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类真机守卫：需后端 --wps com 与真机 WPS 跑逐轮与 PDF；离线无法替代。"
 
 # 2026-09-18 新增（分辨率 × 比例矩阵）：用户要求「确认软件可以在各个分辨率和比例下都能
 # 正确运行和显示」。**不能用 pywebview 开真实窗口** —— 真实窗口会被物理屏幕钳制
@@ -892,6 +906,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类分辨率矩阵门禁：需先起后端与本机 Edge 跑 29 档；离线无法替代。"
 
 # 2026-09-18 新增（每表参数 · 真机 COM 写回）：项目里**所有自动流程**验的都是
 # MONITOR_RANDOM_BACKEND=openpyxl 回退后端；写回默认走的 WPS COM 路径从没被自动验过。
@@ -906,6 +921,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类真机 COM 守卫：需真机 WPS 写回每表参数；离线无法替代。"
 
 # 2026-09-18 新增（功能覆盖度对账 / 双向验证）：项目有 49 套件 + 多道 UI/分辨率/真机闸门，
 # 但**没有一条闸门做过「FR ↔ 实现 ↔ 守卫」三方对账** —— 于是"某条 FR 只在文档里被引用、
@@ -936,6 +952,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类产物对照闸：需真实运行产物做双轨等价比较；离线无法替代。"
 
 # 2026-09-18 新增（验收补验 · 5 条真机项）：规格里 A4/A5/A6/A11/A12 长期挂着"待验证：需真机 WPS"，
 # 逐条查证后确认**不是台账过期**（A4 只被"PDF 页数"这种粗粒度断言覆盖，A6/A11/A12 无对应断言）。
@@ -950,6 +967,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类真机验收：需真机 WPS 跑 A4/A5/A6/A11/A12；离线无法替代。"
 
 # 2026-09-18 新增（UAT 方向①：并发与边界）：补上一轮 UAT 明确留下的两个未覆盖项 ——
 # 并发多任务 / 大文件 / 超长文件名。这几处最容易出「看起来没事、实际串号/丢单」。
@@ -962,6 +980,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类并发边界 UAT：需起真实后端与并发请求；离线无法替代。"
 
 # 2026-09-18 新增（UAT 方向②：界面真点击）：`_verify_ui_web.py` 验的是**静态**的
 # 「元素在不在、够不够大、对比度够不够」；本闸门验**交互的因果** ——
@@ -978,6 +997,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类界面真点击走查：需隔离演示后端与浏览器做 11 段交互因果；离线无法替代。"
 
 # 2026-09-18 新增（UAT 补齐其余方面）：失败模式（网络异常下的界面）+ 校验三规则正反例 +
 # 任务取消三级语义 + 模板备份/恢复/撤销的防误触 + 只读能力面。
@@ -991,6 +1011,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类失败模式 UAT：需 pywebview/后端运行环境；离线无法替代。"
 
 # 2026-09-18 新增（UAT 最后一批未覆盖项）：SSE 断线续传（验证文档声称的「不丢事件、不重复」）·
 # 键盘可达性与可见焦点 · 拖拽上传 · 20 万行大文件 · 并发策略（含 com 路径串行保护读码判定）。
@@ -1003,6 +1024,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类残余能力 UAT：需 venv 后端与真实请求；离线无法替代。"
 
 # 2026-09-18 新增（图标门禁）：**spec 写了 icon= 不等于 exe 里就有** —— 图标可能没被读到、
 # 或被 PyInstaller 默认图标顶掉，而构建日志照样 Build complete。本门禁**读产物**做字节级比对：
@@ -1014,7 +1036,7 @@ path = "tools/_verify_exe_icon.py"
 purpose = "exe 图标门禁（PE 资源字节级比对，纯 Python 无依赖）"
 scope = "static"
 ci_form = "selftest"
-selftest = false
+selftest = true
 local_consumer = false
 
 # 2026-09-18 新增（图标对比度门禁）：把图标放到**极端底色**（高对比黑/白）上算 WCAG 对比度。
@@ -1030,6 +1052,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类图标对比度门禁：需隔离 venv 的 Pillow 读取真实图标像素；主 venv 不装 Pillow，离线无法替代。"
 
 # 2026-09-17 新增：**外壳链路**的真机端到端。它补的是别的闸门都覆盖不到的集成面 ——
 # 界面点「生成报表」→ POST /api/tasks → 任务线程 → engine._run_com → run_core → WPS。
@@ -1045,6 +1068,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类真机链路：需外壳与 --wps com 真机 WPS 端到端；离线无法替代。"
 
 # 【2026-10-25 · §112 轮 A1 根治②】发版 README **顶部那行**的守卫。
 # 背景（TODO §1.1b R1-8）：`tools/release.py::parse_current_version_block()` 靠正则从
@@ -1537,7 +1561,7 @@ local_consumer = false
 id = "_fe_flow_e2e"
 label = "前端跨页交互 E2E（W3-1）"
 path = "tools/_fe_flow_e2e.py"
-purpose = "前端跨页交互 E2E（W3-1 ‖ §216 加 J4）：自起后端（--demo --wps simulated，绝不驱动 WPS）+ 真实浏览器点通四条旅程 —— J1 生成全旅程（导入页按钮 ⇒ 路由 ⇒ 五阶段 ⇒ 终态『已交付』⇒ 结果摘要 ⇒ 产物≥2），J2 跨页与持久（任务列表 ⇒ 重新加载后仍在 ⇒ 工作台非白屏），J3 设置跨层（演练模式开关 DOM ⇄ GET /api/system/settings 逐字段对账，切换与复位都要两侧同时变），J4 键盘可达与焦点顺序（登记表 ⇄ 真实 Tab 走位逐条对账 ‖ 可达集合与 tabbable 集合相等 ‖ 顺序单调且无正 tabIndex ‖ 在页面上但摸不到 与 表说谎 分开报 ‖ **类锚点**（每行一个的前缀形态：≥1 且**全部**可达、不要求唯一、不参与相对顺序，§233 · A-19 已闭环））。缺 Edge / 缺 Playwright / 前端未构建或产物比源码旧 ⇒ rc=2 显式 SKIP，不当通过。判别力：六头变异（§204 三头 + §216 三头，每头先验注入进了产物）+ --selftest **17 格**（§233 加类锚点四格）。手跑：web/backend/.venv/Scripts/python.exe tools/_fe_flow_e2e.py [--verbose|--selftest]"
+purpose = "前端跨页交互 E2E（W3-1 ‖ §216 加 J4）：自起后端（--demo --wps simulated，绝不驱动 WPS）+ 真实浏览器点通四条旅程 —— J1 生成全旅程（导入页按钮 ⇒ 路由 ⇒ 五阶段 ⇒ 终态『已交付』⇒ 结果摘要 ⇒ 产物≥2），J2 跨页与持久（任务列表 ⇒ 重新加载后仍在 ⇒ 工作台非白屏），J3 设置跨层（演练模式开关 DOM ⇄ GET /api/system/settings 逐字段对账，切换与复位都要两侧同时变），J4 键盘可达与焦点顺序（登记表 ⇄ 真实 Tab 走位逐条对账 ‖ 可达集合与 tabbable 集合相等 ‖ 顺序单调且无正 tabIndex ‖ 在页面上但摸不到 与 表说谎 分开报 ‖ **类锚点**（每行一个的前缀形态：≥1 且**全部**可达、不要求唯一、不参与相对顺序，§233 · A-19 已闭环））。缺 Edge / 缺 Playwright / 前端未构建或产物比源码旧 ⇒ rc=2 显式 SKIP，不当通过。判别力：六头变异（§204 三头 + §216 三头，每头先验注入进了产物）+ --selftest **18 格**（§233 加类锚点四格 + 壳层 absent_routes 一格）。手跑：web/backend/.venv/Scripts/python.exe tools/_fe_flow_e2e.py [--verbose|--selftest]"
 scope = "local"
 selftest = true
 local_consumer = false
@@ -1667,6 +1691,7 @@ scope = "local"
 selftest = false
 local_consumer = false
 grade = "A"
+selftest_waiver = "A 类独占 WPS 真机验证：需严格安全前置与临时 flag，验证超时清场 kill 进程树；离线无法替代。"
 
 [[guard]]
 id = "_verify_flag_state"

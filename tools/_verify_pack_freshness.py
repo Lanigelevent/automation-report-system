@@ -16,12 +16,14 @@
   F2 **它到底验没验 PACK**：`verdict` 必须是 `EXECUTED` **且** `args` 里有 `--with-pack` ⇒
      否则判红并点名 `verdict` / `args` 原值（`SKIPPED` 不是通过，`--with-e2e` 单独跑也不含产物校验）。
   F3 **新鲜度**：`timestamp` 距 `now` ≤ `MAX_AGE_DAYS`（3 天）。上限的来源不是拍脑袋：`ci.yml` 的
-     `schedule` cron 是 `0 18 * * *-`（每日一次），3 天 = 每晚一班的两次缓冲 + 一天余量。
+     `schedule` cron 是 `0 18 * * *`（每日一次），3 天 = 每晚一班的两次缓冲 + 一天余量。
   F4 **它背书的是现在这枚字节吗**：凭据里的 `dist.build` / `dist.sha256` ⇄ 现在 `dist/` 里那枚 exe
      ——读法**直接 import `_verify_evidence_reconciliation` 的现成函数**（`exe_build_and_sha` ‖ `same_build`），
      不重写规则、不造第二套信任锚；`dist/` 不在场 ⇒ 这一格显式记 SKIP 并打印（不静默、也不算通过）。
   F5 **文档的说法 ⇄ `ci.yml` 的事实**：按 YAML 解析 `release-gate` —— `if` 必须含 `schedule` 与
-     `workflow_dispatch`，且探针步的两处 `args` 输出里至少一处含 `--with-pack`；同时全仓活动文档里
+     `workflow_dispatch`，且探针步的两处 `args` 输出里至少一处含 `--with-pack`；`on.schedule` 的
+     cron 必须是合法 5 段表达式（`'0 18 * * *-'` 这类尾巴会让 Gitea 解析失败 ⇒ 夜间班次静默不跑）；
+     同时全仓活动文档里
      **不许再出现**「CI 从不跑 `--with-pack`」这类已被证伪的覆盖范围句（§203 订正过一次，别再漂回去），
      并必须仍能读到一句带「`release-gate` 那一班」的实话（README ‖ CONTRIBUTING 至少一处）。
      ⇒ 这一条就是 §1.1g 里 W3-2 第④条要的「一句话 ⇄ 配置文件」对账：不做 = 下一轮又会漂。
@@ -77,8 +79,8 @@ def _load_evidence(root: str) -> tuple[dict | None, str | None]:
         return None, "凭据解析失败：%s" % exc
 
 
-def parse_ci(root: str) -> tuple[dict | None, str | None]:
-    """按 YAML 解析 `ci.yml` 的 `release-gate` ⇒ `(job, 失效原因)`（grep 到的注释不算判据）。"""
+def _load_ci_doc(root: str) -> tuple[dict | None, str | None]:
+    """按 YAML 解析整份 `ci.yml` ⇒ `(doc, 失效原因)`（grep 到的注释不算判据）。"""
     try:
         import yaml
     except ImportError:
@@ -91,10 +93,87 @@ def parse_ci(root: str) -> tuple[dict | None, str | None]:
             doc = yaml.safe_load(fh.read().decode("utf-8", errors="replace"))
     except Exception as exc:
         return None, "ci.yml 解析失败：%s" % exc
+    return (doc if isinstance(doc, dict) else {}), None
+
+
+def parse_ci(root: str, doc: dict | None = None) -> tuple[dict | None, str | None]:
+    """按 YAML 解析 `ci.yml` 的 `release-gate` ⇒ `(job, 失效原因)`（grep 到的注释不算判据）。"""
+    if doc is None:
+        doc, err = _load_ci_doc(root)
+        if err:
+            return None, err
     job = (doc or {}).get("jobs", {}).get("release-gate")
     if not isinstance(job, dict):
         return None, "ci.yml 里没有 jobs.release-gate ⇒ 这一班被改名或删了（文档那句要跟着改）"
     return job, None
+
+
+# cron 五段（分 时 日 月 周）取值范围；周允许 7（周日）。
+_CRON_RANGES = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))
+
+
+def _cron_field_problem(token: str, lo: int, hi: int) -> str | None:
+    """校验 cron 单段（支持 ``*`` / ``a`` / ``a-b`` / ``*/n`` / ``a-b/n`` / 逗号列表）。"""
+    if not token:
+        return "空字段"
+    for part in token.split(","):
+        if not part:
+            return "空列表项"
+        main, slash, step = part.partition("/")
+        if slash:
+            if not step.isdigit() or int(step) < 1:
+                return "步长非法 %r" % part
+        if main == "*":
+            continue
+        if "-" in main:
+            a, _, b = main.partition("-")
+            if not (a.isdigit() and b.isdigit()) or "-" in b:
+                return "范围非法 %r" % part
+            av, bv = int(a), int(b)
+            if av > bv or av < lo or bv > hi:
+                return "范围越界 %r（允许 %d-%d）" % (part, lo, hi)
+        elif main.isdigit():
+            v = int(main)
+            if v < lo or v > hi:
+                return "取值越界 %r（允许 %d-%d）" % (part, lo, hi)
+        else:
+            return "无法解析 %r" % part
+    return None
+
+
+def cron_problem(expr: str) -> str | None:
+    """校验 5 段 cron 表达式；合法返回 ``None``，否则返回问题描述（含非法字段）。"""
+    fields = (expr or "").split()
+    if len(fields) != 5:
+        return "应为 5 段（分 时 日 月 周），实际 %d 段：%r" % (len(fields), expr)
+    for i, (tok, (lo, hi)) in enumerate(zip(fields, _CRON_RANGES), 1):
+        prob = _cron_field_problem(tok, lo, hi)
+        if prob:
+            return "第 %d 段 %s：%s" % (i, prob, tok)
+    return None
+
+
+def schedule_crons(doc: dict) -> tuple[list[str], str | None]:
+    """取 ``ci.yml`` 的 ``on.schedule`` cron 列表；缺失/形状不对 ⇒ ``([], 原因)``。
+
+    ⚠ PyYAML 按 YAML 1.1 会把裸 ``on`` 解析成布尔 ``True``（``ci.yml`` 里就是裸 ``on:``）
+    ⇒ 两种键都要认，否则「读不到 schedule」会被误读成「没有 schedule」。
+    """
+    triggers = doc.get("on")
+    if triggers is None:
+        triggers = doc.get(True)
+    if not isinstance(triggers, dict):
+        return [], "ci.yml 没有 on 触发块 ⇒ schedule 无从校验"
+    sched = triggers.get("schedule")
+    if not isinstance(sched, list) or not sched:
+        return [], "ci.yml 没有 schedule 触发块 ⇒ 夜间班次不成立"
+    out: list[str] = []
+    for item in sched:
+        if isinstance(item, dict) and item.get("cron") is not None:
+            out.append(str(item.get("cron")))
+        else:
+            out.append("")
+    return out, None
 
 
 def ci_pack_claims(job: dict, root: str | None = None) -> tuple[str, list[str]]:
@@ -204,7 +283,8 @@ def judge(root: str, now: _dt.datetime | None = None) -> tuple[int, list[str], l
     else:
         notes.append("F4 记 SKIP：dist 里那枚 exe 不在场（%s）⇒ 不算通过，只报数" % (exe_rel or "未登记路径"))
 
-    job, cwhy = parse_ci(root)
+    doc, derr = _load_ci_doc(root)
+    job, cwhy = (None, derr) if derr else parse_ci(root, doc)
     if cwhy == "NO_YAML":
         # fail-closed：缺 PyYAML ⇒ 这条判据根本没跑（不是通过）。本仓门禁用 venv 解释器，
         # 它装得起 PyYAML；若走到了这里，应补装/换解释器而不是把 F5 静默跳过。
@@ -213,6 +293,17 @@ def judge(root: str, now: _dt.datetime | None = None) -> tuple[int, list[str], l
     elif cwhy:
         reds.append("F5 %s" % cwhy)
     else:
+        crons, cerr = schedule_crons(doc or {})
+        if cerr:
+            reds.append("F5 %s" % cerr)
+        else:
+            bad = [(c, cron_problem(c)) for c in crons]
+            bad = [(c, p) for c, p in bad if p]
+            for c, p in bad:
+                reds.append("F5 schedule cron 非法：%r ⇒ %s（cron 解析失败 ⇒ 夜间门禁永不触发）"
+                            % (c, p))
+            if not bad:
+                notes.append("F5 schedule cron 合法：%s" % " ‖ ".join(crons))
         cond, outs = ci_pack_claims(job or {}, root)
         if "schedule" not in cond or "workflow_dispatch" not in cond:
             reds.append("F5 release-gate 的触发条件变了（%r）⇒ 文档那句「夜间/手动那一班」不再成立" % cond)
@@ -258,7 +349,8 @@ def selftest() -> int:
                                                                        "build": "2026.11.4.0906",
                                                                        "sha256": "aa"}},
                          ensure_ascii=False)
-    good_ci = ("jobs:\n  release-gate:\n    if: github.event_name == 'workflow_dispatch' "
+    good_ci = ("on:\n  schedule:\n    - cron: '0 18 * * *'\n"
+               "jobs:\n  release-gate:\n    if: github.event_name == 'workflow_dispatch' "
                "|| github.event_name == 'schedule'\n    steps:\n      - name: 探针\n        run: |\n"
                "          echo \"args=--with-e2e --with-pack\" >> \"$GITHUB_OUTPUT\"\n"
                "          echo \"args=--with-pack\" >> \"$GITHUB_OUTPUT\"\n")
@@ -313,6 +405,17 @@ def selftest() -> int:
         rc10, reds10, _n10 = judge(tree(tmp, good_ev, good_ci, "# T\n\n只字不提覆盖范围。\n"), now)
         rows.append(("⑩ 实话那句被删光 ⇒ 判红（宁可不静默，也不让判据对着空集自嗨）",
                      rc10 == 1 and any("F5" in r for r in reds10)))
+
+        # ⑪/⑫（§554 · OPS-01/QA-01）：schedule cron 合法性与缺失面
+        bad_cron_ci = good_ci.replace("cron: '0 18 * * *'", "cron: '0 18 * * *-'")
+        rc11, reds11, _n11 = judge(tree(tmp, good_ev, bad_cron_ci, good_doc), now)
+        rows.append(("⑪ schedule cron 带非法尾巴（'0 18 * * *-'）⇒ 判红（夜间门禁静默不跑）",
+                     rc11 == 1 and any("F5" in r and "cron" in r for r in reds11)))
+
+        no_sched_ci = good_ci.replace("  schedule:\n    - cron: '0 18 * * *'\n", "")
+        rc12, reds12, _n12 = judge(tree(tmp, good_ev, no_sched_ci, good_doc), now)
+        rows.append(("⑫ ci.yml 没有 schedule 触发块 ⇒ 判红（不静默当成当日班次）",
+                     rc12 == 1 and any("F5" in r for r in reds12)))
 
     ok = 0
     for row in rows:

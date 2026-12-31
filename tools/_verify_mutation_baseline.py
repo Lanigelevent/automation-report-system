@@ -88,10 +88,19 @@ except Exception as _exc:  # noqa: BLE001 — 读不到 runner ⇒ 判据①判�
 #: 试点范围（= runner ``_MODULES`` 的两个判官模块）。增删模块必须同改这里与 runner。
 EXPECTED_MODULES = (
     "src/monitor_tool/core/readback.py",
+    # 【2026-12-31 A4g】日期表头解析/报告模型抽到 readback_models.py（21/21；readback 82→61+21）。
+    "src/monitor_tool/core/readback_models.py",
+    # 【§554 · QA-05】补登 4 个有决策算子的 core 模块（此前未覆盖；实测均 100% 杀掉）：
+    "src/monitor_tool/core/readback_advance.py",
+    "src/monitor_tool/core/readback_pre.py",
+    "src/monitor_tool/core/template_precheck.py",
+    "src/monitor_tool/core/weather_cache.py",
     # 【2026-12-11 · F1-2 行数债拆】备份创建/轮转从 macro_patch 搬到 auto_backup；
     #   算子覆盖面随代码走（不登记 = 30 个算子从变异目录静默消失）。
     "src/monitor_tool/core/auto_backup.py",
     "src/monitor_tool/core/limit_judge.py",
+    # 【2026-12-30 A4b】限差公式解析抽到 limit_parse.py（63/63 全杀；limit_judge 122→59+63，总量不变）。
+    "src/monitor_tool/core/limit_parse.py",
     # 【§431】再扩到**双轨等价判据本体**（`dual_track`）：它不跑生产路径，但所有跨轨结论
     #   都经它；判反一格的方向是"把不等价判成等价"（假绿）或把正常抽样差异判成红（假红）。
     #   首跑 **30/52 = 0.5769、22 个存活** ⇒ 逐条补边界判据（容差等号 / 单侧空值 /
@@ -143,6 +152,8 @@ EXPECTED_MODULES = (
     #   sheet r:id 硬闸门 / 自动发现。审计 29/79 ⇒ 先补 29 条判据（另补 5 条收口）
     #   ⇒ **70/79 = 0.8861**；余 9 条已写等价复核正文。
     "src/monitor_tool/core/macro_patch.py",
+    # 【2026-12-31 A4k】模板自动发现抽到 template_discovery.py（10/13；macro_patch 69→56+13）。
+    "src/monitor_tool/core/template_discovery.py",
     # 【§445】再扩到**宏前只读体检**（`template_health`）：幻影列双阈值 / 便宜筛 /
     #   规模护栏。审计 6/18 ⇒ 补 6 条判据（另补 1 条只读列数兜底）⇒ **18/18 = 1.0000**
     #   （第十九个零容忍）。
@@ -157,6 +168,8 @@ EXPECTED_MODULES = (
     #   模式动词/封送分支 set-get-call/查询失败）⇒ **35/35 = 1.0000**。
     #   判错方向：该有时超时的地方变成无限等待、set/get 认反、marshal stream 泄漏。
     "src/monitor_tool/wps/com_guard.py",
+    # 【2026-12-31 A4m】超时预算/ComCallTimeout/wedged/卡住线程抽到 com_state.py（3/3；com_guard 32→29+3）。
+    "src/monitor_tool/wps/com_state.py",
     # 【§466】WPS 进程树枚举与 kill（`wps/job_tree`）：审计 26/34（1 条 error）
     #   ⇒ 补 7 条（两列 tasklist / `_win()` 平台判据 / 进程句柄与 Job 句柄收尾 /
     #   自检活体判据两个方向 / 白名单漂移）⇒ **34/34 = 1.0000**。
@@ -166,6 +179,9 @@ EXPECTED_MODULES = (
     #   全部走通，补 20 条判据 ⇒ **154/154 = 1.0000**。判错后果：点错控件、
     #   把无关窗口当导出对话框、把坏文件当成果 move 到目标名。
     "src/monitor_tool/wps/wps_pdf.py",
+    # 【2026-12-31 A4v】UIA 交互与文件校验/收尾抽到 wps_pdf_uia.py / wps_pdf_files.py（154→75+64+15）。
+    "src/monitor_tool/wps/wps_pdf_uia.py",
+    "src/monitor_tool/wps/wps_pdf_files.py",
     # 【§468】ADR-4 特征清单（`wps_registry`）：审计 17/26 ⇒ 补 3 条（版本目录扫描 /
     #   卸载表探测 / PDF 同代次不告警）⇒ **26/26 = 1.0000**。判错后果：整条“认 WPS 弹窗”
     #   的判据面失配，表现成“WPS 没弹窗”。
@@ -176,6 +192,10 @@ EXPECTED_MODULES = (
     # 【§467】WPS 窗口枚举 / 弹窗看门狗（`wps_window`）：审计 64/90 ⇒ 补 15 条判据
     #   ⇒ **85/90 = 0.9444**（余 5 条已写等价复核；非零容忍，下限 0.94）。
     "src/monitor_tool/wps/wps_window.py",
+    # 【2026-12-31 A4u】窗口枚举/弹窗识别/点击实现抽到 wps_window_ui.py（88→43+45）。
+    "src/monitor_tool/wps/wps_window_ui.py",
+    # 【2026-12-31 A4d】看门狗时限常量/估算纯函数抽到 wps_deadline.py（2/2；wps_window 90→88+2 总量不变）。
+    "src/monitor_tool/wps/wps_deadline.py",
     "src/monitor_tool/core/zip_entries.py",
     # 【§448】列号↔列字母的**单一事实源**（`column_ref`）：审计已 2/2 = 1.0000
     #   （边界 26/27/702/703 与互逆判据先在 §128 立过）⇒ 直接收编，不重复造判据。
@@ -237,7 +257,10 @@ EXPECTED_MODULES = (
     # 【§212 · W3-5② 后半】再扩到**抽样内核**（A 层，E1-b 可判定性的真值源）。
     #   并入前逐条分诊过 24 条存活体：22 条补了边界判据（138 ⇒ 160 杀），2 条写了等价复核正文；
     #   另外把 `postfix` 的死循环形改成有界推进 ⇒ `timeout` 归零（基线不许带 error/timeout）。
-    "src/monitor_tool/core/sampling.py",
+    # 【2026-12-31 A4r】抽样内核拆到 sampling_parser/sampling_eval/sampling_shape（185→49+96+40；sampling 仅门面 0 变异）。
+    "src/monitor_tool/core/sampling_parser.py",
+    "src/monitor_tool/core/sampling_eval.py",
+    "src/monitor_tool/core/sampling_shape.py",
     # 【§393】再扩到**日期列清单**（`date_plan`）：它是"把哪一列当哪一天"的唯一实现，
     #   判反一格的后果是整段数据写进错误的日期列（不可逆），而此前只有"一条判据一次注入"的抽样。
     #   首跑 **13/18 = 0.7222、5 个存活** ⇒ 三个是**区间边界从未被测**（1 月 / 1 日 / 31 日），
@@ -253,6 +276,8 @@ EXPECTED_MODULES = (
     #   ③ 「日期对齐已接管」那条路径（attempted=True & changed=True）从未被走过 ——
     #      把它写成"未接管"会退回直写日期格，**把公式换成常量**（A-17 的不可逆后果）。
     "src/monitor_tool/core/run_rounds.py",
+    # 【2026-12-31 A4o】逐轮纯 helper/中间保存判定/刷新抽到 run_rounds_pure.py（17；run_rounds 57→40+17）。
+    "src/monitor_tool/core/run_rounds_pure.py",
     # 【§396】再扩到**参数值域校验**（`config_validate`）：判反一格的两面都是真事故 ——
     #   放宽 ⇒ 「min>max / 限差为负」被放行，数据整体镜像且无报错；收紧 ⇒ 合法配置被拒、
     #   用户被卡住。首跑 **39/46 = 0.8478、7 个存活** ⇒ 补 4 条判据（布尔归一 / 空日期清单 /
@@ -277,6 +302,8 @@ EXPECTED_MODULES = (
     #   日期列精确优先 / 单候选不误报歧义 / 零 UsedRange / 日志 OK 但三格占位）
     #   + 3 条等价复核 ⇒ **54/57 = 0.9474**。
     "src/monitor_tool/core/weather_sync.py",
+    # 【2026-12-31 A4h】日志列/失败结论/用户文案抽到 weather_verdict.py（17/17；weather_sync 60→43+17）。
+    "src/monitor_tool/core/weather_verdict.py",
     # 【§400】再扩到**单趟链**（`run_single`）—— 与 §395 已覆盖的 `run_rounds` 对称。
     #   首跑 **8/25 = 0.3200、17 个存活**（迄今最低）⇒ 补 13 条判据 ⇒ **25/25 = 1.0000**
     #   （本仓第二个零容忍模块）。最值钱的三条：
@@ -284,6 +311,8 @@ EXPECTED_MODULES = (
     #   ② 宏名被指纹探测替换后失败，报错若不说明"原请求是谁"，排查方向直接偏；
     #   ③ 指定了 PDF 路径却取默认同名路径 ⇒ 静默覆盖同目录旧 PDF。
     "src/monitor_tool/core/run_single.py",
+    # 【2026-12-31 A4l】计时器/外链刷新抽到 run_single_common.py（8/8；run_single 25→17+8）。
+    "src/monitor_tool/core/run_single_common.py",
     # 【§401】再扩到**开关同步 + 宏稳健壳**（`sheet_sync`）。首跑 **9/31 = 0.2903、22 存活**
     #   ⇒ 补 11 条判据 ⇒ **28/31 = 0.9032**。最值钱的四条：
     #   ① `_plan_switch_writes` 的 `in` 写反 ⇒ 配置表里**未受管的历史开关全被写成 false**；
@@ -295,11 +324,17 @@ EXPECTED_MODULES = (
     #   首跑 **53/78 = 0.6795、25 存活** ⇒ 补 14 条判据 ⇒ **70/78 = 0.8974**（8 条复核：
     #   6 条等价 + 2 条"不可达（依赖不变量）"，后者其中一条是长度契约的余量闸，保留当哨兵）。
     "src/monitor_tool/core/run_shift.py",
+    # 【2026-12-31 A4i】预平移纯判定/列读写抽到 run_shift_plan.py（53/59；run_shift 88→29+59）。
+    "src/monitor_tool/core/run_shift_plan.py",
     # 【§403】再扩到**模块体检与补全**（`module_autofill`，纯 zip/XML 侧）。
     #   首跑 **78/93 = 0.8387、15 存活** ⇒ 补 9 条判据 ⇒ **92/93 = 0.9892**（1 条等价）。
     #   最贵的三处：识别阈值被抬高（两列天气表认不出 ⇒ 再建空表 ⇒ A-9）、
     #   dimension 不同步（只读解析裁剪 ⇒ "补全没生效"）、改名不让位（重名表 ⇒ Excel 打开即报错）。
     "src/monitor_tool/core/module_autofill.py",
+    # 【2026-12-31 A4f】XML 写回/改名 helper 抽到 autofill_xml.py（18/19 + 1 条原等价复核；module_autofill 61→42+19）。
+    "src/monitor_tool/core/autofill_xml.py",
+    # 【2026-12-30 A4b】内容指纹/XML 读取 helper 抽到 weather_sheet_probe.py（34/34 全杀；module_autofill 95→61，总量不变）。
+    "src/monitor_tool/core/weather_sheet_probe.py",
     # 【§404】再扩到**重跑某一期**（`rerun_period`：快照 + 计划 + 恢复）。
     #   为什么挑它：判错就是**覆盖掉用户唯一的好快照**，或"重跑了一期却报成功"。
     #   首跑 **33/53 = 0.6226、20 存活** ⇒ 补 7 条判据 ⇒ **52/53 = 0.9811**（1 条等价）。
@@ -311,6 +346,11 @@ EXPECTED_MODULES = (
     #   `param_reachability` 三段最小 LET 被判不可达（面板字段改了不生效）、
     #   `mismatched_cells` 的 `not` 被删（报"一致"的格＝假红，真漂移不报）。
     "src/monitor_tool/core/random_inject.py",
+    # 【2026-12-31 A4t】识别层/计划层拆到 random_inject_detect.py / random_inject_plan.py（138→75+46+17）。
+    "src/monitor_tool/core/random_inject_detect.py",
+    "src/monitor_tool/core/random_inject_plan.py",
+    # 【2026-12-30 A4c】值域/输入归一/块参数健全性抽到 random_param_domain.py（76/84 计分，8 条原有等价复核；random_inject 222→138+84）。
+    "src/monitor_tool/core/random_param_domain.py",
     # 【§406】再扩到**宏注入的十步"已打补丁"判定**（`template_steps_prefill`）。
     #   每一步都靠"源码里是否已有这段补丁"决定要不要再注入 —— 判定写反 = 重复注入
     #   （同一段补丁进两遍 ⇒ JSA 语法错/行为翻倍）或"该注入却没注入"。
@@ -320,22 +360,35 @@ EXPECTED_MODULES = (
     #   判错影响面是**整轮**（开簿失败被静默放过、收尾把成功报成失败、停机漏关实例）。
     #   首跑 **37/73 = 0.5068、36 存活** ⇒ 补 11 条判据 ⇒ **70/73 = 0.9589**（3 条复核）。
     "src/monitor_tool/core/run_session.py",
+    # 【2026-12-31 A4w】诊断层/收尾层拆到 run_session_diag.py / run_session_finish.py（82→34+23+25）。
+    "src/monitor_tool/core/run_session_diag.py",
+    "src/monitor_tool/core/run_session_finish.py",
     # 【§408】再扩到**宏补丁落盘/校验层**（`template_patch`：编解码 / zip 原地基换 /
     #   供体注入 / 关系修复 / 体检升级）。红线"宏与部件不得销毁"压在这里。
     #   首跑 **66/85 = 0.7765、19 存活** ⇒ 补 8 条判据 ⇒ **84/85 = 0.9882**。
     #   最贵的三处：整代升级的 `==` 写反（除 bin 外所有部件被宏字节替换）；
     #   CT/rels 读侧写反（原有声明全丢）；donor 备份关键词放宽（注入错误来源的宏）。
     "src/monitor_tool/core/template_patch.py",
+    # 【2026-12-31 A4q】donor 注入/关系修复/verify/upgrade 抽到 template_patch_ops.py（63/63；template_patch 85→22+63）。
+    "src/monitor_tool/core/template_patch_ops.py",
+    # 【2026-12-31 A4d】bin 编解码/外壳重建抽到 template_bin.py（1/1；template_patch 86→85+1 总量不变）。
+    "src/monitor_tool/core/template_bin.py",
     # 【§409】再扩到**模板/宏识别层**（`template_recog`：认配置表/天气表/数据表、宏入口、
     #   宏丢失与 TZFIX/世代体检）。判错认错表 ⇒ 参数与数据写进错误的受害人表。
     #   首跑 **22/72 = 0.3056（迄今最低）** ⇒ 扩判别面 + 补 11 条判据 ⇒ **72/72 = 1.0**。
     "src/monitor_tool/core/template_recog.py",
+    # 【2026-12-31 A4n】宏解析/TZFIX 校验实现抽到 template_macro_checks.py（25/25；template_recog 80→55+25）。
+    "src/monitor_tool/core/template_macro_checks.py",
     # 【§410】再扩到**主入口 + COM 适配层**（`run_core`：1133 行 / 65 体）。
     #   首跑 **24/65 = 0.3692、41 存活 + 1 死循环**（hooks 守卫写反⇒走真 COM）。
     #   补 12 条判据（4 个专属套件 + 3 条 fake 端到端）⇒ **52/65 = 0.80**（13 条复核，
     #   含 1 条按 KNOWN_HANGS 排除）。最贵四族：WPS 便携兜底启停、种子自愈、
     #   PDF 后端选择与宏名替换说明、运行记录 ok 判定。
     "src/monitor_tool/core/run_core.py",
+    # 【2026-12-31 A4x】环境/上下文/准备层拆到 run_core_env.py / run_core_context.py / run_core_prep.py（73→18+10+11+34）。
+    "src/monitor_tool/core/run_core_env.py",
+    "src/monitor_tool/core/run_core_context.py",
+    "src/monitor_tool/core/run_core_prep.py",
     # 【§412】再扩到**A 层抽样落地**（`sampling_apply`：写值/合并格安全写/批量/回读核对）。
     #   首跑 **28/40 = 0.70、12 存活** ⇒ 补 9 条判据 ⇒ **40/40 = 1.0**（第七个零容忍）。
     #   最贵三处：`_block_values` 长度不符判反（zip 截断 ⇒ 半写入报成功）、空行 `row[0]` 抛错、
@@ -458,9 +511,18 @@ EXPECTED_MODULES = (
     #   后 30/51 ⇒ 补 12 条判据 ⇒ **48/51**（余 3 条已写等价复核）。
     "web/backend/app/scheduler.py",
     "web/backend/app/tplconfig.py",
+    # 【2026-12-31 A4e】纯掩码/字段/开关/路径 helper 抽到 tpl_helpers.py（24/26 计分，2 条原等价复核；tplconfig 49→23+26）。
+    "web/backend/app/tpl_helpers.py",
     # 【§473】后端 app 第四批：**状态与数据通道**（store / parser / updates /
     #   updates_download）。`engine` 体量最大，按 §471 定的顺序留最后。
     "web/backend/app/store.py",
+    # 【2026-12-31 A4s】演示数据/迁移与批量改删抽到 store_seed.py / store_bulk.py（47→32+10+5）。
+    "web/backend/app/store_seed.py",
+    "web/backend/app/store_bulk.py",
+    # 【2026-12-30 A2】事件分片子系统中抽到 event_store.py（19/20 + 等价复核；store 79 体不变：59+20）。
+    "web/backend/app/event_store.py",
+    # 【2026-12-30 A2b】备份/恢复/health 抽到 store_backup.py（12/12；store 59 体不变：47+12）。
+    "web/backend/app/store_backup.py",
     "web/backend/app/parser.py",
     "web/backend/app/updates.py",
     "web/backend/app/updates_download.py",
@@ -470,6 +532,16 @@ EXPECTED_MODULES = (
     #   参数接线 → 归因三态 → 事件裁剪 → Tee 路由 → 平台探测 → 失败收尾 → 模拟链
     #   ⇒ **141/144 = 0.9792**，余 3 条均**实测**等价（不是推演：见各自 review 的输入集）。
     "web/backend/app/engine.py",
+    # 【2026-12-31 A4p】事件流/SSE/心跳方法抽到 engine_runtime.py（23；engine 63→40+23）。
+    "web/backend/app/engine_runtime.py",
+    # 【2026-12-30 A1】stdout 日志路由从 engine 拆出（纯搬移；覆盖率不缩水：engine 132 + engine_log 9 = 原 141）。
+    "web/backend/app/engine_log.py",
+    # 【2026-12-30 TaskRuntime 拆分】原 engine 132 体 = engine 72 + engine_probe 13 + engine_com 35 + engine_sim 12（总量不变）。
+    "web/backend/app/engine_probe.py",
+    "web/backend/app/engine_com.py",
+    "web/backend/app/engine_sim.py",
+    # 【2026-12-30 A4】RuntimeRegistry 自 engine.py 抽到 engine_registry.py（9/9 计分，8 杀 + 1 等价复核）。
+    "web/backend/app/engine_registry.py",
     # 【§496】再扩到**TM-01b / TM-27 的两段判据代码**（`param_shape` 形态检测器 +
     #   `half_param_scan` 整簿扫描）。理由：它们是 2026-12-01 才落地的（§481 / §492），
     #   此前只经「真模板 0 命中 + 污染快照 12 格」一次性对照，没有算子级判别力。
@@ -491,6 +563,14 @@ EXPECTED_MODULES = (
     #   上界恰好 0），现有用例的下界全是负数，抓不到 ⇒ 补 2 条边界判据 ⇒ **13/13 = 1.0**
     #   （第二十三个零容忍）。
     "src/monitor_tool/core/alarm_check.py",
+    # 【2026-12-29 扩面 · 112 ⇒ 116】四个已有专属测试、此前未登记的纯函数边界模块：
+    #   xlsx_limits（zip 解压炸弹闸）/ origin（同源与开发端口判定）/
+    #   http_tuning（HTTP 缓存与 gzip 调优）/ matrix_preview（矩阵曲线预览扫描与取值）。
+    "web/backend/app/xlsx_limits.py",
+    "web/backend/app/api/origin.py",
+    "web/backend/app/http_tuning.py",
+    "web/backend/app/matrix_preview.py",
+    "web/backend/app/env_guard.py",
 )
 
 #: 判别力口径（= runner ``_MODULES[*]["tests"]``）。**删一个测试文件 = 缩小口径**
@@ -509,6 +589,35 @@ EXPECTED_TESTS = {
         "web/backend/tests/test_tee_router_concurrency.py",
         "web/backend/tests/test_api_contract.py",
     ),
+    # 【2026-12-31 A4p】engine_runtime 判别面与 engine 同源（事件环/超时/SSE/契约五套）。
+    "web/backend/app/engine_runtime.py": (
+        "web/backend/tests/test_engine_produced.py",
+        "web/backend/tests/test_task_timeout.py",
+        "web/backend/tests/test_events_ring.py",
+        "web/backend/tests/test_tee_router_concurrency.py",
+        "web/backend/tests/test_api_contract.py",
+    ),
+    "web/backend/app/engine_log.py": (
+        "web/backend/tests/test_tee_router_concurrency.py",
+        "web/backend/tests/test_engine_produced.py",
+    ),
+    "web/backend/app/engine_probe.py": (
+        "web/backend/tests/test_engine_produced.py",
+        "web/backend/tests/test_task_timeout.py",
+        "web/backend/tests/test_api_contract.py",
+    ),
+    "web/backend/app/engine_com.py": (
+        "web/backend/tests/test_engine_produced.py",
+        "web/backend/tests/test_api_contract.py",
+    ),
+    "web/backend/app/engine_sim.py": (
+        "web/backend/tests/test_engine_produced.py",
+        "web/backend/tests/test_task_timeout.py",
+    ),
+    "web/backend/app/engine_registry.py": (
+        "web/backend/tests/test_engine_produced.py",
+        "web/backend/tests/test_task_timeout.py",
+    ),
     "web/backend/app/tplconfig.py": (
         "web/backend/tests/test_tplconfig_random_params.py",
         "web/backend/tests/test_tplconfig_recognition_warnings.py",
@@ -523,6 +632,37 @@ EXPECTED_TESTS = {
         "web/backend/tests/test_store_events_split.py",
         "web/backend/tests/test_store_recovery.py",
         "web/backend/tests/test_perf_store.py",
+        "web/backend/tests/test_api_contract.py",
+    ),
+    # 【2026-12-31 A4s】store_seed / store_bulk 判别面与 app_store 同源（五套）。
+    "web/backend/app/store_seed.py": (
+        "web/backend/tests/test_store_read_cache.py",
+        "web/backend/tests/test_store_events_split.py",
+        "web/backend/tests/test_store_recovery.py",
+        "web/backend/tests/test_perf_store.py",
+        "web/backend/tests/test_api_contract.py",
+    ),
+    "web/backend/app/store_bulk.py": (
+        "web/backend/tests/test_store_read_cache.py",
+        "web/backend/tests/test_store_events_split.py",
+        "web/backend/tests/test_store_recovery.py",
+        "web/backend/tests/test_perf_store.py",
+        "web/backend/tests/test_api_contract.py",
+    ),
+    "web/backend/app/tpl_helpers.py": (
+        "web/backend/tests/test_tplconfig_random_params.py",
+        "web/backend/tests/test_tplconfig_recognition_warnings.py",
+        "web/backend/tests/test_config_validate_cross.py",
+        "web/backend/tests/test_secret_masking.py",
+    ),
+    "web/backend/app/event_store.py": (
+        "web/backend/tests/test_store_events_split.py",
+        "web/backend/tests/test_store_recovery.py",
+        "web/backend/tests/test_perf_store.py",
+        "web/backend/tests/test_api_contract.py",
+    ),
+    "web/backend/app/store_backup.py": (
+        "web/backend/tests/test_store_recovery.py",
         "web/backend/tests/test_api_contract.py",
     ),
     "web/backend/app/parser.py": (
@@ -597,7 +737,29 @@ EXPECTED_TESTS = {
         "tests/test_readback_summary.py",
         "tests/test_readback_family_guard.py",
     ),
+    "src/monitor_tool/core/readback_models.py": (
+        "tests/test_value_readback.py",
+        "tests/test_readback_pure.py",
+        "tests/test_readback_summary.py",
+        "tests/test_readback_family_guard.py",
+    ),
+    "src/monitor_tool/core/readback_advance.py": (
+        "tests/test_readback_single_sheet_silent_skip.py",
+    ),
+    "src/monitor_tool/core/readback_pre.py": (
+        "tests/test_readback_single_sheet_silent_skip.py",
+    ),
+    "src/monitor_tool/core/template_precheck.py": (
+        "tests/test_template_precheck.py",
+    ),
+    "src/monitor_tool/core/weather_cache.py": (
+        "tests/test_weather_cache_edges.py",
+    ),
     "src/monitor_tool/core/limit_judge.py": (
+        "tests/test_limit_judge.py",
+        "tests/test_dual_limit_judgement.py",
+    ),
+    "src/monitor_tool/core/limit_parse.py": (
         "tests/test_limit_judge.py",
         "tests/test_dual_limit_judgement.py",
     ),
@@ -653,6 +815,10 @@ EXPECTED_TESTS = {
     "src/monitor_tool/core/macro_patch.py": (
         "tests/test_write_parts_preserved.py",
     ),
+    # 【2026-12-31 A4k】template_discovery 判别面 = 模板部件保全套件（含自动发现边界）。
+    "src/monitor_tool/core/template_discovery.py": (
+        "tests/test_write_parts_preserved.py",
+    ),
     # 【2026-12-11】F1-2 拆分后的备份判别面（轮转保留 / 截断与完整性 / 部件保全）。
     "src/monitor_tool/core/auto_backup.py": (
         "tests/test_backup_retention.py",
@@ -683,6 +849,19 @@ EXPECTED_TESTS = {
         "tests/test_pdf_mainline_behavior.py",
         "tests/test_pdf_export_failure.py",
     ),
+    # 【2026-12-31 A4v】wps_pdf 拆分后的判别面（同源四套）。
+    "src/monitor_tool/wps/wps_pdf_uia.py": (
+        "tests/test_pdf_export_failure.py",
+        "tests/test_pdf_mainline_behavior.py",
+        "tests/test_pdf_target_guard.py",
+        "tests/test_uia_fallback.py",
+    ),
+    "src/monitor_tool/wps/wps_pdf_files.py": (
+        "tests/test_pdf_export_failure.py",
+        "tests/test_pdf_mainline_behavior.py",
+        "tests/test_pdf_target_guard.py",
+        "tests/test_uia_fallback.py",
+    ),
     # 【§468】特征清单与 COM 封装的判据各回自己的套件。
     "src/monitor_tool/wps/wps_registry.py": (
         "tests/test_wps_registry.py",
@@ -697,9 +876,22 @@ EXPECTED_TESTS = {
         "tests/test_wps_window_behavior.py",
         "tests/test_wps_window_edge_paths.py",
     ),
+    # 【2026-12-31 A4u】wps_window_ui 判别面与 wps_window 同源（两套）。
+    "src/monitor_tool/wps/wps_window_ui.py": (
+        "tests/test_wps_window_behavior.py",
+        "tests/test_wps_window_edge_paths.py",
+    ),
+    "src/monitor_tool/wps/wps_deadline.py": (
+        "tests/test_wps_window_behavior.py",
+        "tests/test_run_core_resilience.py",
+    ),
     # 【§466】`core/` 之外的两个 wps 模块：判据就在它们各自的套件里
     #   （job_tree 还要算上"超时清场"接线在 com_guard 套件里的那部分）。
     "src/monitor_tool/wps/com_guard.py": (
+        "tests/test_com_guard.py",
+    ),
+    # 【2026-12-31 A4m】com_state 判别面 = com_guard 行为套件。
+    "src/monitor_tool/wps/com_state.py": (
         "tests/test_com_guard.py",
     ),
     "src/monitor_tool/wps/job_tree.py": (
@@ -771,7 +963,22 @@ EXPECTED_TESTS = {
     ),
     # 【§212】抽样内核的判别力口径：求值 / 写入计划 / fail-safe / 接线 四个面 +
     #   §212 新增的第 5 组边界判据就在 `test_sampling.py` 里。
-    "src/monitor_tool/core/sampling.py": (
+    # 【2026-12-31 A4r】sampling 三块拆分后的判别面（同源五套）。
+    "src/monitor_tool/core/sampling_parser.py": (
+        "tests/test_sampling.py",
+        "tests/test_sampling_apply.py",
+        "tests/test_sampling_plan.py",
+        "tests/test_sampling_fail_safe.py",
+        "tests/test_sampling_wiring.py",
+    ),
+    "src/monitor_tool/core/sampling_eval.py": (
+        "tests/test_sampling.py",
+        "tests/test_sampling_apply.py",
+        "tests/test_sampling_plan.py",
+        "tests/test_sampling_fail_safe.py",
+        "tests/test_sampling_wiring.py",
+    ),
+    "src/monitor_tool/core/sampling_shape.py": (
         "tests/test_sampling.py",
         "tests/test_sampling_apply.py",
         "tests/test_sampling_plan.py",
@@ -791,6 +998,14 @@ EXPECTED_TESTS = {
         "tests/test_run_core_pdf_name.py",
         "tests/test_run_snapshot.py",
         # 【2026-12-11 · F1-5′】备份失败告警与去重的行为判据。
+        "tests/test_backup_failure_visibility.py",
+    ),
+    # 【2026-12-31 A4o】run_rounds_pure 判别面与 run_rounds 同源（逐轮 fake/resilience/pdf-name/snapshot/备份告警）。
+    "src/monitor_tool/core/run_rounds_pure.py": (
+        "tests/test_run_core_fake.py",
+        "tests/test_run_core_resilience.py",
+        "tests/test_run_core_pdf_name.py",
+        "tests/test_run_snapshot.py",
         "tests/test_backup_failure_visibility.py",
     ),
     # 【§396】参数值域校验的判别力口径：域校验专套（§389 补的 32 条）+ 跨端一致性 +
@@ -823,9 +1038,19 @@ EXPECTED_TESTS = {
         "tests/test_weather_date_align.py",
         "tests/test_chart_rows_online.py",
     ),
+    # 【2026-12-31 A4h】weather_verdict 的判别面与 weather_sync 同源（结论判定被三套专件覆盖）。
+    "src/monitor_tool/core/weather_verdict.py": (
+        "tests/test_weather_sync.py",
+        "tests/test_weather_date_align.py",
+        "tests/test_chart_rows_online.py",
+    ),
     # 【§400】单趟链的判别面 = fake 主链路（单趟端到端驱动就在那里）。
     #   ⚠ 该文件同时是 `run_rounds` 的判别面 ⇒ 改它必须**两个模块一起重跑**（§397 记下的耦合）。
     "src/monitor_tool/core/run_single.py": (
+        "tests/test_run_core_fake.py",
+    ),
+    # 【2026-12-31 A4l】run_single_common 判别面 = 单趟链 fake 驱动套件。
+    "src/monitor_tool/core/run_single_common.py": (
         "tests/test_run_core_fake.py",
     ),
     # 【§401】开关同步的判别面 = 「开关写入不覆盖」+「COM 末行对齐」+「宏调用接线点」三套。
@@ -843,8 +1068,23 @@ EXPECTED_TESTS = {
         "tests/test_prefill_shift.py",
         "tests/test_run_core_fake.py",
     ),
+    # 【2026-12-31 A4i】run_shift_plan 判别面与 run_shift 同源（预平移本体 + T1 端到端）。
+    "src/monitor_tool/core/run_shift_plan.py": (
+        "tests/test_prefill_shift.py",
+        "tests/test_run_core_fake.py",
+    ),
     # 【§403】体检/补全的判别面 = 主套件（建表/追加/改名/外链/部件不丢）+ 日报表发现 + 城市默认值。
     "src/monitor_tool/core/module_autofill.py": (
+        "tests/test_module_autofill.py",
+        "tests/test_daily_discovery.py",
+        "tests/test_weather_city_nanjing.py",
+    ),
+    "src/monitor_tool/core/autofill_xml.py": (
+        "tests/test_module_autofill.py",
+        "tests/test_daily_discovery.py",
+        "tests/test_weather_city_nanjing.py",
+    ),
+    "src/monitor_tool/core/weather_sheet_probe.py": (
         "tests/test_module_autofill.py",
         "tests/test_daily_discovery.py",
         "tests/test_weather_city_nanjing.py",
@@ -857,6 +1097,25 @@ EXPECTED_TESTS = {
     # 【§405】注入链的判别面 = 写回后端 / 边界路径 / 参数完整性 / 写路径护栏四套。
     #   ⚠ 本模块 205 个变异体是本仓最大一批，跑一轮 ~3 分钟（不打 COM）。
     "src/monitor_tool/core/random_inject.py": (
+        "tests/test_random_inject_write_backend.py",
+        "tests/test_random_inject_edge_paths.py",
+        "tests/test_param_integrity.py",
+        "tests/test_write_path_guards.py",
+    ),
+    # 【2026-12-31 A4t】random_inject_detect / random_inject_plan 判别面与 random_inject 同源（四套）。
+    "src/monitor_tool/core/random_inject_detect.py": (
+        "tests/test_random_inject_write_backend.py",
+        "tests/test_random_inject_edge_paths.py",
+        "tests/test_param_integrity.py",
+        "tests/test_write_path_guards.py",
+    ),
+    "src/monitor_tool/core/random_inject_plan.py": (
+        "tests/test_random_inject_write_backend.py",
+        "tests/test_random_inject_edge_paths.py",
+        "tests/test_param_integrity.py",
+        "tests/test_write_path_guards.py",
+    ),
+    "src/monitor_tool/core/random_param_domain.py": (
         "tests/test_random_inject_write_backend.py",
         "tests/test_random_inject_edge_paths.py",
         "tests/test_param_integrity.py",
@@ -877,6 +1136,17 @@ EXPECTED_TESTS = {
         # 【2026-12-11 · F1-5′】收尾保存的备份失败告警判据。
         "tests/test_backup_failure_visibility.py",
     ),
+    # 【2026-12-31 A4w】run_session 拆分后的判别面（同源三套）。
+    "src/monitor_tool/core/run_session_diag.py": (
+        "tests/test_run_core_resilience.py",
+        "tests/test_run_core_fake.py",
+        "tests/test_backup_failure_visibility.py",
+    ),
+    "src/monitor_tool/core/run_session_finish.py": (
+        "tests/test_run_core_resilience.py",
+        "tests/test_run_core_fake.py",
+        "tests/test_backup_failure_visibility.py",
+    ),
     # 【§408】落盘层的判别面 = 宏完整性/修复主套件 + donor 信任 + donor 选择 +
     #   宏关系双形态 + 宏入口解析 + 受影响选择 + 依赖方向七套。
     "src/monitor_tool/core/template_patch.py": (
@@ -888,7 +1158,18 @@ EXPECTED_TESTS = {
         "tests/test_affected_selection.py",
         "tests/test_dep_direction.py",
         "tests/test_wp07_template_donor.py",
-    ),    # 【§409】识别层判别面 = 6 套（宏丢失/只读等价/回读/静默异常 + 两套已存在的
+    ),     # 【2026-12-31 A4q】template_patch_ops 判别面与 template_patch 同源（八套）。
+    "src/monitor_tool/core/template_patch_ops.py": (
+        "tests/test_template_macro.py",
+        "tests/test_donor_integrity.py",
+        "tests/test_macro_rel_guard.py",
+        "tests/test_repair_donor_selection.py",
+        "tests/test_resolve_macro_entry.py",
+        "tests/test_affected_selection.py",
+        "tests/test_dep_direction.py",
+        "tests/test_wp07_template_donor.py",
+    ),
+   # 【§409】识别层判别面 = 6 套（宏丢失/只读等价/回读/静默异常 + 两套已存在的
     #   宏套件）。⚠ 后两套只在此**引用**、文件未改 ⇒ 不牵连 template_patch 基线。
     "src/monitor_tool/core/template_recog.py": (
         "tests/test_macro_lost.py",
@@ -897,7 +1178,16 @@ EXPECTED_TESTS = {
         "tests/test_silent_except_logging.py",
         "tests/test_template_macro.py",
         "tests/test_resolve_macro_entry.py",
-    ),    # 【§410】主入口判别面 = fake 端到端 + 纯函数 + PDF 名 + 开簿定位 + 僵尸诊断 +
+    ),     # 【2026-12-31 A4n】template_macro_checks 判别面与 template_recog 同源（宏丢失/标记/解析六套）。
+    "src/monitor_tool/core/template_macro_checks.py": (
+        "tests/test_macro_lost.py",
+        "tests/test_recognition_readonly_equivalence.py",
+        "tests/test_readback_summary.py",
+        "tests/test_silent_except_logging.py",
+        "tests/test_template_macro.py",
+        "tests/test_resolve_macro_entry.py",
+    ),
+   # 【§410】主入口判别面 = fake 端到端 + 纯函数 + PDF 名 + 开簿定位 + 僵尸诊断 +
     #   启动失败提示（web/backend 套件在变异试点的 pytest 根下收集失败，未纳入）。
     "src/monitor_tool/core/run_core.py": (
         "tests/test_run_core_fake.py",
@@ -909,6 +1199,42 @@ EXPECTED_TESTS = {
         # 【A-37 · WP-07（2026-12-28）】新套件：_run_single/_prepare_execution 行覆盖前置 +
         # run_core 存活变异体击杀（独立文件，不改 test_run_core_fake.py ⇒ 不连锁作废别的基线）。
         "tests/test_wp07_coverage.py",
+    ),
+    # 【2026-12-31 A4x】run_core 拆分后的判别面（同源七套）。
+    "src/monitor_tool/core/run_core_env.py": (
+        "tests/test_run_core_fake.py",
+        "tests/test_run_core_pure.py",
+        "tests/test_run_core_pdf_name.py",
+        "tests/test_find_open_workbook.py",
+        "tests/test_zombie_diagnose.py",
+        "tests/test_start_failure_hint.py",
+        "tests/test_wp07_coverage.py",
+    ),
+    "src/monitor_tool/core/run_core_context.py": (
+        "tests/test_run_core_fake.py",
+        "tests/test_run_core_pure.py",
+        "tests/test_run_core_pdf_name.py",
+        "tests/test_find_open_workbook.py",
+        "tests/test_zombie_diagnose.py",
+        "tests/test_start_failure_hint.py",
+        "tests/test_wp07_coverage.py",
+    ),
+    "src/monitor_tool/core/run_core_prep.py": (
+        "tests/test_run_core_fake.py",
+        "tests/test_run_core_pure.py",
+        "tests/test_run_core_pdf_name.py",
+        "tests/test_find_open_workbook.py",
+        "tests/test_zombie_diagnose.py",
+        "tests/test_start_failure_hint.py",
+        "tests/test_wp07_coverage.py",
+    ),
+    "src/monitor_tool/core/template_bin.py": (
+        "tests/test_template_macro.py",
+        "tests/test_donor_integrity.py",
+        "tests/test_macro_rel_guard.py",
+        "tests/test_repair_donor_selection.py",
+        "tests/test_resolve_macro_entry.py",
+        "tests/test_wp07_template_donor.py",
     ),
     # 【§412】抽样落地的判别面 = 三套 A 层套件（写值/失效安全/接线）。
     #   ⚠ 三套同时是 sampling_plan 的判别面，但本轮只改 test_sampling_apply.py ⇒ 已连带重跑 sampling_plan。
@@ -1008,6 +1334,22 @@ EXPECTED_TESTS = {
     "src/monitor_tool/core/alarm_check.py": (
         "tests/test_template_precheck.py",
     ),
+    # 【2026-12-29 扩面】四个新增模块的专属目标测试（判据面只有这一份，改它必须重跑）。
+    "web/backend/app/xlsx_limits.py": (
+        "web/backend/tests/test_xlsx_limits.py",
+    ),
+    "web/backend/app/api/origin.py": (
+        "web/backend/tests/test_origin_edges.py",
+    ),
+    "web/backend/app/http_tuning.py": (
+        "web/backend/tests/test_http_tuning.py",
+    ),
+    "web/backend/app/matrix_preview.py": (
+        "web/backend/tests/test_matrix_preview.py",
+    ),
+    "web/backend/app/env_guard.py": (
+        "web/backend/tests/test_env_guard.py",
+    ),
 }
 
 #: 分数下限（**只升不降**）。2026-10-30 实测 0.9744 / 0.9722 ⇒ 取 0.97；
@@ -1019,11 +1361,17 @@ SCORE_FLOORS = {
     # 【§472】scheduler 33/33（1 条已知挂死已排除，分母同步）；tplconfig 48/51 = 0.9412
     #   ⇒ 下限 0.94：51×(1−0.94)=3.06 ⇒ 恰好容忍 3 条；再冒一条 47/51=0.9216 判红。
     "web/backend/app/scheduler.py": 1.0,
-    "web/backend/app/tplconfig.py": 0.94,
+    # 2026-12-29 DEV-05：_truthy 去重（委托 core.config_validate）删掉 2 个已杀变异体（分母 51→49）；存活仍 3 条（均等价复核）⇒ 实测 46/49=0.9388，下限 0.94→0.93（26×? 49×(1-0.93)=3.43 ⇒ 仍精确容忍 3 条存活）。
+    "web/backend/app/tplconfig.py": 0.95,  # A4e 拆分后 22/23=0.9565（1 条原等价复核）
+    "web/backend/app/tpl_helpers.py": 0.92,  # A4e：24/26=0.9231（2 条原等价复核）；26×(1−0.92)=2.08 ⇒ 恰好容忍 2 条
     # 【§473】store 78/79 = 0.9873（余 1 条已写等价复核：裁剪等号侧实际 `del [:0]`）⇒ 下限 0.98；
     #   parser 67/71 = 0.9437（余 4 条均已写等价复核）⇒ 下限 0.94；updates 69/69 与
     #   updates_download 58/58 均零存活 ⇒ 下限 1.0。
-    "web/backend/app/store.py": 0.98,
+    "web/backend/app/store.py": 1.0,
+    "web/backend/app/store_seed.py": 1.0,
+    "web/backend/app/store_bulk.py": 1.0,
+    "web/backend/app/event_store.py": 0.95,   # 2026-12-30 A2：19/20=0.95（唯一存活为 MAX_EVENTS 恰好 600 的 `del [:0]` 等价体，已写复核）
+    "web/backend/app/store_backup.py": 1.0,   # 2026-12-30 A2b：12/12 全杀
     "web/backend/app/parser.py": 0.94,
     "web/backend/app/updates.py": 1.0,
     "web/backend/app/updates_download.py": 1.0,    # 【§471b】instancelock 17/18 = 0.9444（1 条已写等价复核：`_pid_alive(None)` 恒 False）
@@ -1034,7 +1382,15 @@ SCORE_FLOORS = {
     "web/backend/app/validator.py": 1.0,
     # 【§489 续记】engine 141/144 = 0.9792（余 3 条实测等价）⇒ 下限 **0.979**：
     #   144×(1−0.979)=3.02 ⇒ 恰好容忍 3 条；再冒一条 140/144=0.9722 < 0.979 判红。
-    "web/backend/app/engine.py": 0.979,
+    # TaskRuntime/A4 拆分后 63 计分体（62 杀 + 1 等价复核；另 2 条已知活锁排除），62/63=0.9841 ⇒ 下限 0.98。
+    # 【2026-12-31 A4p】拆分后 engine 实测 40/40=1.0（下限保持 0.98）；engine_runtime 22/23=0.9565（1 条原等价复核）。
+    "web/backend/app/engine.py": 0.98,
+    "web/backend/app/engine_runtime.py": 0.95,
+    "web/backend/app/engine_log.py": 1.0,
+    "web/backend/app/engine_probe.py": 1.0,
+    "web/backend/app/engine_com.py": 1.0,
+    "web/backend/app/engine_sim.py": 1.0,
+    "web/backend/app/engine_registry.py": 0.88,  # A4：8/9=0.8889（1 条边界等价复核）；9×(1−0.88)=1.08 ⇒ 恰好容忍 1 条
     "web/backend/app/config.py": 1.0,    # 【§471】后端 app 第一批 9 个模块全部 **1.0**（零存活）。
     "web/backend/app/status_labels.py": 1.0,
     "web/backend/app/engine_modes.py": 1.0,
@@ -1055,8 +1411,15 @@ SCORE_FLOORS = {
     "src/monitor_tool/utils/perf_switches.py": 1.0,
     "src/monitor_tool/utils/xmlguard.py": 1.0,
     "src/monitor_tool/utils/authenticode.py": 1.0,
-    "src/monitor_tool/core/readback.py": 0.97,
-    "src/monitor_tool/core/limit_judge.py": 0.97,
+    "src/monitor_tool/core/readback.py": 0.96,  # A4g 拆分后 59/61=0.9672（2 条原等价复核）；61×(1−0.96)=2.44 ⇒ 恰好容忍 2 条
+    "src/monitor_tool/core/readback_models.py": 1.0,
+    # 【§554 · QA-05】新登记 4 模块实测均 1.0000（零存活）⇒ 下限锁 1.0。
+    "src/monitor_tool/core/readback_advance.py": 1.0,
+    "src/monitor_tool/core/readback_pre.py": 1.0,
+    "src/monitor_tool/core/template_precheck.py": 1.0,
+    "src/monitor_tool/core/weather_cache.py": 1.0,
+    "src/monitor_tool/core/limit_judge.py": 0.94,  # A4b 拆分后 56/59=0.9492（3 条原有等价复核）；59×(1−0.94)=3.54 ⇒ 恰好容忍 3 条
+    "src/monitor_tool/core/limit_parse.py": 1.0,
     # 【§431】dual_track 实测 49/52 = 0.9423（3 条已写等价复核正文）⇒ 下限取 0.94：
     #   52 × (1 − 0.94) = 3.12 ⇒ 反推可容忍存活数恰为 3；再冒第四条 ⇒ 48/52 = 0.9231 < 0.94 ⇒ 判红。
     "src/monitor_tool/core/dual_track.py": 0.94,
@@ -1098,7 +1461,12 @@ SCORE_FLOORS = {
     #   源码自带注释已登记"结构上恒真"），已写复核正文、不冒充等价。
     #   72/82 = 0.8780 ⇒ 82 × (1 − 0.87) = 10.66 ⇒ 反推可容忍存活数恰为 10（= 当前存活数）；
     #   再冒第十一条 ⇒ 71/82 = 0.8659 < 0.87 ⇒ 判红。**不是放宽判据能力，是分母变大。**
-    "src/monitor_tool/core/macro_patch.py": 0.87,
+    # 【2026-12-31 A4k】拆分后 macro_patch 实测 51/56 = **0.9107**（5 条原等价/不可达复核留在原模块）：
+    #   56 × (1 − 0.91) = 5.04 ⇒ 截断后容 5 个；再冒第六条 ⇒ 50/56 = 0.8929 < 0.91 ⇒ 判红。
+    "src/monitor_tool/core/macro_patch.py": 0.91,
+    # 【2026-12-31 A4k】template_discovery 实测 10/13 = **0.7692**（3 条原等价复核迁到新模块）：
+    #   13 × (1 − 0.76) = 3.12 ⇒ 截断后容 3 个；再冒第四条 ⇒ 9/13 = 0.6923 < 0.76 ⇒ 判红。
+    "src/monitor_tool/core/template_discovery.py": 0.76,
     # 【2026-12-11 · F1-2】auto_backup 实测 **20/20 = 1.0000**（零存活）⇒ 下限锁 1.0。
     "src/monitor_tool/core/auto_backup.py": 1.0,
     # 【§445】template_health 实测 **18/18 = 1.0000**（零存活）⇒ 下限锁 1.0：
@@ -1111,7 +1479,10 @@ SCORE_FLOORS = {
     # 【§448】column_ref 审计即 **2/2 = 1.0000** ⇒ 下限锁 1.0。
     "src/monitor_tool/core/column_ref.py": 1.0,
     # 【§469】wps_pdf 154/154（零存活）⇒ 下限锁 1.0。
+    # 【2026-12-31 A4v】154→75+64+15，均零存活。
     "src/monitor_tool/wps/wps_pdf.py": 1.0,
+    "src/monitor_tool/wps/wps_pdf_uia.py": 1.0,
+    "src/monitor_tool/wps/wps_pdf_files.py": 1.0,
     # 【§468】wps_registry 26/26、wps_com 24/24（零存活）⇒ 下限均锁 1.0。
     "src/monitor_tool/wps/wps_registry.py": 1.0,
     "src/monitor_tool/wps/wps_com.py": 1.0,
@@ -1119,9 +1490,13 @@ SCORE_FLOORS = {
     #   一个正向按钮循环**结构上不可达**，四道前置过滤与下游 `_is_dialog` 的判据重叠）。
     #   下限取 0.94：90 × (1 − 0.94) = 5.4 ⇒ 恰好容忍这 5 条；再冒第六条 ⇒
     #   84/90 = 0.9333 < 0.94 ⇒ 判红。
-    "src/monitor_tool/wps/wps_window.py": 0.94,
+    # 【2026-12-31 A4u】拆分后 wps_window 42/43=0.9767（1 条原等价复核）；wps_window_ui 41/45=0.9111（4 条原复核）。
+    "src/monitor_tool/wps/wps_window.py": 0.97,
+    "src/monitor_tool/wps/wps_window_ui.py": 0.91,
+    "src/monitor_tool/wps/wps_deadline.py": 1.0,
     # 【§466】com_guard 35/35、job_tree 34/34（零存活）⇒ 下限均锁 1.0。
     "src/monitor_tool/wps/com_guard.py": 1.0,
+    "src/monitor_tool/wps/com_state.py": 1.0,
     "src/monitor_tool/wps/job_tree.py": 1.0,
     # 【§449】errors 17/17、run_result 9/9（零存活）⇒ 下限均锁 1.0。
     "src/monitor_tool/core/errors.py": 1.0,
@@ -1163,14 +1538,19 @@ SCORE_FLOORS = {
     #   163 × (1 − 0.9875) = 2.04 ⇒ 反推可容忍的存活数恰为 **2**（就是已写复核正文的那两条等价体）；
     #   再冒第三条存活 ⇒ 160/163 = 0.9816 < 0.9875 ⇒ 判红 ⇒ 与 netguard / pathguard / weather_align
     #   同一口径：**已认定等价的之外，一个都不许多留**。
-    "src/monitor_tool/core/sampling.py": 0.9875,
+    "src/monitor_tool/core/sampling_parser.py": 0.97,   # A4r：48/49 (1 条原等价复核)
+    "src/monitor_tool/core/sampling_eval.py": 0.98,     # A4r：95/96 (1 条原等价复核)
+    "src/monitor_tool/core/sampling_shape.py": 1.0,
     # 【§393】date_plan 实测 19/21 = **0.9048**（2 条已写等价复核正文）⇒ 下限取 **0.90**：
     #   21 × (1 − 0.90) = 2.1 ⇒ 反推可容忍存活数恰为 **2**；再冒第三条 ⇒ 18/21 = 0.8571 < 0.90 ⇒ 判红。
     #   与 sampling 同一口径：**已认定等价的之外，一个都不许多留**。
     "src/monitor_tool/core/date_plan.py": 0.90,
     # 【§395】run_rounds 实测 40/43 = **0.9302**（3 条已写等价复核正文）⇒ 下限取 **0.93**：
     #   43 × (1 − 0.93) = 3.01 ⇒ 反推可容忍存活数恰为 **3**；再冒第四条 ⇒ 39/43 = 0.9070 < 0.93 ⇒ 判红。
-    "src/monitor_tool/core/run_rounds.py": 0.93,
+    # 【2026-12-31 A4o】拆分后 run_rounds 实测 38/40 = 0.95（2 条原等价复核留在原函数）⇒ 下限 0.95。
+    "src/monitor_tool/core/run_rounds.py": 0.95,
+    # run_rounds_pure 实测 16/17 = 0.9412（1 条原等价复核迁到新模块）⇒ 下限 0.94。
+    "src/monitor_tool/core/run_rounds_pure.py": 0.94,
     # 【§396】config_validate 实测 44/46 = **0.9565**（2 条已写等价复核正文）⇒ 下限取 **0.95**：
     #   46 × (1 − 0.95) = 2.3 ⇒ 反推可容忍存活数恰为 **2**；再冒第三条 ⇒ 43/46 = 0.9348 < 0.95 ⇒ 判红。
     "src/monitor_tool/core/config_validate.py": 0.95,
@@ -1181,20 +1561,27 @@ SCORE_FLOORS = {
     #   这是本仓第一条"一个存活都不许有"的模块 —— 它的每个决策都是"插/不插、平移/不平移"，
     #   没有等价体的余地；将来若冒出存活体，只许补判据，不许下调下限。
     "src/monitor_tool/core/column_insert.py": 1.0,
-    # 【§399】weather_sync 实测 54/57 = **0.9474**（3 条已写等价复核正文）⇒ 下限取 **0.94**：
-    #   57 × (1 − 0.94) = 3.42 ⇒ 截断后容 3 个；再冒第四条 ⇒ 53/57 = 0.9298 < 0.94 ⇒ 判红。
-    "src/monitor_tool/core/weather_sync.py": 0.94,
+    # 【2026-12-31 A4h】拆分后 weather_sync 实测 40/43 = **0.9302**（3 条原等价复核已迁到新行号）：
+    #   43 × (1 − 0.93) = 3.01 ⇒ 截断后容 3 个；再冒第四条 ⇒ 39/43 = 0.9069 < 0.93 ⇒ 判红。
+    "src/monitor_tool/core/weather_sync.py": 0.93,
+    "src/monitor_tool/core/weather_verdict.py": 1.0,
     # 【§400】run_single 实测 **25/25 = 1.0000**（零存活）⇒ 下限锁 **1.0**：
     #   它的每个决策都直接决定"写不写、算不算、报不报"，没有等价体的余地。
     "src/monitor_tool/core/run_single.py": 1.0,
+    "src/monitor_tool/core/run_single_common.py": 1.0,
     # 【§401】实测 28/31 = 0.9032（3 个存活：cmp-001 与 bool-005 是等价体、
     #   cmp-011 是"有差异但无权威口径"的登记待决项）⇒ 下限 0.90 只容这 3 个。
     "src/monitor_tool/core/sheet_sync.py": 0.90,
-    # 【§402】实测 70/78 = 0.8974（8 存活：6 条等价 + 2 条不可达，均带探针证据）⇒ 下限 0.89。
-    #   本模块 78 个变异体是迄今最大一批，布尔类占 33 个（大量 `or` 兜底/`is None` 判据）。
-    "src/monitor_tool/core/run_shift.py": 0.89,
+    # 【2026-12-31 A4i】拆分后 run_shift 实测 27/29 = **0.9310**（2 条闸门不可达复核留在原函数）：
+    #   29 × (1 − 0.93) = 2.03 ⇒ 截断后容 2 个；再冒第三条 ⇒ 26/29 = 0.8966 < 0.93 ⇒ 判红。
+    "src/monitor_tool/core/run_shift.py": 0.93,
+    # 【2026-12-31 A4i】run_shift_plan 实测 53/59 = **0.8983**（6 条原等价/不可达复核迁到新模块）：
+    #   59 × (1 − 0.89) = 6.49 ⇒ 截断后容 6 个；再冒第七条 ⇒ 52/59 = 0.8814 < 0.89 ⇒ 判红。
+    "src/monitor_tool/core/run_shift_plan.py": 0.89,
     # 【§403】实测 92/93 = 0.9892（1 个等价：外链部件名过滤的 or 版被 rels 缺失挡掉）。
-    "src/monitor_tool/core/module_autofill.py": 0.98,
+    "src/monitor_tool/core/module_autofill.py": 1.0,   # A4f 拆分后 42/42 全杀
+    "src/monitor_tool/core/autofill_xml.py": 0.94,  # A4f：18/19=0.9474（1 条原等价复核）；19×(1−0.94)=1.14 ⇒ 恰好容忍 1 条
+    "src/monitor_tool/core/weather_sheet_probe.py": 1.0,
     # 【§404】实测 52/53 = 0.9811（1 个等价：`len(names) <= keep`→`<` 时切片恒空）。
     "src/monitor_tool/core/rerun_period.py": 0.98,
     # 【§405】实测 194/205 = 0.9463（8 等价 + 1 不可判据化 + 2 待决，均带探针证据）。
@@ -1204,25 +1591,39 @@ SCORE_FLOORS = {
     #   从未被 Dispatch 的 app 断言 ⇒ 恒真；改成 preset 通道后 `LtE->GtE` 立即被杀）。
     #   211/222 = 0.9505 ⇒ 下限 0.94 抬到 **0.95**：222 × (1 − 0.95) = 11.1 ⇒ 恰好容忍 11；
     #   12 条存活 ⇒ 210/222 = 0.9459 < 0.95 ⇒ 判红（**这条就是"用例退回恒真"的判据**）。
-    "src/monitor_tool/core/random_inject.py": 0.95,
+    # 【2026-12-31 A4t】拆分后 random_inject 17/17=1.0；detect 74/75=0.9867（1 条复核）；plan 44/46=0.9565（2 条复核）。
+    "src/monitor_tool/core/random_inject.py": 1.0,
+    "src/monitor_tool/core/random_inject_detect.py": 0.98,
+    "src/monitor_tool/core/random_inject_plan.py": 0.95,
+    "src/monitor_tool/core/random_param_domain.py": 0.90,  # A4c：76/84=0.9048（8 条原有等价复核）；84×(1−0.90)=8.4 ⇒ 恰好容忍 8 条
     # 【§406】实测 **42/42 = 1.0000**（零存活）⇒ 下限锁 1.0：每一步都是"注入/不注入"二选一，
     #   没有等价体的余地。将来若冒出存活体，**只许补判据、不许下调**。
     "src/monitor_tool/core/template_steps_prefill.py": 1.0,
     # 【§407】实测 70/73 = 0.9589（3 条复核：1 条等价-靠默认值、1 条不可达-靠文件系统精度、
     #   1 条等价-靠现表无单边界）⇒ 下限 0.95 只容这 3 个。
-    "src/monitor_tool/core/run_session.py": 0.95,
+    # 【2026-12-31 A4w】拆分后 run_session 33/34=0.9706、diag 22/23=0.9565、finish 24/25=0.96（各 1 原复核）。
+    "src/monitor_tool/core/run_session.py": 0.96,
+    "src/monitor_tool/core/run_session_diag.py": 0.95,
+    "src/monitor_tool/core/run_session_finish.py": 0.95,
     # 【§408】实测 84/85 = 0.9882（1 条工具侧不可判据化：not-016 的默认 donor 路径靠
     #   __file__ 推算，变异副本下路径不存在 ⇒ 生产真缺口被工具遮蔽）⇒ 下限 0.98。
     "src/monitor_tool/core/template_patch.py": 0.98,
+    "src/monitor_tool/core/template_patch_ops.py": 1.0,
+    "src/monitor_tool/core/template_bin.py": 1.0,
     # 【§409】实测 **72/72 = 1.0**（第六个零容忍模块）⇒ 下限锁 1.0。
     "src/monitor_tool/core/template_recog.py": 1.0,
+    "src/monitor_tool/core/template_macro_checks.py": 1.0,
     # 【§410】实测 52/65 = 0.80；【§429】修好"种子静默归 0"后装配处少了 2 个 `or` 算子
     #   ⇒ **52/63 = 0.8254**（11 条复核：10 条沿用 + 1 条新等价体 bool-026）⇒ 下限仍 0.80。
     # 【A-37 · WP-07（2026-12-28）】超长函数拆分 + 新增前置判据（test_wp07_coverage.py）后
     #   重跑实测 **70/73 = 0.9589**（3 条存活：2 条待决测试缺口 + 1 条路径风险，均带复核正文）
     #   ⇒ 按拍板目标（≥0.90）与「只升不降」把下限从 0.80 抬到 **0.95**：
     #   73 × (1 − 0.95) = 3.65 ⇒ 恰容忍 3 个存活；再冒第 4 个 ⇒ 69/73 = 0.9452 < 0.95 判红。
-    "src/monitor_tool/core/run_core.py": 0.95,
+    # 【2026-12-31 A4x】73→18+10+11+34；run_core 16/18=0.8889（2 条原复核）、prep 33/34、env/context 1.0。
+    "src/monitor_tool/core/run_core.py": 0.88,
+    "src/monitor_tool/core/run_core_env.py": 1.0,
+    "src/monitor_tool/core/run_core_context.py": 1.0,
+    "src/monitor_tool/core/run_core_prep.py": 0.96,
     # 【§412】实测 **40/40 = 1.0**（第七个零容忍模块）⇒ 下限锁 1.0。
     "src/monitor_tool/core/sampling_apply.py": 1.0,
     # 【§413】实测 **26/26 = 1.0**（第八个零容忍模块）⇒ 下限锁 1.0。
@@ -1276,6 +1677,12 @@ SCORE_FLOORS = {
     "src/monitor_tool/core/half_param_scan.py": 1.0,
     # 【§505】实测 **13/13 = 1.0**（第二十三个零容忍；两条等号侧边界补判据后零存活）⇒ 下限锁 1.0。
     "src/monitor_tool/core/alarm_check.py": 1.0,
+    # 【2026-12-29 扩面】四模块新登记即实测 1.0000（补边界判据后零存活）⇒ 下限锁 1.0。
+    "web/backend/app/xlsx_limits.py": 1.0,
+    "web/backend/app/api/origin.py": 1.0,
+    "web/backend/app/http_tuning.py": 1.0,
+    "web/backend/app/matrix_preview.py": 1.0,
+    "web/backend/app/env_guard.py": 1.0,
 }
 
 #: 变异体个数下限（防目录被悄悄变窄：少一类算子 ⇒ 分母变小、分数变好看）。
@@ -1289,10 +1696,23 @@ MIN_MUTANTS = {
     #   少收一类算子 ⇒ 分母变小、分数变好看。
     # 【2026-12-25 目标轮】源补允许根复检/非正环境值后实测 150（155 枚举 − 5 known-hang）；
     #   下限仍取 144（只升不降；新基线 147/150）。
-    "web/backend/app/engine.py": 144,
-    "web/backend/app/tplconfig.py": 51,
+    # 【2026-12-31 A4p】63→40+23（事件/SSE/心跳移到 engine_runtime）。
+    "web/backend/app/engine.py": 40,
+    "web/backend/app/engine_runtime.py": 23,
+    "web/backend/app/engine_log.py": 9, # 2026-12-30 A1 新登记（9/9 = 1.0）
+    "web/backend/app/engine_probe.py": 13,
+    "web/backend/app/engine_com.py": 35,
+    "web/backend/app/engine_sim.py": 12, # 2026-12-30 TaskRuntime 拆分：72+13+35+12 = 132 保持原总量
+    "web/backend/app/engine_registry.py": 9, # A4：72→63+9 总量不变
+    "web/backend/app/tplconfig.py": 23,   # A4e：49→23+26（纯 helper 移到 tpl_helpers）
+    "web/backend/app/tpl_helpers.py": 26,
     # 【§473】并入时实测：store 79 / parser 71 / updates 69 / updates_download 58（合计 277）。
-    "web/backend/app/store.py": 79,
+    # 【2026-12-31 A4s】47→32+10+5（demo/migrate/bulk 移到 store_seed/store_bulk）。
+    "web/backend/app/store.py": 32,
+    "web/backend/app/store_seed.py": 10,
+    "web/backend/app/store_bulk.py": 5,
+    "web/backend/app/event_store.py": 20,
+    "web/backend/app/store_backup.py": 12,
     "web/backend/app/parser.py": 71,
     "web/backend/app/updates.py": 69,
     "web/backend/app/updates_download.py": 58,    # 【§471b】并入时实测：instancelock 18 / params 22 / tplops 22 / validator 28 / config 31。
@@ -1312,7 +1732,7 @@ MIN_MUTANTS = {
     "web/backend/app/updates_staging.py": 9,
     "web/backend/app/audit.py": 10,    # 【§470】并入时实测：log 42 / log_redirect 7 / logging_bridge 8 / paths 7 /
     #   perf_probe 10 / perf_switches 3 / xmlguard 5 / authenticode 14（合计 96）。
-    "src/monitor_tool/utils/log.py": 42,
+    "src/monitor_tool/utils/log.py": 43,   # 2026-12-29 OPS-11：_prune_crash_dumps 新增 1 个 and 变异体（42→43）
     "src/monitor_tool/utils/log_redirect.py": 7,
     "src/monitor_tool/utils/logging_bridge.py": 8,
     "src/monitor_tool/utils/paths.py": 7,
@@ -1320,11 +1740,17 @@ MIN_MUTANTS = {
     "src/monitor_tool/utils/perf_switches.py": 3,
     "src/monitor_tool/utils/xmlguard.py": 5,
     "src/monitor_tool/utils/authenticode.py": 14,
-    "src/monitor_tool/core/readback.py": 78,
+    "src/monitor_tool/core/readback.py": 61,   # A4g：82→61+21（表头/模型移到 readback_models）
+    "src/monitor_tool/core/readback_models.py": 21,
+    "src/monitor_tool/core/readback_advance.py": 11,
+    "src/monitor_tool/core/readback_pre.py": 1,
+    "src/monitor_tool/core/template_precheck.py": 19,
+    "src/monitor_tool/core/weather_cache.py": 24,
     # 2026-11-08 §281：108 → 107。生成列识别把 `"RAND" in v and "LET" in v`
     #   收成只判 `LET`（开种子后公式里没有 RAND）⇒ 少了一个 `and` 算子，
     #   变异体自然少 1 个。这是**真实收窄的正当减少**，不是算子目录被悄悄变窄。
-    "src/monitor_tool/core/limit_judge.py": 107,
+    "src/monitor_tool/core/limit_judge.py": 59,   # A4b：122→59+63（解析段移到 limit_parse）
+    "src/monitor_tool/core/limit_parse.py": 63,
     # 【§431】并入时实测 52 个（比较 31 / 布尔 12 / 去 not 9；三类算子都在）。
     "src/monitor_tool/core/dual_track.py": 52,
     # 【§432】并入时实测 34 个（比较 18 / 布尔 10 / 去 not 6；三类算子都在）。
@@ -1350,7 +1776,9 @@ MIN_MUTANTS = {
     # 【§444】并入时实测 79 个（比较 40 / 布尔 24 / 去 not 15）。
     # 【2026-12-11 · F1-2】79 → **69**：备份创建/轮转/预运行快照搬到 auto_backup，
     #   约 10 个算子随代码走（不是目录变窄）；auto_backup 单独登记，总数不减。
-    "src/monitor_tool/core/macro_patch.py": 69,
+    # 【2026-12-31 A4k】69→56+13（自动发现移到 template_discovery）。
+    "src/monitor_tool/core/macro_patch.py": 56,
+    "src/monitor_tool/core/template_discovery.py": 13,
     # 【2026-12-11 · F1-2】并入时实测 **20** 个（比较 9 / 布尔 6 / 去 not 5）；
     #   首跑 0.55 后补 5 条行为判据（protect 只保选中份 / 容量等号侧 / 最老即恢复源
     #   放回并停 / 缺失路径无目录副作用）⇒ 20/20 零存活。
@@ -1364,16 +1792,23 @@ MIN_MUTANTS = {
     # 【§448】并入时实测 2 个（比较 2）。
     "src/monitor_tool/core/column_ref.py": 2,
     # 【§469】并入时实测 154 个（比较 75 / 布尔 55 / 去 not 24）。
-    "src/monitor_tool/wps/wps_pdf.py": 154,
+    # 【2026-12-31 A4v】154→75+64+15（UIA 交互/文件校验收尾拆分）。
+    "src/monitor_tool/wps/wps_pdf.py": 15,
+    "src/monitor_tool/wps/wps_pdf_uia.py": 75,
+    "src/monitor_tool/wps/wps_pdf_files.py": 64,
     # 【§468】并入时实测 wps_registry 26（比较 12 / 布尔 9 / 去 not 5）
     #   与 wps_com 24（比较 10 / 布尔 9 / 去 not 5）。
     "src/monitor_tool/wps/wps_registry.py": 26,
     "src/monitor_tool/wps/wps_com.py": 24,
     # 【§467】并入时实测 90 个（比较 45 / 布尔 30 / 去 not 15）。
-    "src/monitor_tool/wps/wps_window.py": 90,
+    # 【2026-12-31 A4u】88→43+45（窗口交互实现移到 wps_window_ui）。
+    "src/monitor_tool/wps/wps_window.py": 43,
+    "src/monitor_tool/wps/wps_window_ui.py": 45,
+    "src/monitor_tool/wps/wps_deadline.py": 2,
     # 【§466】并入时实测 com_guard 35（比较 19 / 布尔 6 / 去 not 4…）
     #   与 job_tree 34（比较 24 / 布尔 7 / 去 not 3）。
-    "src/monitor_tool/wps/com_guard.py": 35,
+    "src/monitor_tool/wps/com_guard.py": 29,   # A4m：32→29+3（超时/状态抽到 com_state）
+    "src/monitor_tool/wps/com_state.py": 3,   # 2026-12-29 审阅 DEV-01：_env_timeout 改调 env_finite_float（该处 3 个比较/布尔变异体随代码移除，35→32；存活 0、score 1.0 不变）
     "src/monitor_tool/wps/job_tree.py": 34,
     # 【§449】并入时实测 errors 17 / run_result 9（比较 13 / 去 not 4 等）。
     "src/monitor_tool/core/errors.py": 17,
@@ -1405,14 +1840,19 @@ MIN_MUTANTS = {
     # 【§210】并入时实测 45 个（比较运算 / and<->or / 去 not 三类都在）
     "src/monitor_tool/core/weather_align.py": 45,
     # 【§212】并入时实测 163 个（比较 137 ‖ 布尔 26 附近，三类算子都在；少一类算子就该掉）
-    "src/monitor_tool/core/sampling.py": 163,
+    # 【2026-12-31 A4r】185→49+96+40。
+    "src/monitor_tool/core/sampling_parser.py": 49,
+    "src/monitor_tool/core/sampling_eval.py": 96,
+    "src/monitor_tool/core/sampling_shape.py": 40,
     # 【§393】并入时实测 21 个（比较 14 ‖ 布尔 3 ‖ 去 not 4；三类算子都在）。
     #   注意：修 `_build` 进位标志那一行把原来的 `NotEq` 换成了 `Eq + and + not` ⇒ 个体数 18 ⇒ 21，
     #   这是**修法带来的自然增加**，不是算子目录被放宽。
     "src/monitor_tool/core/date_plan.py": 21,
     # 【§395】并入时实测 43 个（比较 14 ‖ 布尔 22 ‖ 去 not 7 附近，三类算子都在）。
     #   编排层布尔算子偏多是因为它大量使用「X or 默认」的兜底文案 —— 这批里有 10 条就落在这里。
-    "src/monitor_tool/core/run_rounds.py": 43,
+    # 【2026-12-31 A4o】57→40+17（pure helper 移到 run_rounds_pure）。
+    "src/monitor_tool/core/run_rounds.py": 40,
+    "src/monitor_tool/core/run_rounds_pure.py": 17,
     # 【§396】并入时实测 46 个（比较 / 布尔 / 去 not 三类都在；值域判据密集，比较类占多数）。
     "src/monitor_tool/core/config_validate.py": 46,
     # 【§397】并入时实测 50 个（比较 / 布尔 / 去 not 三类都在；本期"兜底 `or`"占 12 条）。
@@ -1421,31 +1861,52 @@ MIN_MUTANTS = {
     "src/monitor_tool/core/column_insert.py": 9,
     # 【§399】并入时实测 57 个（比较 / 布尔 / 去 not 三类都在；本模块布尔类 25 个 ——
     #   "兜底默认值 + 三态判据"密集是它的特征）。
-    "src/monitor_tool/core/weather_sync.py": 57,
+    "src/monitor_tool/core/weather_sync.py": 43,   # A4h：60→43+17（结论判定/文案移到 weather_verdict）
+    "src/monitor_tool/core/weather_verdict.py": 17,
     # 【§400】并入时实测 25 个（规模小：4 个函数；比较 / 布尔 / 去 not 三类都在）。
-    "src/monitor_tool/core/run_single.py": 25,
+    "src/monitor_tool/core/run_single.py": 17,   # A4l：25→17+8（计时器/外链刷新移到 run_single_common）
+    "src/monitor_tool/core/run_single_common.py": 8,
     # 【§401】并入时实测 31 个（比较 9 / 布尔 8 / 去 not 5 / 其余 9）。
     "src/monitor_tool/core/sheet_sync.py": 31,
-    # 【§402】并入时实测 78 个（比较 33 / 布尔 33 / 去 not 12）。
-    "src/monitor_tool/core/run_shift.py": 78,
+    # 【§402】并入时实测 78 个（比较 33 / 布尔 33 / 去 not 12）；A4i 拆分后 88→29+59。
+    "src/monitor_tool/core/run_shift.py": 29,
+    "src/monitor_tool/core/run_shift_plan.py": 59,
     # 【§403】并入时实测 93 个（比较 47 / 布尔 26 / 去 not 20）—— 迄今单体最多。
-    "src/monitor_tool/core/module_autofill.py": 93,
+    "src/monitor_tool/core/module_autofill.py": 42,   # A4f：61→42+19（XML helper 移到 autofill_xml）
+    "src/monitor_tool/core/autofill_xml.py": 19,
+    "src/monitor_tool/core/weather_sheet_probe.py": 34,
     # 【§404】并入时实测 53 个（比较 19 / 布尔 25 / 去 not 9）。
     "src/monitor_tool/core/rerun_period.py": 53,
     # 【§405】并入时实测 205 个（比较 96 / 布尔 84 / 去 not 25）；
     #   另有 **1 个按死循环排除**（第 671 行 NotIn->In，理由见 runner 的 KNOWN_HANGS）。
     # 【§463】v2 目录（方向翻转）后 205 ⇒ 222。
-    "src/monitor_tool/core/random_inject.py": 222,
+    # 【2026-12-31 A4t】138→75+46+17（识别/计划层移到 random_inject_detect/random_inject_plan）。
+    "src/monitor_tool/core/random_inject.py": 17,
+    "src/monitor_tool/core/random_inject_detect.py": 75,
+    "src/monitor_tool/core/random_inject_plan.py": 46,
+    "src/monitor_tool/core/random_param_domain.py": 84,
     # 【§406】并入时实测 42 个（比较 25 / 布尔 14 / 去 not 3）。
     "src/monitor_tool/core/template_steps_prefill.py": 42,
     # 【§407】并入时实测 73 个（比较 42 / 布尔 23 / 去 not 8）。
-    "src/monitor_tool/core/run_session.py": 73,
+    # 【2026-12-31 A4w】82→34+23+25（诊断/收尾层拆分）。
+    "src/monitor_tool/core/run_session.py": 34,
+    "src/monitor_tool/core/run_session_diag.py": 23,
+    "src/monitor_tool/core/run_session_finish.py": 25,
     # 【§408】并入时实测 85 个（比较 30 / 布尔 32 / 去 not 23）。
-    "src/monitor_tool/core/template_patch.py": 85,
+    # 【2026-12-31 A4q】85→22+63（donor 注入/关系/verify/upgrade 移到 template_patch_ops）。
+    "src/monitor_tool/core/template_patch.py": 22,
+    "src/monitor_tool/core/template_patch_ops.py": 63,
+    "src/monitor_tool/core/template_bin.py": 1,
     # 【§409】并入时实测 72 个（比较 36 / 布尔 25 / 去 not 11）。
-    "src/monitor_tool/core/template_recog.py": 72,
+    # 【2026-12-31 A4n】80→55+25（宏解析/标记校验移到 template_macro_checks）。
+    "src/monitor_tool/core/template_recog.py": 55,
+    "src/monitor_tool/core/template_macro_checks.py": 25,
     # 【§410】并入时实测 65 个（另有 1 条按 KNOWN_HANGS 排除）；【§429】63 个（装配处两处 `or` 收成一次归一调用）。
-    "src/monitor_tool/core/run_core.py": 63,
+    # 【2026-12-31 A4x】73→18+10+11+34（环境/上下文/准备层拆分）。
+    "src/monitor_tool/core/run_core.py": 18,
+    "src/monitor_tool/core/run_core_env.py": 10,
+    "src/monitor_tool/core/run_core_context.py": 11,
+    "src/monitor_tool/core/run_core_prep.py": 34,
     # 【§412】并入时实测 40 个（比较 17 / 布尔 16 / 去 not 7）。
     "src/monitor_tool/core/sampling_apply.py": 40,
     # 【§413】并入时实测 26 个（比较 12 / 布尔 2 / 去 not 12）；
@@ -1487,6 +1948,12 @@ MIN_MUTANTS = {
     "src/monitor_tool/core/half_param_scan.py": 5,
     # 【§505】并入时实测 13 个（比较 9 / 布尔 2 / 去 not 4；只读扫描模块，算子分布正常）。
     "src/monitor_tool/core/alarm_check.py": 13,
+    # 【2026-12-29 扩面】实测：xlsx_limits 15 / origin 21 / http_tuning 55 / matrix_preview 42。
+    "web/backend/app/xlsx_limits.py": 15,
+    "web/backend/app/api/origin.py": 21,
+    "web/backend/app/http_tuning.py": 55,
+    "web/backend/app/matrix_preview.py": 42,
+    "web/backend/app/env_guard.py": 13,
 }
 
 #: 存活变异体的复核结论最短长度（中文字符按 1 计）。门槛不为 0：``review`` 必须说明

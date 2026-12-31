@@ -100,6 +100,15 @@ def test_summary_names_the_failed_suites() -> None:
     assert s["skipped"] == ["E2E 丙"], s
 
 
+def test_unique_suite_count_dedupes_two_granularities() -> None:
+    """QA-09：results+counts 双粒度同名行 ⇒ total 计行数、unique_suite_count 计独立套件数。"""
+    from _run_records import unique_suite_count
+    rows = [{"name": "E2E 甲", "status": "PASS"}, {"name": "E2E 甲", "status": "PASS"},
+            {"name": "E2E 乙", "status": "PASS"}]
+    assert unique_suite_count(rows) == 2
+    assert unique_suite_count([]) == 0
+
+
 def test_summary_status_is_case_insensitive() -> None:
     """④ 状态**大小写不敏感** ⇒ ``"fail"`` 不得被漏判成"没失败"。
 

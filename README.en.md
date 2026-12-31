@@ -111,8 +111,11 @@ In one sentence: **the upstream system computes data into the summary workbook; 
 ### Shortest path (with a delivery package)
 
 1. Unzip → double-click `监测数据自动添加工具.exe`.
-2. ① Select the summary `.xlsm` → ② select the daily report (optional; without it only the summary is processed, no linking and no PDF — by design) → ③ set consecutive periods / day gap / rounds K → click "▶ Run".
-3. Read the result summary: completed rounds, appended date range, PDF count, save status, read-back conclusion.
+2. Choose "数据导入" (Import Data) in the left nav → review periods / gap / start date list / PDF export / daily-report and PDF paths in the config card.
+3. Go back to "工作台" (Dashboard) and click "直接用汇总表生成" (generate directly from the summary workbook).
+4. Read the result summary: completed rounds, appended date range, PDF count, save status, read-back conclusion.
+
+> The legacy desktop fallback UI (4th render layer, only used when both WebView2 and Edge are unavailable) keeps the older flow: select summary → select daily report → click "▶ Run".
 
 On a machine without WPS you can still inspect the UI: set `MONITOR_WPS_MODE=simulated` (outputs and UI are marked as simulated, never pretending to be a real run).
 

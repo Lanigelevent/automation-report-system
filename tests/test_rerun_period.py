@@ -261,8 +261,11 @@ def test_restore_refuses_when_snapshot_outside_backup_dir(tmp_path):
     """R5：快照不在本汇总表的备份目录内 ⇒ 拒绝（不能拿任意文件覆盖汇总表）。"""
     tpl, _snap = _prepare_restore(tmp_path)
     outside = tmp_path / "别处.xlsm"
-    outside.write_bytes("恶意".encode("utf-8"))
-    with pytest.raises(RuntimeError):
+    # 合法 zip：若快照路径校验被移除，恢复链会接受它并覆盖汇总表 ⇒ 本条转红（旧用例用非 zip
+    # 字节会被下游 `assert_backup_zip_intact` 兜住，导致「路径校验失效」无法被检出，2026-12-30 夜间
+    # guard-discrimination 抓到的判别力缺口）。
+    _write_zip(outside, "恶意")
+    with pytest.raises(RuntimeError, match="不可信|备份目录"):
         rerun_period.restore_snapshot_before_open(
             None, tpl, str(outside), find_open=lambda a, p: None)
     assert _zip_token(tpl) == "当前版本", "拒绝时**不得**动汇总表"

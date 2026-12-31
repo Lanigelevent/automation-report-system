@@ -183,6 +183,27 @@ def audit(ci_text: str, guards: list[str] | None = None) -> list[str]:
     # ⑥【2026-10-22】注册表标 local_consumer 的守卫必须真在本地消费者表里
     #    （防"没有消费者的守卫"——本仓吃过这个亏：CI 通道腐烂时本地一直全绿）。
     problems.extend(_local_consumer_vs_table(*_local_consumer_sets()))
+
+    # ⑦【2026-12-29】local 守卫必须能证明判别力：带 --selftest，或在注册表明写
+    #    selftest_waiver（≥24 字理由）。防止"悄悄没有自检"的守卫混进注册表。
+    problems.extend(_selftest_policy_problems(_registry_entries()))
+    return problems
+
+
+def _selftest_policy_problems(entries: list[dict]) -> list[str]:
+    """local 守卫的判别力政策：``selftest = true`` 或非空/够长的 ``selftest_waiver``。"""
+    problems: list[str] = []
+    for g in entries:
+        if g.get("scope") != "local":
+            continue
+        if g.get("selftest") is True:
+            continue
+        waiver = str(g.get("selftest_waiver") or "").strip()
+        if len(waiver) < 24:
+            problems.append(
+                "local 守卫 %s 既无 --selftest 也未写 selftest_waiver（或理由少于 24 字）"
+                "⇒ 判别力无从证明；请补 --selftest 或在 tools/_guards.toml 写明豁免理由"
+                % g.get("id"))
     return problems
 
 
@@ -325,6 +346,16 @@ def _selftest() -> int:
     # h)【2026-10-22】注册表与磁盘一致 → 必须判绿（反向不误报）
     cases.append(("注册表 ⇄ 磁盘一致 → 必须判绿", False,
                   _registry_vs_disk(real_disk)))
+
+    # i)【2026-12-29】local 守卫既无 selftest 也无豁免 → 必须判红；补上豁免/自检 → 判绿
+    entries = [dict(g) for g in _registry_entries()]
+    sample = next(g for g in entries if g.get("scope") == "local" and not g.get("selftest"))
+    sample.pop("selftest_waiver", None)
+    cases.append(("local 守卫缺少 selftest/豁免 → 必须判红", True,
+                  _selftest_policy_problems(entries)))
+    sample["selftest_waiver"] = "这是一条用于自检的足够长的豁免理由说明（内存注入对照）"
+    cases.append(("local 守卫补齐 selftest_waiver → 必须判绿", False,
+                  _selftest_policy_problems(entries)))
 
     bad = 0
     for label, want_red, problems in cases:

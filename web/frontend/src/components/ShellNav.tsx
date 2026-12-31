@@ -1,0 +1,270 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Icons, ThemeSwitch } from './ui'
+import { api } from '../lib/api'
+import { useAsync } from '../hooks'
+import type { Task, TemplateItem } from '../types'
+import { ROUTES } from './shellRoutes'
+
+/* --------------------------------------------------------------------------- */
+/* 侧栏折叠状态：自动适配 + 用户手动偏好                                            */
+/*                                                                               */
+/* 「适配」的两层含义，缺一不可：                                                   */
+/*  ① 自动：窄窗口（< 1280）自动收起为 64px 图标栏 —— 否则 240px 侧栏会把内容挤狠；    */
+/*  ② 手动：用户自己点过收起/展开后，**以用户为准**，不再被窗口宽度改回去              */
+/*     （否则手动操作会被 resize 静默撤销，是最招人烦的一类交互）。                    */
+/* 偏好只存 localStorage：这是纯外观偏好，不值得动后端 settings schema              */
+/* （动 schema 要连带迁移与校验，收益不成比例）。                                    */
+/* --------------------------------------------------------------------------- */
+const NAV_PREF_KEY = 'monitor.nav.collapsed'
+const NAV_NARROW = '(max-width: 1279px)'
+
+function readNavPref(): boolean | null {
+  try {
+    const v = window.localStorage.getItem(NAV_PREF_KEY)
+    return v === '1' ? true : v === '0' ? false : null
+  } catch {
+    return null            // 隐私模式等场景下 localStorage 可能抛错，静默降级为「自动」
+  }
+}
+
+export function useNavCollapsed() {
+  const [pref, setPref] = useState<boolean | null>(() => readNavPref())
+  const [narrow, setNarrow] = useState<boolean>(
+    () => typeof window !== 'undefined' && !!window.matchMedia
+      && window.matchMedia(NAV_NARROW).matches,
+  )
+  useEffect(() => {
+    if (!window.matchMedia) return
+    const mq = window.matchMedia(NAV_NARROW)
+    const on = () => setNarrow(mq.matches)
+    on()
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  const collapsed = pref ?? narrow
+  const toggle = useCallback(() => {
+    setPref((p) => {
+      const next = !(p ?? narrow)
+      try {
+        window.localStorage.setItem(NAV_PREF_KEY, next ? '1' : '0')
+      } catch { /* 写不进去也不影响本次会话 */ }
+      return next
+    })
+  }, [narrow])
+  return { collapsed, toggle }
+}
+
+/* 折叠键的箭头自带一份，不复用 Icons.back —— 那个 svg 上写着 aria-label="返回"，
+   放进按钮里会多出一层语义噪音。这里显式 aria-hidden。 */
+function RailChevron({ dir }: { dir: 'left' | 'right' }) {
+  return (
+    <svg className={`h-4 w-4 ${dir === 'right' ? 'rotate-180' : ''}`} viewBox="0 0 20 20"
+      fill="none" aria-hidden="true">
+      <path d="M12.5 4 6.5 10l6 6" stroke="currentColor" strokeWidth="2.2"
+        strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+/* --------------------------------------------------------------------------- */
+/* 「最近任务 / 常用模板」（2026-09-26，老大拍板补上）                              */
+/* --------------------------------------------------------------------------- */
+/* 数据来源（2026-11-13 收口）：任务仍由本组件自拉（App 的引导数据里没有任务列表，  */
+/* 任务页自己也会拉一份 —— 那是按需的，与首屏无关）；**模板不再自拉**：此前这里     */
+/* 另发一次 `templates('any')`，与 App 引导里的 `templates('summary')` 是同一份    */
+/* 数据的两次往返。现由 App 把引导结果作为 prop 传下来（汇总表口径与「常用模板」的   */
+/* 语义也一致：日报表不该混进汇总表模板清单）。不传 = 没有模板可展示。              */
+/* 折叠态（64px 图标栏）**整体隐藏**：图标栏塞不下第二组带文字的列表，硬塞会重蹈        */
+/* 「折叠栏控件被挤到栏外」的覆辙（实测 -20px，见侧栏折叠改造记录）。                  */
+/* 样式复用 .side-link（药丸内距、最小命中区、可访问名模式），不另造低对比度小字样式，   */
+/* 以免破坏 Web UI 门禁的对比度 AA 硬断言。                                         */
+function SideExtras(props: {
+  onNavigate: (r: string) => void
+  collapsed: boolean
+  templates: TemplateItem[]
+  route: string
+  onPickTemplate?: (id: string) => void
+}) {
+  // 折叠态（窄屏默认）不挂载数据拉取子组件：否则每次切页仍会请求 /tasks。
+  if (props.collapsed) return null
+  return (
+    <SideExtrasBody
+      onNavigate={props.onNavigate}
+      templates={props.templates}
+      route={props.route}
+      onPickTemplate={props.onPickTemplate}
+    />
+  )
+}
+
+function SideExtrasBody({ onNavigate, templates, route, onPickTemplate }: {
+  onNavigate: (r: string) => void
+  templates: TemplateItem[]
+  route: string
+  onPickTemplate?: (id: string) => void
+}) {
+  // deps 带 route：侧栏此前只在挂载时拉一次，建完任务后「最近任务」仍是旧的三条。
+  const tasks = useAsync(api.tasks, [route])
+  const t3: Task[] = (tasks.data?.items ?? []).slice(0, 3)
+  const p3: TemplateItem[] = templates.filter((t) => t.exists).slice(0, 3)
+  return (
+    <>
+      <div className="relative mt-4 flex flex-col gap-1.5" role="group" aria-label="最近任务">
+        <span aria-hidden className="px-[15px] pt-1 t-xs font-medium tracking-wide text-muted2">最近任务</span>
+        {t3.map((t) => (
+          <button key={t.id} type="button" className="side-link"
+            aria-label={`最近任务：${t.title}`}
+            title={`最近任务：${t.title}`}
+            onClick={() => onNavigate(`task/${t.id}`)}>
+            <span className="side-ico"><Icons.doc className="h-4 w-4" /></span>
+            <span className="side-label min-w-0 truncate">{t.title}</span>
+          </button>
+        ))}
+        {!t3.length ? (
+          tasks.error ? (
+            // 读取失败与「真的没有任务」必须可区分：此前两者都显示「暂无任务」，
+            // 后端抖动时用户会以为历史丢了。
+            <button type="button" className="side-link" onClick={() => tasks.reload()}>
+              <span className="side-ico"><Icons.refresh className="h-4 w-4" /></span>
+              <span className="side-label min-w-0 truncate">读取失败 · 重试</span>
+            </button>
+          ) : (
+            <span aria-hidden className="px-[15px] t-xs text-muted2">暂无任务</span>
+          )
+        ) : null}
+      </div>
+      <div className="relative mt-3 flex flex-col gap-1.5" role="group" aria-label="常用模板">
+        <span aria-hidden className="px-[15px] pt-1 t-xs font-medium tracking-wide text-muted2">常用模板</span>
+        {p3.map((p) => (
+          <button key={p.id} type="button" className="side-link"
+            aria-label={`模板：${p.name}`}
+            title={`模板：${p.name}`}
+            // 点模板条目要把这份模板**选中**再跳导入页；此前一律跳过去而没选，
+            // 用户点「模板：X」却落在未选 X 的导入页。
+            onClick={() => (onPickTemplate ? onPickTemplate(p.id) : onNavigate('import'))}>
+            {/* 模板用 table（带表格线的方框），任务用 doc —— 两个分组此前都是 doc，
+                截图里看起来像「同一条目出现了两次」（审查）。 */}
+            <span className="side-ico"><Icons.table className="h-4 w-4" /></span>
+            <span className="side-label min-w-0 truncate">{p.name}</span>
+          </button>
+        ))}
+        {!p3.length ? (
+          <span aria-hidden className="px-[15px] t-xs text-muted2">暂无模板</span>
+        ) : null}
+      </div>
+    </>
+  )
+}
+
+/* --------------------------------------------------------------------------- */
+/* 桌面端左侧固定导航                                                              */
+/* --------------------------------------------------------------------------- */
+export function SideNav({ route, onNavigate, collapsed, onToggle, onOpenPalette, templates, onPickTemplate }: {
+  route: string; onNavigate: (r: string) => void
+  collapsed: boolean; onToggle: () => void
+  onOpenPalette?: () => void
+  templates: TemplateItem[]
+  onPickTemplate?: (id: string) => void
+}) {
+  const aside = collapsed ? 'w-16 px-3' : 'w-60 px-4'
+  return (
+    <nav
+      aria-label="主导航"
+      // 纵向必须可滚动（overflow-y-auto），不能只 overflow-hidden：
+      // 侧栏内容总高固定约 372px（品牌 36 + 导航 202 + 底部控件 74 + 上下内距 40 + 间隔），
+      // 窗口高度小于它时（实测 1440×360、1280×360）超出部分会被**裁掉且永远点不到**
+      // —— 那是"控件在界面上消失"，比出现滚动条严重得多。
+      // 横向仍隐藏：左上角溢光与右缘 hairline 需要被裁出边缘效果。
+      className={`side-nav relative hidden shrink-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain py-5 transition-[width,padding] duration-base ease-std md:flex ${aside}`}
+    >
+      {/* 左上角蓝色溢光（--tile-glow 本来就是给深色底准备的）+ 右缘 hairline */}
+      <span aria-hidden className="side-glow" />
+      <span aria-hidden className="side-edge" />
+
+      {collapsed ? (
+        <div className="relative flex justify-center">
+          <span className="logo-box" title="监测报表自动化平台"><Icons.mark className="h-5 w-5" /></span>
+        </div>
+      ) : (
+        <div className="relative flex items-center gap-2.5">
+          <span className="logo-box"><Icons.mark className="h-5 w-5" /></span>
+          <span className="min-w-0 truncate t-title text-ink">监测报表自动化平台</span>
+        </div>
+      )}
+
+      {/* 切页只有一个入口：这里。二级栏只放「项目上下文 + 主操作」，
+          不再往里塞页面别名（曾同时存在「报表任务」与「报表队列」两个名字指向同一路由）。 */}
+      <div className="relative mt-5 flex flex-col gap-1.5">
+        {ROUTES.map((r) => (
+          <button
+            key={r.value}
+            type="button"
+            // 折叠时文字被移除，可访问名由 aria-label 提供（与可见文案完全一致，不会名实不符）
+            aria-label={r.full}
+            aria-current={route === r.value ? 'page' : undefined}
+            title={collapsed ? r.full : undefined}
+            className={`side-link ${collapsed ? 'side-link--rail' : ''}`}
+            onClick={() => onNavigate(r.value)}
+          >
+            <span className="side-ico"><r.Icon className="h-5 w-5" /></span>
+            {!collapsed ? <span className="side-label">{r.full}</span> : null}
+          </button>
+        ))}
+      </div>
+
+      {/* 命令面板入口（W1-6）：快捷键是"知道才用得上"的功能，必须有可见入口。
+          折叠态只留图标（与一级导航同款 hit 区），展开态带文字与键位提示。 */}
+      {onOpenPalette ? (
+        <div className="relative mt-3">
+          <button
+            type="button"
+            aria-label="打开命令面板，Ctrl K"
+            title={collapsed ? '打开命令面板（Ctrl+K）' : '命令面板 · Ctrl+K'}
+            className={`side-link ${collapsed ? 'side-link--rail' : ''}`}
+            onClick={onOpenPalette}
+          >
+            <span className="side-ico"><Icons.search className="h-5 w-5" /></span>
+            {!collapsed ? (
+              <>
+                <span className="side-label">命令面板</span>
+                <kbd aria-hidden="true" className="ml-auto shrink-0 rounded-md border border-line bg-surface2 px-1.5 py-0.5 font-mono t-xs text-muted">
+                  Ctrl K
+                </kbd>
+              </>
+            ) : null}
+          </button>
+        </div>
+      ) : null}
+
+      {/* 「最近任务 / 常用模板」：展开态显示，折叠态整体隐藏（见 SideExtras 注释） */}
+      <SideExtras onNavigate={onNavigate} collapsed={collapsed} templates={templates} route={route}
+                  onPickTemplate={onPickTemplate} />
+
+      <div className="flex-1" />
+
+      {/* 底部：全局控件 + 折叠键。
+          折叠键放这里而不是品牌行右侧 —— 放品牌行会把「监测报表自动化平台」挤到截断
+          （实测 240px 侧栏里品牌行要同时容纳 logo 36 + 名称 ~140 + 折叠键 32，超出 208 内宽）。
+          顺带好处：展开态带文字标签，比一个孤零零的箭头更好发现。 */}
+      <div className={`relative flex gap-3 ${collapsed ? 'flex-col items-center' : 'flex-col'}`}>
+        <div className={`flex items-center gap-3 ${collapsed ? 'flex-col' : ''}`}>
+          {/* 折叠态用单键循环形态：三段组宽 104px，塞进 64px 图标栏会横向溢出 */}
+          <ThemeSwitch compact={collapsed} />
+          <span className="avatar" role="img" aria-label="用户头像（静态标识）" />
+        </div>
+        {collapsed ? (
+          <button type="button" className="collapse-btn" onClick={onToggle}
+            aria-label="展开侧栏" aria-expanded="false" title="展开侧栏">
+            <RailChevron dir="right" />
+          </button>
+        ) : (
+          <button type="button" className="collapse-row" onClick={onToggle}
+            aria-label="收起侧栏" aria-expanded="true">
+            <RailChevron dir="left" />
+            <span>收起侧栏</span>
+          </button>
+        )}
+      </div>
+    </nav>
+  )
+}

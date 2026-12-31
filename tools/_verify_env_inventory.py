@@ -65,7 +65,7 @@ NAME_RE = re.compile(r"\b(MONITOR_[A-Z0-9_]{3,})\b")
 # 环境读取语句的三种实际形态（缺一就会把正常写法读成「已无读点」——本轮实测踩过）：
 #   `os.environ.get("MONITOR_X")` / `os.environ[...]` ‖ `_env_float("MONITOR_X", 1)` 这类
 #   封装 helper ‖ `_env_timeout(_ENV_OP, DEFAULT)`（COM 超时族：helper + 模块常量两跳）
-ENV_READ_RE = re.compile(r"os\.environ|environ\.|getenv|_env_\w*\(")
+ENV_READ_RE = re.compile(r"os\.environ|environ\.|getenv|_env_\w*\(|env_finite_float\(")
 # 交付件范围：目录（递归）与单文件分列，判据与文档口径必须一致
 SHIP_DIRS = (("src",), ("web", "backend", "app"))
 SHIP_FILES = (("web", "backend", "run.py"), ("web", "desktop_shell.py"))

@@ -28,6 +28,8 @@ export interface EngineInfo {
 
 export interface SystemInfo {
   version: string
+  /** 完整构建号（PROD-09：冻结态为 exe 文件版本四段，如 2026.12.29.1214） */
+  buildVersion?: string
   python: string
   platform: string
   engine: EngineInfo

@@ -83,7 +83,7 @@ SITES: tuple[Site, ...] = (
          "src/monitor_tool/wps/com_guard.py", "is_wedged",
          "tests/test_com_guard.py::test_run_core_entry_resets_wedged", "return_none"),
     Site("_find_seeded_expr", "monitor_tool.core.run_core",
-         "src/monitor_tool/core/run_core.py", "_find_seeded_expr",
+         "src/monitor_tool/core/run_core_prep.py", "_find_seeded_expr",
          "tests/test_find_open_workbook.py::test_find_seeded_expr_skips_non_string_cells",
          "return_none"),
     Site("parse_limit_spec", "monitor_tool.core.limit_judge",

@@ -184,3 +184,38 @@ if __name__ == "__main__":
 
     import pytest as _pytest
     _sys.exit(_pytest.main([_os.path.abspath(__file__), "-q"]))
+
+
+# --------------------------------------------------------------------------- #
+# §554 · OPS-11：崩溃转储数量上限（crash-*.log 防无限增长）
+# --------------------------------------------------------------------------- #
+def test_enable_crash_dump_prunes_old_dumps(tmp_path, monkeypatch):
+    """开启转储时只保留最近 CRASH_DUMP_KEEP 份旧文件 + 当前进程新文件。"""
+    import faulthandler
+
+    from monitor_tool.utils import log as logmod
+
+    monkeypatch.setattr(logmod, "_LOG_BASE", str(tmp_path))
+    monkeypatch.setattr(logmod, "_CRASH_FH", None)
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    other = logs / "other.log"
+    other.write_text("not a crash dump\n", encoding="utf-8")
+    os.utime(other, (500, 500))                    # 比所有 crash-* 都旧
+    for i in range(25):
+        p = logs / ("crash-%d.log" % (10000 + i))
+        p.write_text("old\n", encoding="utf-8")
+        os.utime(p, (1000 + i, 1000 + i))          # 10000 最旧 / 10024 最新
+    out = logmod.enable_crash_dump("prune-test")
+    try:
+        assert out is not None
+        names = sorted(p.name for p in logs.glob("crash-*.log"))
+        assert len(names) == logmod.CRASH_DUMP_KEEP + 1, names
+        assert "crash-10000.log" not in names and "crash-10004.log" not in names
+        assert "crash-10024.log" in names
+        assert other.exists(), "清理只认 crash-*.log，不得误删其它日志"
+    finally:
+        if logmod._CRASH_FH is not None:
+            logmod._CRASH_FH.close()
+        logmod._CRASH_FH = None
+        faulthandler.disable()

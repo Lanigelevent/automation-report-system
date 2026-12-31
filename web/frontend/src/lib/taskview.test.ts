@@ -13,6 +13,8 @@ import {
   resultFacts,
   resultVerdicts,
   taskElapsedSeconds,
+  taskHeadline,
+  taskStatusView,
   templateDisplayName,
 } from './taskview'
 import type { Task } from '../types'
@@ -194,5 +196,26 @@ describe('resultVerdicts · 只取判官写的结论首行', () => {
   it('旧任务没有这些行 → 不编一句"未发现异常"', () => {
     expect(resultVerdicts(undefined)).toEqual([])
     expect(resultVerdicts(['本次运行完成。'])).toEqual([])
+  })
+})
+
+describe('taskStatusView / taskHeadline · PROD-03 零追加不得称「完成/已交付」', () => {
+  it('succeeded + zeroAppend → 标题「未追加数据」、徽标「已执行 · 未追加」warn', () => {
+    expect(taskHeadline('succeeded', { zeroAppend: true } as never)).toBe('未追加数据')
+    const v = taskStatusView({ status: 'succeeded', result: { zeroAppend: true } as never })
+    expect(v.label).toBe('已执行 · 未追加')
+    expect(v.tone).toBe('warn')
+  })
+
+  it('succeeded 非零追加仍显示「报表生成完成 / 已交付」', () => {
+    expect(taskHeadline('succeeded', { zeroAppend: false } as never)).toBe('报表生成完成')
+    expect(taskHeadline('succeeded', null)).toBe('报表生成完成')
+    const v = taskStatusView({ status: 'succeeded', result: { zeroAppend: false } as never })
+    expect(v.label).toBe('已交付')
+  })
+
+  it('非 succeeded 状态标题为「任务已结束」，徽标沿用状态标签', () => {
+    expect(taskHeadline('failed', null)).toBe('任务已结束')
+    expect(taskStatusView({ status: 'failed', result: null }).label).toBe('执行失败')
   })
 })

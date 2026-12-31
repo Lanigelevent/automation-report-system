@@ -170,6 +170,7 @@ from _run_records import (  # noqa: E402
     read_run_records,
     same_head,
     summarize_run_records,
+    unique_suite_count,
 )
 
 
@@ -449,6 +450,9 @@ def write_evidence(*, rc: int, args: str, event: str, verdict: str,
                 "『EXECUTED-PARTIAL』表示跑了但有套件被跳过（**不是全绿**）；"
                 "『EXECUTED-FAILED』表示**跑了但有失败**（同样不得读成『通过』）。",
     }
+    if rows and not issues and executed:
+        # QA-09：total 是行数（results+counts 双粒度）⇒ 另给去重后的独立套件数
+        data["uniqueSuites"] = unique_suite_count(rows)
     if skipped_suites:
         # 把"哪些套件没跑"直接落进凭据：读凭据的人不必再回去翻逐套件记录。
         data["skippedSuites"] = skipped_suites

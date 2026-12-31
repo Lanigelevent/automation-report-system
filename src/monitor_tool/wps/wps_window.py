@@ -16,7 +16,6 @@ import contextlib
 import os
 import threading
 import time
-from typing import Any
 
 from monitor_tool.utils.applog import app_logger
 
@@ -32,6 +31,17 @@ from monitor_tool.utils.log import _disk_log
 # utils.timing，本模块不再各持一份 _SLEEP_SCALE（旧形态靠 run_core 用
 # setattr 逐模块下发，是「模块属性作隐藏传参通道」）。
 from monitor_tool.utils.timing import scaled_sleep as _ssleep
+from monitor_tool.wps.wps_deadline import _DEADLINE_HEADROOM_SECONDS as _DEADLINE_HEADROOM_SECONDS
+from monitor_tool.wps.wps_deadline import _ROUND_BASE_SECONDS as _ROUND_BASE_SECONDS
+from monitor_tool.wps.wps_deadline import _ROUND_PDF_COM_SECONDS as _ROUND_PDF_COM_SECONDS
+from monitor_tool.wps.wps_deadline import _ROUND_PDF_DIALOG_SECONDS as _ROUND_PDF_DIALOG_SECONDS
+from monitor_tool.wps.wps_deadline import DEADLINE_CAP_SECONDS as DEADLINE_CAP_SECONDS
+from monitor_tool.wps.wps_deadline import DEADLINE_FLOOR_SECONDS as DEADLINE_FLOOR_SECONDS
+
+# 2026-12-31 A4d：看门狗时限常量/估算纯函数抽到 wps_deadline.py（纯搬移，显式再导出）
+from monitor_tool.wps.wps_deadline import DEADLINE_SECONDS as DEADLINE_SECONDS
+from monitor_tool.wps.wps_deadline import compute_watchdog_deadline as compute_watchdog_deadline
+from monitor_tool.wps.wps_deadline import estimate_round_seconds as estimate_round_seconds
 
 # 【2026-09-02 · ADR-4 / 债 I1】WPS 窗口特征数据（按钮词/类名/标题关键字/映像名等）
 # 的唯一权威源是 monitor_tool.wps.wps_registry（版本化 profile）；本模块只做绑定，
@@ -41,7 +51,7 @@ from .wps_registry import DEFAULT_PROFILE, check_upgrade_warning, get_features
 # ---- COM 依赖（缺失则本模块优雅降级，HAS_COM=False） ----
 try:
     import win32api
-    import win32con
+    import win32con as win32con
     import win32gui
     import win32process
     HAS_COM = True
@@ -49,32 +59,6 @@ except Exception as _e:
     HAS_COM = False
     app_logger.info(f"[警告] 未安装 pywin32，WPS 自动化将不可用：{_e}")
 
-
-DEADLINE_SECONDS = 4 * 3600  # 2026-08-30：原 600s 会让多轮/大表任务在 10 分钟后
-# 看门狗提前退出，后半程 WPS 弹窗无人拦截 -> 回到已修复的 app.Run 永久阻塞。
-# 改为 4 小时（覆盖数十轮逐轮场景），线程为 daemon，主流程结束即随进程退出。
-#
-# 【2026-10-06 A3】DEADLINE_SECONDS 由「硬上限」降级为**下限（floor）**：
-# 它原是唯一上限，而 K=365 逐轮 + dialog 导出（实测 19.8s/份）+ 大表 CalculateFull
-# 极易超过 4h；一旦超限看门狗此前是**静默 break**，此后任何 WPS 弹窗都会让
-# app.Run 永久阻塞 —— 正是 2026-08-30 修掉的故障模式被重新打开。
-# 现改为 compute_watchdog_deadline() 按「轮数 × 单轮预估 + 余量」动态计算，
-# 此常量只作下限，保证不比旧行为更差（K 小时 = 不动）。
-DEADLINE_FLOOR_SECONDS = DEADLINE_SECONDS
-
-# 单轮耗时预估的经验基准（秒）。用于 deadline 动态计算，取值偏保守（宁可放宽）：
-#   · 宏续列 + 日报表 CalculateFull/RefreshAll：大表实测数十秒；
-#   · PDF 导出 dialog 实测 19.8s/份、com 实测 1.3s/份（见 run_core.pdf_mode 说明）。
-# 下列系数是「宏+重算+杂项」固定开销的经验值，导出耗时另按模式叠加。
-_ROUND_BASE_SECONDS = 45.0
-_ROUND_PDF_DIALOG_SECONDS = 20.0
-_ROUND_PDF_COM_SECONDS = 2.0
-# 动态计算后再加的固定余量：覆盖打开工作簿、配置表改写、静默模式、收尾保存等
-# 不随轮数线性增长的一次性阶段（实测首轮明显长于后续轮次）。
-_DEADLINE_HEADROOM_SECONDS = 30 * 60
-# 上限：K 已被 ROUNDS_MAX 钳制，但 deadline 仍设一道天花板，避免参数异常时
-# 看门狗"永不超时"（那等于退回无超时状态，比超时更危险）。
-DEADLINE_CAP_SECONDS = 24 * 3600
 
 DEBUG_WATCHER = False
 
@@ -139,6 +123,27 @@ _ALERT_LOCK = threading.Lock()
 # 刻意不加锁——dict.get/set 在 GIL 下原子，最坏结果是两个线程各多落一行，
 # 远优于给每 0.1s 的扫描路径套一把锁。
 _WARN_THROTTLE: dict = {}
+
+
+# 2026-12-31 A4u：窗口枚举/弹窗识别/点击交互实现抽到 wps_window_ui.py（显式再导出）
+from monitor_tool.wps.wps_window_ui import _all_top_windows as _all_top_windows
+from monitor_tool.wps.wps_window_ui import _belongs_to_session as _belongs_to_session
+from monitor_tool.wps.wps_window_ui import _bring_to_front as _bring_to_front
+from monitor_tool.wps.wps_window_ui import _children as _children
+from monitor_tool.wps.wps_window_ui import _click_affirmative as _click_affirmative
+from monitor_tool.wps.wps_window_ui import _click_bottom_center as _click_bottom_center
+from monitor_tool.wps.wps_window_ui import _click_control as _click_control
+from monitor_tool.wps.wps_window_ui import _enum_top_windows as _enum_top_windows
+from monitor_tool.wps.wps_window_ui import _find_affirmative_controls as _find_affirmative_controls
+from monitor_tool.wps.wps_window_ui import _has_button as _has_button
+from monitor_tool.wps.wps_window_ui import _is_dialog as _is_dialog
+from monitor_tool.wps.wps_window_ui import _is_negative_button as _is_negative_button
+from monitor_tool.wps.wps_window_ui import _owned_by_other_wps_main as _owned_by_other_wps_main
+from monitor_tool.wps.wps_window_ui import _owner_chain as _owner_chain
+from monitor_tool.wps.wps_window_ui import _send_keys_to_window as _send_keys_to_window
+from monitor_tool.wps.wps_window_ui import _try_handle_wps_alert as _try_handle_wps_alert
+from monitor_tool.wps.wps_window_ui import _window_class as _window_class
+from monitor_tool.wps.wps_window_ui import _window_text as _window_text
 
 
 def _warn_throttled(key: str, msg: str, interval: float = 60.0) -> None:
@@ -219,510 +224,6 @@ def error_alerts(records=None) -> list:
     """从记录中筛出「异常/失败」类弹窗（供上层判定是否需要告警）。"""
     recs = _ALERT_RECORDS if records is None else records
     return [r for r in recs if r.get("is_error")]
-
-
-def _enum_top_windows(pid_set):
-    out = []
-    def _cb(hwnd, _):
-        # B 类【热路径】：枚举过程中窗口被销毁 → GetWindowThreadProcessId 抛错是
-        # 常态（枚举拿到的 hwnd 到回调执行时可能已失效），跳过该窗口即可 ——
-        # 本函数的语义本就是「返回此刻仍能查到 pid 且命中 pid_set 的窗口」。
-        with contextlib.suppress(OSError):
-            _, pid = win32process.GetWindowThreadProcessId(hwnd)
-            if pid in pid_set:
-                out.append(hwnd)
-        return True
-    # A 类【热路径】：EnumWindows 调用本身失败 = 本轮扫描作废。返回的空列表与
-    # 「本轮确实没有 WPS 窗口」**不可区分**，看门狗会静默失明（弹窗无人拦 →
-    # app.Run 永久阻塞，正是 K8 事故的形态）⇒ 必须留痕，限频落盘。
-    try:
-        win32gui.EnumWindows(_cb, None)
-    except Exception as exc:
-        _warn_throttled(
-            "enum_top",
-            f"! [窗口] EnumWindows 失败，本轮看门狗可能漏收 WPS 弹窗（弹窗无人拦）：{exc!r}\n")
-    return out
-
-
-def _all_top_windows():
-    out = []
-    def _cb(hwnd, _):
-        out.append(hwnd)
-        return True
-    # A 类【热路径】：同 _enum_top_windows —— 枚举作废时返回空表，等同于
-    # 「系统里一个窗口都没有」，而 _try_handle_wps_alert 正靠它发现阻塞性弹窗。
-    try:
-        win32gui.EnumWindows(_cb, None)
-    except Exception as exc:
-        _warn_throttled(
-            "all_top",
-            f"! [窗口] EnumWindows 失败，本轮弹窗消纳可能整体失效：{exc!r}\n")
-    return out
-
-
-def _children(hwnd):
-    items = []
-    def _cb(h, _):
-        # B 类【热路径】：单个子控件在被枚举后失效（Qt 重建控件树时常见），
-        # 丢弃该子控件即可；其余子控件仍会被返回，判定不受影响。
-        with contextlib.suppress(OSError):
-            items.append((h, win32gui.GetClassName(h),
-                          win32gui.GetWindowText(h).strip(),
-                          win32gui.GetWindowLong(h, win32con.GWL_STYLE)))
-        return True
-    # A 类【热路径】：EnumChildWindows 调用本身失败 = 本窗口的控件表**整体**作废，
-    # 返回空表与「这个弹窗没有子控件」不可区分 —— 后果是 _find_affirmative_controls
-    # 找不到「确定」按钮、看门狗点不掉模态框 ⇒ app.Run 可能永久阻塞。
-    try:
-        win32gui.EnumChildWindows(hwnd, _cb, None)
-    except Exception as exc:
-        _warn_throttled(
-            "children",
-            f"! [窗口] EnumChildWindows 失败，确认控件查找可能落空（弹窗或残留）："
-            f"hwnd={hwnd} {exc!r}\n")
-    return items
-
-
-def _find_affirmative_controls(hwnd):
-    out = []
-    for h, cls, text, _ in _children(hwnd):
-        if not text:
-            continue
-        clean = text.replace("&", "").strip()
-        if clean in AFFIRMATIVE_NOAMP:
-            out.append((h, text, cls))
-    return out
-
-
-def _has_button(hwnd):
-    if any(cls == "Button" for _, cls, _, _ in _children(hwnd)):
-        return True
-    return bool(_find_affirmative_controls(hwnd))
-
-
-def _bring_to_front(hwnd):
-    # B 类：两条都是**尽力而为的前置动作**——前台锁机制下 SetForegroundWindow
-    # 失败本就是常态；后续 BM_CLICK / 鼠标 / 回车三条点击策略各自独立成立，
-    # 抢前台失败不影响主结果，故不落盘（看门狗路径上会高频触发）。
-    with contextlib.suppress(OSError):
-        win32gui.ShowWindow(hwnd, 9)  # SW_RESTORE
-    with contextlib.suppress(OSError):
-        win32gui.SetForegroundWindow(hwnd)
-
-
-def _click_control(hwnd):
-    """点击窗口内确认控件：BM_CLICK → 鼠标点击 → 回车，三策略依次降级。
-
-    2026-10-15（S14 留痕）：三策略全败原先裸 ``return False`` 零留痕——
-    看门狗场景下这意味着「发现了弹窗却没点掉」，而后果是 ``app.Run`` 可能
-    永久阻塞；排障时只看得到"发现弹窗"，看不到"点击失败及原因"。
-    与 ``wps_com._safe_com_op`` 同范式：各策略失败 print 异常 repr，
-    全败再汇总一行（行为不变：仍返回 False，调用方逻辑不动）。
-    """
-    cls = ""
-    # B 类：类名查不到时按「非标准 Button」处理 —— 下方仍会走鼠标点击与回车两条
-    # 策略，返回值诚实（成功 True / 全败 False），失败另有统一留痕，故此处不重复落盘。
-    with contextlib.suppress(OSError):
-        cls = win32gui.GetClassName(hwnd)
-    if cls == "Button":
-        try:
-            win32gui.SendMessage(hwnd, win32con.BM_CLICK, 0, 0)
-            return True
-        except Exception as exc:
-            app_logger.info(f"[点击确认] BM_CLICK 失败：{exc!r}")
-    try:
-        rect = win32gui.GetWindowRect(hwnd)
-        cx = (rect[0] + rect[2]) // 2
-        cy = (rect[1] + rect[3]) // 2
-        win32api.SetCursorPos((cx, cy))
-        win32api.mouse_event(win32con.MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
-        _ssleep(0.05)
-        win32api.mouse_event(win32con.MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
-        return True
-    except Exception as exc:
-        app_logger.info(f"[点击确认] 鼠标点击失败：{exc!r}")
-    try:
-        _bring_to_front(hwnd)
-        _ssleep(0.1)
-        win32api.keybd_event(win32con.VK_RETURN, 0, 0, 0)
-        _ssleep(0.05)
-        win32api.keybd_event(win32con.VK_RETURN, 0, win32con.KEYEVENTF_KEYUP, 0)
-        return True
-    except Exception as exc:
-        app_logger.info(f"[点击确认] 回车失败：{exc!r}")
-    app_logger.info(f"[点击确认] 三策略全败：hwnd={hwnd} cls={cls!r}——弹窗可能残留，"
-          f"后续 COM 调用有阻塞风险")
-    return False
-
-
-def _send_keys_to_window(hwnd, keys):
-    try:
-        _bring_to_front(hwnd)
-        _ssleep(0.15)
-        vk_map = {"RETURN": win32con.VK_RETURN, "ENTER": win32con.VK_RETURN,
-                  "SPACE": win32con.VK_SPACE, "ESC": win32con.VK_ESCAPE, "Y": 0x59}
-        for k in keys:
-            vk = vk_map.get(k.upper(), 0)
-            if vk == 0:
-                continue
-            win32api.keybd_event(vk, 0, 0, 0)
-            _ssleep(0.05)
-            win32api.keybd_event(vk, 0, win32con.KEYEVENTF_KEYUP, 0)
-            _ssleep(0.05)
-        return True
-    except Exception:
-        return False
-
-
-def _click_bottom_center(hwnd):
-    # B 类：本函数是四级消纳策略之一，取不到矩形/打不出鼠标即「本级失败」，
-    # 返回的 None（falsy）会被调用方如实当作 False，继续下一级策略 —— 结果诚实可见。
-    with contextlib.suppress(OSError):
-        rect = win32gui.GetWindowRect(hwnd)
-        cx = (rect[0] + rect[2]) // 2
-        cy = rect[3] - 25
-        win32api.SetCursorPos((cx, cy))
-        win32api.mouse_event(win32con.MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
-        _ssleep(0.05)
-        win32api.mouse_event(win32con.MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
-        return True
-
-
-def _is_negative_button(text):
-    """按钮文本是否属于「反向 / 破坏性」语义（绝不点击）。
-
-    【2026-09-02 P0-C ④】看门狗的职责是**清理由本工具触发的阻塞性弹窗**，
-    不是替用户在未知对话框上做选择。「不保存」「取消」「否」一旦被点，
-    后果是用户数据丢失或流程被取消 —— 宁可放着不点（等待人工介入），
-    也不能猜。
-    """
-    if not text:
-        return False
-    t = str(text).replace("&", "").strip().lower()
-    if not t:
-        return False
-    return t in NEGATIVE_NOAMP
-
-
-def _click_affirmative(hwnd):
-    controls = _find_affirmative_controls(hwnd)
-    if controls:
-        _click_control(controls[0][0])
-        return True
-    buttons = [(h, t, s) for h, cls, t, s in _children(hwnd) if cls == "Button"]
-    if not buttons:
-        return False
-    # 先过黑名单：任何一个按钮是反向语义且它恰好是默认按钮时，绝不点。
-    for h, t, s in buttons:
-        if _is_negative_button(t) and (s & win32con.BS_DEFPUSHBUTTON):
-            try:
-                title = win32gui.GetWindowText(hwnd)
-            except Exception:
-                title = "?"
-            app_logger.info(f"! 看门狗拒绝点击：弹窗「{title}」的默认按钮是「{t}」（反向/破坏性语义），"
-                  "已跳过并留待人工处理。")
-            return False
-    for h, t, s in buttons:
-        if s & win32con.BS_DEFPUSHBUTTON:
-            _click_control(h)
-            return True
-    # 【P0-C ④】原实现此处无条件点 buttons[0]，而 buttons[0] 可能是「否」。
-    # 改为：只有能确认它是正向语义时才点，否则放弃并告警。
-    for h, t, s in buttons:
-        tt = (t or "").replace("&", "").strip().lower()
-        if tt in AFFIRMATIVE_NOAMP:
-            _click_control(h)
-            return True
-    try:
-        title = win32gui.GetWindowText(hwnd)
-    except Exception:
-        title = "?"
-    app_logger.info(f"! 看门狗未找到可确认的正向按钮（弹窗「{title}」，按钮：{[b[1] for b in buttons]}），"
-          "已跳过以避免误点反向选项。")
-    return False
-
-
-def _window_class(hwnd):
-    """取窗口类名；查询失败（窗口已销毁/句柄失效）返回 None。
-
-    【2026-10-16 S112 清理】把「查不到」表达成 **None（无数据）** 而不是抛异常
-    再吞掉：调用方只需 `in WPS_MAIN_WINDOW_CLASSES` 判一下，None 自然不命中
-    ⇒ 行为与原先「except: continue」完全一致，却不再需要一处静默吞异常。
-    """
-    try:
-        return win32gui.GetClassName(hwnd)
-    except Exception:
-        return None
-
-
-def _window_text(hwnd):
-    """取窗口标题；查询失败返回 None（无数据）。语义同 :func:`_window_class`。"""
-    try:
-        return win32gui.GetWindowText(hwnd)
-    except Exception:
-        return None
-
-
-def _owner_chain(hwnd, max_hops=8):
-    """返回 hwnd 的 owner 链（沿 GW_OWNER 上溯，不含自身）。
-
-    用于判断一个窗口「归属于谁」。模态对话框通常由其主窗口拥有，
-    因此 owner 链是比进程名强得多的会话归属判据。
-    """
-    chain = []
-    cur = hwnd
-    for _ in range(max_hops):
-        try:
-            owner = win32gui.GetWindow(cur, win32con.GW_OWNER)
-        except Exception:
-            break
-        if not owner or owner == cur:
-            break
-        chain.append(owner)
-        cur = owner
-    return chain
-
-
-def _belongs_to_session(hwnd, main_hwnd):
-    """hwnd 是否归属于本次会话（沿 owner 链上溯能到达 main_hwnd）。
-
-    【2026-09-02 P0-C】看门狗此前只校验「进程属于 WPS」（K10），
-    **不校验「属于本次会话」**。而用户自己另开的 WPS 文档同样是 WPS 进程，
-    于是看门狗会在 4 小时内对所有 WPS 窗口自动点「确定/是」——
-    用户另开的文档弹出「已修改，是否保存？」「文件已存在，是否替换？」
-    时被代点「是」，属于**替用户做未授权的确认**。
-
-    owner 链是强判据：本工具通过 COM 打开的 WPS 实例所弹出的模态框，
-    其 owner 链必然上溯到本会话的 main_hwnd；用户在另一个 WPS 窗口里
-    触发的对话框则不会。
-    """
-    if not hwnd or not main_hwnd:
-        return False
-    if hwnd == main_hwnd:
-        return True
-    try:
-        return main_hwnd in _owner_chain(hwnd)
-    except Exception:
-        return False
-
-
-def _owned_by_other_wps_main(hwnd, main_hwnd):
-    """hwnd 是否归属于**另一个** WPS 主窗口（即用户另开的工作簿）。
-
-    【2026-09-05 SEC-03】看门狗的 pid_set 含共享外壳进程 ``wps.exe``（K11 为不漏收
-    弹窗而并入 shell_pids），因此仅按 PID 无法区分「本工具触发的弹窗」与
-    「用户另一张工作簿弹出的对话框」——后者会命中 WPS 的 Qt 对话框类而被误点。
-
-    owner 链可区分：本会话弹窗上溯到本会话 main_hwnd；用户另一工作簿的弹窗
-    上溯到**另一个** WPS 主窗口（类在 WPS_MAIN_WINDOW_CLASSES 内）。
-    """
-    try:
-        chain = _owner_chain(hwnd)
-    except Exception:
-        return False
-    for h in chain:
-        if h == main_hwnd:
-            continue
-        # B 类【热路径】：该 owner 节点已失效 → 类名 None → 不命中主窗口类 → 跳过，
-        # 即「无法证明它属于用户的另一个 WPS 主窗口」，与原 except: continue 等价。
-        if _window_class(h) in WPS_MAIN_WINDOW_CLASSES:
-            return True
-    return False
-
-
-def _is_dialog(hwnd, main_hwnd):
-    """判断 ``hwnd`` 是否为「会阻塞主流程的 WPS 弹窗」。
-
-    逐层收窄：排除主窗口 → 标题非空 → 类名不在 WPS 主窗口特征清单 → 可见性 +
-    会话归属（PID 属于本工具打开的 WPS 实例）求交集。
-
-    可见性查询失败时 **fail-open**（按可见处理）：漏拦一个真弹窗会让
-    ``Application.Run`` 挂死十几分钟，代价远大于多判一个非弹窗。
-    """
-    try:
-        if hwnd == main_hwnd:
-            return False
-        title = win32gui.GetWindowText(hwnd).strip()
-        if not title:
-            return False
-        cls = win32gui.GetClassName(hwnd)
-        # K11：WPS 文档/外壳主窗口不是弹窗（用户可能同时开着别的工作簿）
-        if cls in WPS_MAIN_WINDOW_CLASSES:
-            return False
-        # 【P0-C ③】可见性闸门：不可见的窗口不可能是阻塞用户的模态框。
-        # 与 _try_handle_wps_alert 的判据对齐，避免两条路径标准不一。
-        # B 类：可见性查询失败按「可见」放行（fail-open）—— 不可见的窗口不可能是
-        # 阻塞性模态框，但反过来把真弹窗静默拦掉会重演 app.Run 挂死，代价更大。
-        # 且该判定在下方仍会与标题/类名/会话归属三道闸门求交集，不构成误判。
-        with contextlib.suppress(OSError):
-            if not win32gui.IsWindowVisible(hwnd):
-                return False
-        lower_title = title.lower()
-        is_wps = any(t in title for t in WPS_ALERT_TITLES)
-        is_hint = any(k in lower_title for k in DIALOG_TITLE_KEYWORDS)
-        is_qt_dialog = cls in WPS_DIALOG_CLASSES
-        # 【P0-C ①】会话归属：owner 链上溯到 main_hwnd 即确定是本会话的弹窗。
-        if _belongs_to_session(hwnd, main_hwnd):
-            # 已确认归属本会话 → 三项特征任一命中即认定为本工具触发的弹窗。
-            return bool(is_wps or is_hint or is_qt_dialog)
-        # 【P0-C ②】不属于本会话时，只接受**强特征**判定，完全不靠 style 兜底。
-        # 原实现的两个 style 兜底都过于宽泛：
-        #   · WS_CAPTION —— 几乎所有顶层窗口都有，等价于「有标题即弹窗」；
-        #   · WS_POPUP   —— 多数顶层窗口同样带此位。
-        # 二者叠加是误判用户文档窗口的主因，一并移除。
-        #
-        # 【2026-09-05 修复：本分支原为死代码】此处原写
-        #     return bool(is_qt_dialog or is_wps or is_hint)
-        # 与上一行的 (is_wps or is_hint or is_qt_dialog) **完全恒等**（同样三个子句、
-        # 仅顺序不同）→ 无论是否归属本会话，返回值都一样，整个会话归属闸门形同虚设，
-        # P0-C 自上线起从未真正生效。
-        # 现收敛为「只认结构化判据」：Qt 对话框窗口类（WPS 原生弹窗）或 WPS 已知告警标题。
-        # 不再接受 is_hint —— DIALOG_TITLE_KEYWORDS 含「提示 / 完成 / 成功 / 信息」等通用词，
-        # 单靠它判定会命中**其它应用**的同名窗口（与 SEC-01 跨应用误操作同源）。
-        # 保留 is_qt_dialog 即保留了 F-3 已量化的「owner 链为空的合法 WPS 模态框」场景。
-        # 【SEC-03】但若 owner 链指向**另一个** WPS 主窗口（用户另开的工作簿），
-        # 即便共用 wps.exe 进程也绝不是本工具触发的弹窗 —— 一票否决。
-        if _owned_by_other_wps_main(hwnd, main_hwnd):
-            return False
-        return bool(is_qt_dialog or is_wps)
-    except Exception:
-        return False
-
-
-def _try_handle_wps_alert(main_hwnd: Any, pid_set: Any = None) -> bool:
-    """扫描顶层窗口、代点**本会话 WPS** 的阻塞性弹窗，返回是否处理过。
-
-    ``pid_set`` 非空时只处理属于这些进程的窗口 —— 用户自己另开的 WPS 一律不碰。
-    按钮文案与窗口特征取自 ADR-4 外置清单：WPS 大版本升级后若清单失配，这里会
-    静默漏点，外部表现为宏调用长时间挂起（而非报错），故必须与升级自检配套看。
-    """
-    handled = False
-    for hwnd in _all_top_windows():
-        if hwnd == main_hwnd:
-            continue
-        if pid_set is not None:
-            # B 类：查不到 pid → pid=None → 下面的 `pid not in pid_set` 判定为 True
-            # → 该窗口被跳过。结果诚实可见，无需另行落盘。
-            pid = None
-            with contextlib.suppress(OSError):
-                _, pid = win32process.GetWindowThreadProcessId(hwnd)
-            if pid not in pid_set:
-                continue
-        # B 类：标题/类名任一查不到（枚举后窗口已销毁）→ 该窗口直接跳过。
-        # 用「返回 None 表示无数据」而非吞异常，行为与原 except: continue 逐位等价。
-        title, cls = _window_text(hwnd), _window_class(hwnd)
-        if title is None or cls is None:
-            continue
-        # K11：WPS 文档/外壳主窗口不是弹窗。用户同时打开的另一张工作簿
-        # 标题形如「监测数据表.xlsx - WPS 表格」，会命中 WPS_ALERT_TITLES
-        # 而被误点、误关 —— 主窗口类一票否决。
-        if cls in WPS_MAIN_WINDOW_CLASSES:
-            continue
-        # 【2026-09-02 · K11 附带修正】只处理「有标题且可见」的窗口。
-        # 真机实测：WPS 外壳进程（wps.exe）会创建大量**无标题的 Qt 辅助窗口**
-        # （cls=Qt5QWindowIcon）。原逻辑仅凭窗口类即判定为弹窗并尝试确认，
-        # 单轮 E2E 触发 234 次无效点击：日志被刷屏，累计拖慢约 60s，
-        # 且存在误操作 WPS 界面元素的风险。
-        # 真正会阻塞 app.Run 的模态框必然是**用户可见且带标题**的，
-        # 故以此为闸门；与 _is_dialog / _watcher 路径（同样要求非空标题）保持一致。
-        if not title or not title.strip():
-            continue
-        # B 类：可见性查不到按「可见」放行（与 _is_dialog 同款 fail-open 判据，
-        # 见该处说明）：拦掉真弹窗的代价（app.Run 永久阻塞）远大于放过一个辅助窗口。
-        with contextlib.suppress(OSError):
-            if not win32gui.IsWindowVisible(hwnd):
-                continue
-        # 【2026-09-05 SEC-03 / 判据统一】改用 _is_dialog 作为**唯一**弹窗判据。
-        # 此前本函数只按 PID 过滤（而 pid_set 含共享外壳进程 wps.exe —— K11 为不漏收
-        # 弹窗而并入 shell_pids），再自行用「标题关键字 or Qt 类」判定：
-        #   ① 与 _watcher 路径的 _is_dialog 标准不一致（历史注释已要求对齐而一直未对齐）；
-        #   ② 完全没有会话归属校验 —— 实证已对用户**另一张工作簿**的对话框
-        #      发过回车 / 鼠标点击 / WM_CLOSE（属替用户做未授权确认）。
-        # 统一到 _is_dialog 后，两条路径共用同一套判据（含会话归属 + 排除他人主窗口）。
-        # 上方的主窗口类/标题/可见性检查保留为廉价前置过滤，不改变判定结果。
-        if not _is_dialog(hwnd, main_hwnd):
-            continue
-        app_logger.info(f"发现弹窗：title={title} class={cls}，尝试确认...")
-        _record_alert(title, cls, "alert")  # K8：消纳前留痕，供上层判定是否假成功
-        if _click_affirmative(hwnd):
-            _ssleep(0.3)
-            handled = True
-            continue
-        if _send_keys_to_window(hwnd, ["RETURN"]):
-            _ssleep(0.3)
-            handled = True
-            continue
-        if _send_keys_to_window(hwnd, ["SPACE"]):
-            _ssleep(0.3)
-            handled = True
-            continue
-        if _click_bottom_center(hwnd):
-            _ssleep(0.3)
-            handled = True
-            continue
-        # A 类：WM_CLOSE 是**最后一级**消纳手段（确认按钮 / RETURN / SPACE /
-        # 底部中心 四级全败后的兜底）。它失败意味着「已确认这是本会话的阻塞性弹窗，
-        # 却一个都没消纳掉」，而 handled 仍返回 False 时上层完全看不出发生过什么 ——
-        # 弹窗残留 → app.Run 永久阻塞。必须落盘。
-        try:
-            win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
-            _ssleep(0.3)
-            handled = True
-        except Exception as exc:
-            _disk_log(f"! [窗口] WM_CLOSE 兜底关闭失败（弹窗将残留，宏调用可能永久阻塞）："
-                      f"hwnd={hwnd} title={title} cls={cls} {exc!r}\n")
-    return handled
-
-
-def estimate_round_seconds(pdf_mode: str = "com", recalc_mode: str = "full") -> float:
-    """单轮耗时预估（秒）—— 看门狗动态 deadline 的输入之一（**纯函数**）。
-
-    为什么要"预估"而不是实测：看门狗必须在**跑之前**就拿到 deadline，而单轮真实
-    耗时依赖模板大小/表数/是否首次加载，只有跑过才知道。故取保守经验值 ——
-    宁可高估（多留弹窗消纳时间），不可低估（提前退出 = 弹窗无人拦 = app.Run 挂死）。
-
-    口径与 run_core 的既有实测记录同源，故 PDF 段按模式分档：
-      · dialog：19.8s/份（抢前台，WPS 原生对话框 + UIA 点击）
-      · com   ：1.3s/份（COM 直出，无弹窗）
-    重算强度只影响固定开销的一部分，此处不再分档（full 与 minimal 的差异已被
-    _ROUND_BASE_SECONDS 的宽松取值吸收）—— 高估无副作用。
-    """
-    _pdf = (str(pdf_mode or "com").strip().lower() == "dialog")
-    return float(_ROUND_BASE_SECONDS
-                 + (_ROUND_PDF_DIALOG_SECONDS if _pdf else _ROUND_PDF_COM_SECONDS))
-
-
-def compute_watchdog_deadline(rounds: Any = 1,
-                              per_round_seconds: float | None = None,
-                              floor_seconds: float | None = None,
-                              cap_seconds: float | None = None) -> float:
-    """按「轮数 × 单轮预估 + 余量」算出看门狗 deadline（**纯函数**，无副作用）。
-
-    2026-10-06 A3。此前是固定 4h 硬上限，与 K=365 正面冲突（见 DEADLINE_SECONDS
-    处注释）；且超限后看门狗静默 break，等于把"弹窗无人消纳"重新打开。
-
-    公式::
-
-        deadline = clamp(rounds * per_round + headroom, floor, cap)
-
-    三道边界各有明确职责：
-      · **floor** = 旧行为（4h）。保证"不比改之前更差"：K 小时的任务与从前一致，
-        不会因为新公式算出个更小的值而把原本能跑完的任务拒掉。
-      · **cap**  = 防"永不超时"。参数异常时没有上限等于退回无超时状态，
-        而无超时正是本次要消灭的故障模式（任务永久停在 running）。
-      · **headroom** = 覆盖不随轮数线性增长的一次性阶段（打开/配置表/收尾保存）。
-    """
-    try:
-        n = int(rounds)
-    except (TypeError, ValueError, OverflowError):
-        n = 1
-    n = max(n, 1)
-    per = float(per_round_seconds) if per_round_seconds else estimate_round_seconds()
-    floor = float(floor_seconds) if floor_seconds else float(DEADLINE_FLOOR_SECONDS)
-    cap = float(cap_seconds) if cap_seconds else float(DEADLINE_CAP_SECONDS)
-    cap = max(cap, floor)                # 参数自相矛盾时以 floor 为准（不制造更紧的限制）
-    est = n * per + _DEADLINE_HEADROOM_SECONDS
-    return float(min(max(est, floor), cap))
 
 
 def _watcher(pid_set, main_hwnd, stop_event, deadline_seconds=None):

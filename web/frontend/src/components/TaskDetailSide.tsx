@@ -101,7 +101,7 @@ export function TaskDetailSide({ merged, stages, times, running, templateLabel, 
             </div>
             <div className="flex justify-between items-center">
               <span className="text-xs text-muted">执行引擎</span>
-              <span className="text-sm font-medium">{merged.engine === 'com' ? 'WPS COM' : '沙箱模拟'}</span>
+              <span className="text-sm font-medium">{merged.engine === 'com' ? 'WPS 表格直连' : '沙箱模拟'}</span>
             </div>
             {merged.result?.appendedDates?.length ? (
               <div className="flex flex-col gap-1">

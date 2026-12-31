@@ -115,9 +115,12 @@ HOLLOW_PRINT_BASELINE = {
     # 2026-12-26 C-1 桌面端日志收敛：src/monitor_tool 的裸 print 已清零并经
     # app_logger→动态 stdout 处理器走 stdlib logging；下列为 Web/外壳侧存量。
     "web/backend/app/audit.py": 1,
-    "web/backend/app/engine.py": 2,
-    "web/backend/app/store.py": 3,
-    "web/backend/app/tplconfig.py": 1,
+    "web/backend/app/engine.py": 1,
+    "web/backend/app/engine_runtime.py": 1,
+    # 2026-12-30 A2 架构拆分：2 处空洞 print 随事件分片搬到 event_store.py（总量不变，store 3→1 + event 2）
+    "web/backend/app/event_store.py": 2,
+    "web/backend/app/store.py": 1,
+    "web/backend/app/tpl_helpers.py": 1,
     "web/desktop_shell.py": 4,
 }
 

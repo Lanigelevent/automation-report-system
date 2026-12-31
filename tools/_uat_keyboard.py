@@ -28,7 +28,7 @@
   K6 Shift+Tab 能回退到上一个元素（焦点序列可逆）
   K7 命令面板（W1-6）：Ctrl+K 打开 → 键入中文过滤 → 回车真的跳到设置页且面板关闭
   K8 快捷键地图（W1-6）：? 打开地图（列出登记项）→ Esc 关闭；
-     且**输入框内**打 ? 不误触发（单键快捷键的边界）
+     普通输入框内打 ? 不误触发；命令面板内 ? 打开地图（底栏提示不再死键）
   K9 首启引导（W2-1 §4.2）：全新本机状态看到三步横幅 → 跳过即隐藏且写入本机标记
      → 刷新后仍不出现（跳过是持久的，不是只藏这一次）
   K10 命令面板「重新查看上手引导」：清掉标记并把人送回工作台，引导重新出现
@@ -228,30 +228,51 @@ def w6_flow(page, base, verbose):
         "焦点在搜索框": opened["inputFocused"],
         "过滤后仍有“去设置”": any("去设置" in o for o in filtered["options"]),
         "回车跳到设置页": landed["hash"] == "#/system",
-        "页面真的换了": "外观主题" in landed["body"],
+        # 用设置页页头（视觉/流程脚本共用的就绪文案）证明路由内容真的换了，而不是只改了 hash
+        "页面真的换了": "本机偏好与运行环境" in landed["body"],
         "面板已关闭": not landed["dialog"],
     }
 
-    # ---- K8：输入框内 ? 不误触；非输入状态下 ? 打开地图，Esc 关闭 ----
-    page.keyboard.press("Control+k")
-    page.wait_for_timeout(500)
-    typing = page.evaluate(DIALOG_PROBE)
-    page.keyboard.press("?")
+    # ---- K8：普通内容输入框内 ? 不误触；非输入态 ? 打开地图；面板内 ? 打开地图（底栏提示） ----
+    # 测点台账在「高级设置」折叠区内（原生 details，默认折叠）⇒ 先展开再聚焦
+    page.locator("summary", has_text="高级设置").click()
+    page.wait_for_timeout(300)
+    ledger = page.get_by_label("测点台账（每行一个测点编号）")
+    ledger_orig = ledger.input_value()
+    ledger.click()
+    page.wait_for_timeout(150)
+    page.keyboard.type("?")
     page.wait_for_timeout(300)
     typed = page.evaluate(DIALOG_PROBE)
-    page.keyboard.press("Escape")
-    page.wait_for_timeout(300)
+    ledger_val = ledger.input_value()
+    ledger.fill(ledger_orig)
+    page.evaluate("() => document.activeElement && document.activeElement.blur()")
+    page.wait_for_timeout(150)
     page.keyboard.press("?")
     page.wait_for_timeout(500)
     mapped = page.evaluate(DIALOG_PROBE)
     page.keyboard.press("Escape")
     page.wait_for_timeout(300)
     closed = page.evaluate(DIALOG_PROBE)
+    # 命令面板底栏写着「按 ? 查看全部快捷键」：面板内按 ? 必须真的打开地图（此前是死键，12-09 补齐）
+    page.keyboard.press("Control+k")
+    page.wait_for_timeout(500)
+    page.keyboard.press("?")
+    page.wait_for_timeout(500)
+    in_palette = page.evaluate(DIALOG_PROBE)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    closed_after_palette = page.evaluate(DIALOG_PROBE)
     k8 = {
-        "输入框内 ? 不误触": typing["inputFocused"] and typed["isPalette"] and not typed["isShortcutMap"],
+        "输入框内 ? 不误触": (not typed["hasDialog"]) and (not typed["isShortcutMap"])
+                              and "?" in ledger_val,
         "? 打开快捷键地图": mapped["isShortcutMap"],
         "地图列出登记项": mapped["shortcutRows"] >= 6,
         "Esc 关闭地图": not closed["hasDialog"],
+        # ⚠ 地图正文里含快捷键行「命令面板」⇒ isPalette 在地图打开时也为 True，
+        #   这里只认 isShortcutMap（地图标题「键盘快捷键」）。
+        "面板内 ? 打开地图": in_palette["isShortcutMap"],
+        "Esc 关闭面板内地图": not closed_after_palette["hasDialog"],
     }
 
     if verbose:

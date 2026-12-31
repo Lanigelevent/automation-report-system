@@ -38,6 +38,21 @@ from typing import Any
 #: 名称沿用 ``sign_dist`` 的既有契约（构建机日志/排障文档按它查）。
 CHECK_PATH_ENV = "MONITOR_SIGN_CHECK_PATH"
 
+
+def _system32_exe(name: str) -> str:
+    """系统目录下可执行文件的绝对路径（SEC-03）。
+
+    裸命令名交给 ``subprocess`` 时由 PATH **和当前目录**解析（Windows 搜索顺序含当前
+    目录）⇒ 从可写目录启动程序时，目录内同名 exe 可被劫持 ⇒ 可伪造更新验签结果。
+    一律走 ``%SystemRoot%\\System32\\`` 绝对路径。
+
+    ⚠ ``powershell.exe`` 不在 ``System32`` 根目录，而在 ``System32\\WindowsPowerShell\\v1.0\\``。
+    """
+    root = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows"
+    if name.lower() == "powershell.exe":
+        return os.path.join(root, "System32", "WindowsPowerShell", "v1.0", name)
+    return os.path.join(root, "System32", name)
+
 #: Authenticode 结构读回。输出 UTF-8 JSON 供解析。
 PS_READ = (
     "[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
@@ -64,7 +79,7 @@ def read_signature(path: str, *, timeout: float = 60.0) -> dict[str, Any] | None
     env = {**os.environ, CHECK_PATH_ENV: os.path.abspath(path)}
     try:
         cp = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_READ],
+            [_system32_exe("powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", PS_READ],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             text=True, encoding="utf-8", errors="replace", env=env,
             timeout=timeout, check=False,

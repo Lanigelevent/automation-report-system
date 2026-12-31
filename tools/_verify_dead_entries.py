@@ -105,8 +105,14 @@ def collect(root: Path) -> list[tuple[str, int, str, str]]:
                 continue                     # 非字面量初值：不判
             calls = [c.strip() for c in re.findall(
                 r"\b%s\s*\(([^)]*)\)" % re.escape(setter), text)]
+            # 不只看本文件里的调用：拆分后 setter 可能作为值透传给子 hook / 由 hook
+            # return 给父组件（如 useState 封装进 useXxx.ts）—— 裸引用也算「已外露」，
+            # 否则会误报卡死的 state（本守卫本身由此类漏接事故催生，不能反过来误杀）。
+            rest = text[:m.start("set")] + text[m.end():]
+            exposed = re.search(
+                r"(?<![\w$])%s(?![\w$])(?!\s*\()" % re.escape(setter), rest) is not None
             line = text[:m.start()].count("\n") + 1
-            if not calls or all(c == init for c in calls):
+            if not exposed and (not calls or all(c == init for c in calls)):
                 # 没被调用过 / 只会写回初值 ⇒ 状态离不开初值，另一态没有入口
                 issues.append((rel, line, setter, "stuck-state"))
 

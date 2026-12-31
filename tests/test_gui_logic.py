@@ -195,9 +195,49 @@ def _run_core_sources():
     code3 = _strip_docstrings_and_comments(raw3) if raw3 else ""
     lines3 = code3.splitlines()
     tree3 = ast.parse(raw3) if raw3 else ast.parse("")
+    try:
+        from monitor_tool.core import run_session_diag as _rsdmod
+        raw5 = inspect.getsource(_rsdmod)
+    except Exception:  # noqa: BLE001 - 同上
+        raw5 = ""
+    try:
+        from monitor_tool.core import run_session_finish as _rsfmod
+        raw6 = inspect.getsource(_rsfmod)
+    except Exception:  # noqa: BLE001 - 同上
+        raw6 = ""
+    try:
+        from monitor_tool.core import run_core_context as _rcctxmod
+        raw7 = inspect.getsource(_rcctxmod)
+    except Exception:  # noqa: BLE001 - 同上
+        raw7 = ""
+    try:
+        from monitor_tool.core import run_core_env as _rcenvmod
+        raw8 = inspect.getsource(_rcenvmod)
+    except Exception:  # noqa: BLE001 - 同上
+        raw8 = ""
+    try:
+        from monitor_tool.core import run_core_prep as _rcprepmod
+        raw9 = inspect.getsource(_rcprepmod)
+    except Exception:  # noqa: BLE001 - 同上
+        raw9 = ""
     code4 = _strip_docstrings_and_comments(raw4) if raw4 else ""
     lines4 = code4.splitlines()
     tree4 = ast.parse(raw4) if raw4 else ast.parse("")
+    code5 = _strip_docstrings_and_comments(raw5) if raw5 else ""
+    lines5 = code5.splitlines()
+    tree5 = ast.parse(raw5) if raw5 else ast.parse("")
+    code6 = _strip_docstrings_and_comments(raw6) if raw6 else ""
+    lines6 = code6.splitlines()
+    tree6 = ast.parse(raw6) if raw6 else ast.parse("")
+    code7 = _strip_docstrings_and_comments(raw7) if raw7 else ""
+    lines7 = code7.splitlines()
+    tree7 = ast.parse(raw7) if raw7 else ast.parse("")
+    code8 = _strip_docstrings_and_comments(raw8) if raw8 else ""
+    lines8 = code8.splitlines()
+    tree8 = ast.parse(raw8) if raw8 else ast.parse("")
+    code9 = _strip_docstrings_and_comments(raw9) if raw9 else ""
+    lines9 = code9.splitlines()
+    tree9 = ast.parse(raw9) if raw9 else ast.parse("")
     # 【ADR-6 · 2026-10-09】run_core 拆分（零行为变更）新增三个模块级函数，必须一并
     # 纳入 all_src，否则「执行路径上存在该模式」的存在性断言会假红——不是行为退化了，
     # 只是字面挪了地方。实测审计（逐条定位判据字面所在行号）确认只有 1 条判据受影响：
@@ -232,7 +272,8 @@ def _run_core_sources():
                 "_dispatch_run")
     segs = {}
     for _tree, _lines in ((tree, lines), (tree2, lines2), (tree3, lines3),
-                          (tree4, lines4)):
+                          (tree4, lines4), (tree5, lines5), (tree6, lines6),
+                          (tree7, lines7), (tree8, lines8), (tree9, lines9)):
         for node in _tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) \
                     and node.name in ("run_core",) + want_aux:
@@ -931,7 +972,7 @@ def test_run_core_per_round_pdf_structure():
     # Web 引擎侧同一条守卫（同一故障的另一半）：产物登记必须以 `result.pdf_files` 为准，
     # 不能只登记引擎自己算出的单个 `pdf_path` —— 逐轮模式下那一个路径根本不存在。
     try:
-        _eng = open(os.path.join(ROOT, "web", "backend", "app", "engine.py"),
+        _eng = open(os.path.join(ROOT, "web", "backend", "app", "engine_com.py"),
                     encoding="utf-8").read()
         checks.append(("Web 引擎按 result.pdf_files 登记多份 PDF 产物",
                        'getattr(result, "pdf_files", None)' in _eng
@@ -1616,6 +1657,10 @@ def test_auto_discover_reports_invalid_and_recovered_paths(monkeypatch, tmp_path
 
     monkeypatch.setattr(appmod, "load_settings",
                         lambda: {"last_template": missing, "last_daily": missing_d})
+    # 隔离真实设置文件：`_auto_discover` 找回路径时会 save_settings，不隔离会把
+    # pytest 临时路径写进仓库根 config/settings.json ⇒ 后续 UAT/真机启动加载 0 字节
+    # 假模板弹「读取失败」模态（2026-12-29 实测污染）。
+    monkeypatch.setattr(appmod, "save_settings", lambda _s: None)
     monkeypatch.setattr(appmod, "_auto_discover_template",
                         lambda base, kind, strict=False: found if kind == "汇总表" else found_d)
 

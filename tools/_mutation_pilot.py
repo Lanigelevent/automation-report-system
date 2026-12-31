@@ -121,6 +121,35 @@ _SWAPS: dict[type, tuple[type, ...]] = {
 
 #: 试点范围：模块 → 导入名 / 目标测试文件。测试清单即"判别力口径"（见模块头判据 2）。
 _MODULES = {
+    # 【§554 · QA-05】补登 4 个有决策算子的 core 模块（此前只登记到 108，漏了它们）
+    "readback_advance": {
+        "path": "src/monitor_tool/core/readback_advance.py",
+        "target": "monitor_tool.core.readback_advance",
+        "tests": [
+            "tests/test_readback_single_sheet_silent_skip.py",
+        ],
+    },
+    "readback_pre": {
+        "path": "src/monitor_tool/core/readback_pre.py",
+        "target": "monitor_tool.core.readback_pre",
+        "tests": [
+            "tests/test_readback_single_sheet_silent_skip.py",
+        ],
+    },
+    "template_precheck": {
+        "path": "src/monitor_tool/core/template_precheck.py",
+        "target": "monitor_tool.core.template_precheck",
+        "tests": [
+            "tests/test_template_precheck.py",
+        ],
+    },
+    "weather_cache": {
+        "path": "src/monitor_tool/core/weather_cache.py",
+        "target": "monitor_tool.core.weather_cache",
+        "tests": [
+            "tests/test_weather_cache_edges.py",
+        ],
+    },
     "readback": {
         "path": "src/monitor_tool/core/readback.py",
         "target": "monitor_tool.core.readback",
@@ -131,9 +160,27 @@ _MODULES = {
             "tests/test_readback_family_guard.py",
         ],
     },
+    "readback_models": {
+        "path": "src/monitor_tool/core/readback_models.py",
+        "target": "monitor_tool.core.readback_models",
+        "tests": [
+            "tests/test_value_readback.py",
+            "tests/test_readback_pure.py",
+            "tests/test_readback_summary.py",
+            "tests/test_readback_family_guard.py",
+        ],
+    },
     "limit_judge": {
         "path": "src/monitor_tool/core/limit_judge.py",
         "target": "monitor_tool.core.limit_judge",
+        "tests": [
+            "tests/test_limit_judge.py",
+            "tests/test_dual_limit_judgement.py",
+        ],
+    },
+    "limit_parse": {
+        "path": "src/monitor_tool/core/limit_parse.py",
+        "target": "monitor_tool.core.limit_parse",
         "tests": [
             "tests/test_limit_judge.py",
             "tests/test_dual_limit_judgement.py",
@@ -261,6 +308,14 @@ _MODULES = {
     "macro_patch": {
         "path": "src/monitor_tool/core/macro_patch.py",
         "target": "monitor_tool.core.macro_patch",
+        "tests": [
+            "tests/test_write_parts_preserved.py",
+        ],
+    },
+    # 2026-12-31 A4k：模板自动发现循环抽到 template_discovery.py（纯搬移）。
+    "template_discovery": {
+        "path": "src/monitor_tool/core/template_discovery.py",
+        "target": "monitor_tool.core.template_discovery",
         "tests": [
             "tests/test_write_parts_preserved.py",
         ],
@@ -430,6 +485,14 @@ _MODULES = {
                   "web/backend/tests/test_config_validate_cross.py",
                   "web/backend/tests/test_secret_masking.py"],
     },
+    "app_tpl_helpers": {
+        "path": "web/backend/app/tpl_helpers.py",
+        "target": "app.tpl_helpers",
+        "tests": ["web/backend/tests/test_tplconfig_random_params.py",
+                  "web/backend/tests/test_tplconfig_recognition_warnings.py",
+                  "web/backend/tests/test_config_validate_cross.py",
+                  "web/backend/tests/test_secret_masking.py"],
+    },
     # 【§473】`web/backend/app/` 第四批：**状态与数据通道**（store / parser / updates /
     #   updates_download）。判错后果：任务库读写错位（丢记录/旧值回写）、解析列猜错、
     #   更新包双验被绕过。`engine` 体量最大，按 §471 定的顺序留最后。
@@ -440,6 +503,32 @@ _MODULES = {
                   "web/backend/tests/test_store_events_split.py",
                   "web/backend/tests/test_store_recovery.py",
                   "web/backend/tests/test_perf_store.py",
+                  "web/backend/tests/test_api_contract.py"],
+    },
+    # 2026-12-31 A4s：演示数据/迁移与批量改删抽到 store_seed.py / store_bulk.py。
+    "app_store_seed": {
+        "path": "web/backend/app/store_seed.py",
+        "target": "app.store_seed",
+        "tests": ["web/backend/tests/test_store_read_cache.py",
+                  "web/backend/tests/test_store_events_split.py",
+                  "web/backend/tests/test_store_recovery.py",
+                  "web/backend/tests/test_perf_store.py",
+                  "web/backend/tests/test_api_contract.py"],
+    },
+    "app_store_bulk": {
+        "path": "web/backend/app/store_bulk.py",
+        "target": "app.store_bulk",
+        "tests": ["web/backend/tests/test_store_read_cache.py",
+                  "web/backend/tests/test_store_events_split.py",
+                  "web/backend/tests/test_store_recovery.py",
+                  "web/backend/tests/test_perf_store.py",
+                  "web/backend/tests/test_api_contract.py"],
+    },
+    # 【2026-12-30 A2b store 拆分】备份/恢复/health 搬到 store_backup.py（store.py 63 体不变拆分）
+    "app_store_backup": {
+        "path": "web/backend/app/store_backup.py",
+        "target": "app.store_backup",
+        "tests": ["web/backend/tests/test_store_recovery.py",
                   "web/backend/tests/test_api_contract.py"],
     },
     "app_parser": {
@@ -470,6 +559,16 @@ _MODULES = {
                   "web/backend/tests/test_tee_router_concurrency.py",
                   "web/backend/tests/test_api_contract.py"],
     },
+    # 2026-12-31 A4p：事件流/SSE/心跳方法抽到 engine_runtime.py。
+    "app_engine_runtime": {
+        "path": "web/backend/app/engine_runtime.py",
+        "target": "app.engine_runtime",
+        "tests": ["web/backend/tests/test_engine_produced.py",
+                  "web/backend/tests/test_task_timeout.py",
+                  "web/backend/tests/test_events_ring.py",
+                  "web/backend/tests/test_tee_router_concurrency.py",
+                  "web/backend/tests/test_api_contract.py"],
+    },
     # 【§471】`web/backend/app/` 第一批：**小体量纯函数**（1~10 体）。
     #   判错后果：状态/阶段标签错位（界面把"失败"显示成"完成"）、撤销窗口语义反、
     #   离线天气兜底失效、审计记录漏写。
@@ -477,6 +576,48 @@ _MODULES = {
         "path": "web/backend/app/status_labels.py",
         "target": "app.status_labels",
         "tests": ["web/backend/tests/test_api_contract.py"],
+    },
+    # 【2026-12-30 A1】stdout 日志路由（自 engine.py 拆出；纯搬移，行为不变）。
+    "app_engine_log": {
+        "path": "web/backend/app/engine_log.py",
+        "target": "app.engine_log",
+        "tests": ["web/backend/tests/test_tee_router_concurrency.py",
+                  "web/backend/tests/test_engine_produced.py"],
+    },
+    # 【2026-12-30 A2】事件分片子系统中抽自 store.py（纯搬移；目标测试取事件/存储/契约面）。
+    "app_event_store": {
+        "path": "web/backend/app/event_store.py",
+        "target": "app.event_store",
+        "tests": ["web/backend/tests/test_store_events_split.py",
+                  "web/backend/tests/test_store_recovery.py",
+                  "web/backend/tests/test_perf_store.py",
+                  "web/backend/tests/test_api_contract.py"],
+    },
+    # 【2026-12-30 TaskRuntime 拆分】三个新模块（engine.py 132 → 72+13+35+12，共 132 不变）
+    "app_engine_probe": {
+        "path": "web/backend/app/engine_probe.py",
+        "target": "app.engine_probe",
+        "tests": ["web/backend/tests/test_engine_produced.py",
+                  "web/backend/tests/test_task_timeout.py",
+                  "web/backend/tests/test_api_contract.py"],
+    },
+    "app_engine_com": {
+        "path": "web/backend/app/engine_com.py",
+        "target": "app.engine_com",
+        "tests": ["web/backend/tests/test_engine_produced.py",
+                  "web/backend/tests/test_api_contract.py"],
+    },
+    "app_engine_sim": {
+        "path": "web/backend/app/engine_sim.py",
+        "target": "app.engine_sim",
+        "tests": ["web/backend/tests/test_engine_produced.py",
+                  "web/backend/tests/test_task_timeout.py"],
+    },
+    "app_engine_registry": {
+        "path": "web/backend/app/engine_registry.py",
+        "target": "app.engine_registry",
+        "tests": ["web/backend/tests/test_engine_produced.py",
+                  "web/backend/tests/test_task_timeout.py"],
     },
     "app_engine_modes": {
         "path": "web/backend/app/engine_modes.py",
@@ -614,6 +755,27 @@ _MODULES = {
             "tests/test_uia_fallback.py",
         ],
     },
+    # 2026-12-31 A4v：UIA 交互与文件校验/收尾抽到 wps_pdf_uia.py / wps_pdf_files.py。
+    "wps_pdf_uia": {
+        "path": "src/monitor_tool/wps/wps_pdf_uia.py",
+        "target": "monitor_tool.wps.wps_pdf_uia",
+        "tests": [
+            "tests/test_pdf_export_failure.py",
+            "tests/test_pdf_mainline_behavior.py",
+            "tests/test_pdf_target_guard.py",
+            "tests/test_uia_fallback.py",
+        ],
+    },
+    "wps_pdf_files": {
+        "path": "src/monitor_tool/wps/wps_pdf_files.py",
+        "target": "monitor_tool.wps.wps_pdf_files",
+        "tests": [
+            "tests/test_pdf_export_failure.py",
+            "tests/test_pdf_mainline_behavior.py",
+            "tests/test_pdf_target_guard.py",
+            "tests/test_uia_fallback.py",
+        ],
+    },
     # 【§467】`wps/wps_window.py` = WPS 窗口枚举 / 弹窗看门狗（Win32 GUI 那一层）。
     #   判错后果：**误点用户对话框**（把"是否保存"当确认点）、漏消纳弹窗 ⇒ 宏挂住、
     #   或关闭时按错窗口（PostMessage 到别人的窗口）。测试面是两个专属套件。
@@ -623,6 +785,23 @@ _MODULES = {
         "tests": [
             "tests/test_wps_window_behavior.py",
             "tests/test_wps_window_edge_paths.py",
+        ],
+    },
+    # 2026-12-31 A4u：窗口枚举/弹窗识别/点击实现抽到 wps_window_ui.py。
+    "wps_window_ui": {
+        "path": "src/monitor_tool/wps/wps_window_ui.py",
+        "target": "monitor_tool.wps.wps_window_ui",
+        "tests": [
+            "tests/test_wps_window_behavior.py",
+            "tests/test_wps_window_edge_paths.py",
+        ],
+    },
+    "wps_deadline": {
+        "path": "src/monitor_tool/wps/wps_deadline.py",
+        "target": "monitor_tool.wps.wps_deadline",
+        "tests": [
+            "tests/test_wps_window_behavior.py",
+            "tests/test_run_core_resilience.py",
         ],
     },
     # 【§466】`wps/job_tree.py` = WPS 进程树枚举与 kill（M1-a 的落地实现）。
@@ -639,6 +818,14 @@ _MODULES = {
     "com_guard": {
         "path": "src/monitor_tool/wps/com_guard.py",
         "target": "monitor_tool.wps.com_guard",
+        "tests": [
+            "tests/test_com_guard.py",
+        ],
+    },
+    # 2026-12-31 A4m：超时预算/ComCallTimeout/wedged/卡住线程抽到 com_state.py。
+    "com_state": {
+        "path": "src/monitor_tool/wps/com_state.py",
+        "target": "monitor_tool.wps.com_state",
         "tests": [
             "tests/test_com_guard.py",
         ],
@@ -677,6 +864,18 @@ _MODULES = {
             "tests/test_run_core_pdf_name.py",
             "tests/test_run_snapshot.py",
             # 【2026-12-11 · F1-5′】逐轮预运行/中间落盘的备份失败告警与去重判据。
+            "tests/test_backup_failure_visibility.py",
+        ],
+    },
+    # 2026-12-31 A4o：逐轮纯 helper/中间保存判定/刷新抽到 run_rounds_pure.py。
+    "run_rounds_pure": {
+        "path": "src/monitor_tool/core/run_rounds_pure.py",
+        "target": "monitor_tool.core.run_rounds_pure",
+        "tests": [
+            "tests/test_run_core_fake.py",
+            "tests/test_run_core_resilience.py",
+            "tests/test_run_core_pdf_name.py",
+            "tests/test_run_snapshot.py",
             "tests/test_backup_failure_visibility.py",
         ],
     },
@@ -733,6 +932,16 @@ _MODULES = {
             "tests/test_chart_rows_online.py",
         ],
     },
+    # 2026-12-31 A4h：日志列/失败结论/用户文案抽到 weather_verdict.py（纯搬移）。
+    "weather_verdict": {
+        "path": "src/monitor_tool/core/weather_verdict.py",
+        "target": "monitor_tool.core.weather_verdict",
+        "tests": [
+            "tests/test_weather_sync.py",
+            "tests/test_weather_date_align.py",
+            "tests/test_chart_rows_online.py",
+        ],
+    },
     # 【§400 扩面 · 12 ⇒ 13】`core/run_single.py` = **单趟链**（与已覆盖的 run_rounds 对称）。
     #   为什么挑它：`run_rounds` 已 0.93，对称的另一半从没跑过 —— 两条链共用同一批语义
     #   （保存/回读/PDF/天气/日志），一边有判据另一边没有，正是"同语义两处实现"的典型盲区。
@@ -740,6 +949,14 @@ _MODULES = {
     "run_single": {
         "path": "src/monitor_tool/core/run_single.py",
         "target": "monitor_tool.core.run_single",
+        "tests": [
+            "tests/test_run_core_fake.py",
+        ],
+    },
+    # 2026-12-31 A4l：_StageTimer/_update_links_to_summary 抽到 run_single_common.py。
+    "run_single_common": {
+        "path": "src/monitor_tool/core/run_single_common.py",
+        "target": "monitor_tool.core.run_single_common",
         "tests": [
             "tests/test_run_core_fake.py",
         ],
@@ -769,6 +986,15 @@ _MODULES = {
             "tests/test_run_core_fake.py",
         ],
     },
+    # 2026-12-31 A4i：预平移纯判定/列读写 helper 抽到 run_shift_plan.py（纯搬移）。
+    "run_shift_plan": {
+        "path": "src/monitor_tool/core/run_shift_plan.py",
+        "target": "monitor_tool.core.run_shift_plan",
+        "tests": [
+            "tests/test_prefill_shift.py",
+            "tests/test_run_core_fake.py",
+        ],
+    },
     # 【§403 扩面 · 15 ⇒ 16】`core/module_autofill.py` = **模块体检与补全（纯 zip/XML 侧）**。
     #   为什么挑它：它直接改 xlsm 的 zip 部件（新增工作表 / 改 dimension / 写外链），
     #   判错就是"文件能打开但结构不对"——最坏会造出**同名表**（Excel 打开即报错）
@@ -776,6 +1002,24 @@ _MODULES = {
     "module_autofill": {
         "path": "src/monitor_tool/core/module_autofill.py",
         "target": "monitor_tool.core.module_autofill",
+        "tests": [
+            "tests/test_module_autofill.py",
+            "tests/test_daily_discovery.py",
+            "tests/test_weather_city_nanjing.py",
+        ],
+    },
+    "weather_sheet_probe": {
+        "path": "src/monitor_tool/core/weather_sheet_probe.py",
+        "target": "monitor_tool.core.weather_sheet_probe",
+        "tests": [
+            "tests/test_module_autofill.py",
+            "tests/test_daily_discovery.py",
+            "tests/test_weather_city_nanjing.py",
+        ],
+    },
+    "autofill_xml": {
+        "path": "src/monitor_tool/core/autofill_xml.py",
+        "target": "monitor_tool.core.autofill_xml",
         "tests": [
             "tests/test_module_autofill.py",
             "tests/test_daily_discovery.py",
@@ -967,6 +1211,46 @@ _MODULES = {
             "tests/test_wp07_coverage.py",
         ],
     },
+    # 2026-12-31 A4x：环境/上下文/准备层拆到 run_core_env.py / run_core_context.py / run_core_prep.py。
+    "run_core_env": {
+        "path": "src/monitor_tool/core/run_core_env.py",
+        "target": "monitor_tool.core.run_core_env",
+        "tests": [
+            "tests/test_run_core_fake.py",
+            "tests/test_run_core_pure.py",
+            "tests/test_run_core_pdf_name.py",
+            "tests/test_find_open_workbook.py",
+            "tests/test_zombie_diagnose.py",
+            "tests/test_start_failure_hint.py",
+            "tests/test_wp07_coverage.py",
+        ],
+    },
+    "run_core_context": {
+        "path": "src/monitor_tool/core/run_core_context.py",
+        "target": "monitor_tool.core.run_core_context",
+        "tests": [
+            "tests/test_run_core_fake.py",
+            "tests/test_run_core_pure.py",
+            "tests/test_run_core_pdf_name.py",
+            "tests/test_find_open_workbook.py",
+            "tests/test_zombie_diagnose.py",
+            "tests/test_start_failure_hint.py",
+            "tests/test_wp07_coverage.py",
+        ],
+    },
+    "run_core_prep": {
+        "path": "src/monitor_tool/core/run_core_prep.py",
+        "target": "monitor_tool.core.run_core_prep",
+        "tests": [
+            "tests/test_run_core_fake.py",
+            "tests/test_run_core_pure.py",
+            "tests/test_run_core_pdf_name.py",
+            "tests/test_find_open_workbook.py",
+            "tests/test_zombie_diagnose.py",
+            "tests/test_start_failure_hint.py",
+            "tests/test_wp07_coverage.py",
+        ],
+    },
     # 【§409 扩面 · 21 ⇒ 22】`core/template_recog.py` = **模板/宏识别层**（认配置表、天气表、
     #   监测表、宏入口解析、宏丢失/过时体检）。判错 = 认错表 ⇒ 参数/数据写进错误的受害人表。
     "template_recog": {
@@ -979,6 +1263,19 @@ _MODULES = {
             "tests/test_silent_except_logging.py",
             # §409 首跑只有 22/72（0.31）——首版判别面漏了打分/选优/宏解析/标记体检。
             # 下列两套**文件本身不改**（只在本模块判别面里引用）⇒ 不牵连 template_patch 基线。
+            "tests/test_template_macro.py",
+            "tests/test_resolve_macro_entry.py",
+        ],
+    },
+    # 2026-12-31 A4n：宏解析/TZFIX 校验实现抽到 template_macro_checks.py。
+    "template_macro_checks": {
+        "path": "src/monitor_tool/core/template_macro_checks.py",
+        "target": "monitor_tool.core.template_macro_checks",
+        "tests": [
+            "tests/test_macro_lost.py",
+            "tests/test_recognition_readonly_equivalence.py",
+            "tests/test_readback_summary.py",
+            "tests/test_silent_except_logging.py",
             "tests/test_template_macro.py",
             "tests/test_resolve_macro_entry.py",
         ],
@@ -1000,6 +1297,33 @@ _MODULES = {
             "tests/test_wp07_template_donor.py",
         ],
     },
+    # 2026-12-31 A4q：donor 注入/关系修复/zip 重写/verify/upgrade 实现抽到 template_patch_ops.py。
+    "template_patch_ops": {
+        "path": "src/monitor_tool/core/template_patch_ops.py",
+        "target": "monitor_tool.core.template_patch_ops",
+        "tests": [
+            "tests/test_template_macro.py",
+            "tests/test_donor_integrity.py",
+            "tests/test_macro_rel_guard.py",
+            "tests/test_repair_donor_selection.py",
+            "tests/test_resolve_macro_entry.py",
+            "tests/test_affected_selection.py",
+            "tests/test_dep_direction.py",
+            "tests/test_wp07_template_donor.py",
+        ],
+    },
+    "template_bin": {
+        "path": "src/monitor_tool/core/template_bin.py",
+        "target": "monitor_tool.core.template_bin",
+        "tests": [
+            "tests/test_template_macro.py",
+            "tests/test_donor_integrity.py",
+            "tests/test_macro_rel_guard.py",
+            "tests/test_repair_donor_selection.py",
+            "tests/test_resolve_macro_entry.py",
+            "tests/test_wp07_template_donor.py",
+        ],
+    },
     # 【§407 扩面 · 19 ⇒ 20】`core/run_session.py` = **一次运行的编排层**（开簿/准备/收尾/回读/停机）。
     #   为什么挑它：它是"一次运行"的唯一主干 —— 判错的影响面是**整轮**（打开失败被静默放过、
     #   收尾把成功报成失败、停机阶段漏关实例）。1093 行、此前只有间接用例覆盖。
@@ -1010,6 +1334,25 @@ _MODULES = {
             "tests/test_run_core_resilience.py",
             "tests/test_run_core_fake.py",
             # 【2026-12-11 · F1-5′】收尾保存的备份失败告警必须进结果对象+摘要。
+            "tests/test_backup_failure_visibility.py",
+        ],
+    },
+    # 2026-12-31 A4w：诊断层与收尾层拆到 run_session_diag.py / run_session_finish.py。
+    "run_session_diag": {
+        "path": "src/monitor_tool/core/run_session_diag.py",
+        "target": "monitor_tool.core.run_session_diag",
+        "tests": [
+            "tests/test_run_core_resilience.py",
+            "tests/test_run_core_fake.py",
+            "tests/test_backup_failure_visibility.py",
+        ],
+    },
+    "run_session_finish": {
+        "path": "src/monitor_tool/core/run_session_finish.py",
+        "target": "monitor_tool.core.run_session_finish",
+        "tests": [
+            "tests/test_run_core_resilience.py",
+            "tests/test_run_core_fake.py",
             "tests/test_backup_failure_visibility.py",
         ],
     },
@@ -1108,6 +1451,37 @@ _MODULES = {
             "tests/test_write_path_guards.py",
         ],
     },
+    # 2026-12-31 A4t：识别/计划层拆到 random_inject_detect.py / random_inject_plan.py。
+    "random_inject_detect": {
+        "path": "src/monitor_tool/core/random_inject_detect.py",
+        "target": "monitor_tool.core.random_inject_detect",
+        "tests": [
+            "tests/test_random_inject_write_backend.py",
+            "tests/test_random_inject_edge_paths.py",
+            "tests/test_param_integrity.py",
+            "tests/test_write_path_guards.py",
+        ],
+    },
+    "random_inject_plan": {
+        "path": "src/monitor_tool/core/random_inject_plan.py",
+        "target": "monitor_tool.core.random_inject_plan",
+        "tests": [
+            "tests/test_random_inject_write_backend.py",
+            "tests/test_random_inject_edge_paths.py",
+            "tests/test_param_integrity.py",
+            "tests/test_write_path_guards.py",
+        ],
+    },
+    "random_param_domain": {
+        "path": "src/monitor_tool/core/random_param_domain.py",
+        "target": "monitor_tool.core.random_param_domain",
+        "tests": [
+            "tests/test_random_inject_write_backend.py",
+            "tests/test_random_inject_edge_paths.py",
+            "tests/test_param_integrity.py",
+            "tests/test_write_path_guards.py",
+        ],
+    },
     # 【§189 · A-12④】覆盖面补到 **A26 那一类**（入口层 / 裁决层）。
     # 为什么挑这两个：陷阱清单 A26 的教训是「包装层/替身层出错时报错会借用被测对象的
     # 语气 ⇒ 入口短路让判据**从没执行到那一行」**。readback / limit_judge 已经证明
@@ -1156,6 +1530,40 @@ _MODULES = {
     "sampling": {
         "path": "src/monitor_tool/core/sampling.py",
         "target": "monitor_tool.core.sampling",
+        "tests": [
+            "tests/test_sampling.py",
+            "tests/test_sampling_apply.py",
+            "tests/test_sampling_plan.py",
+            "tests/test_sampling_fail_safe.py",
+            "tests/test_sampling_wiring.py",
+        ],
+    },
+    # 2026-12-31 A4r：抽样内核按解析/求值/形态三块拆分（sampling.py 仅门面）。
+    "sampling_parser": {
+        "path": "src/monitor_tool/core/sampling_parser.py",
+        "target": "monitor_tool.core.sampling_parser",
+        "tests": [
+            "tests/test_sampling.py",
+            "tests/test_sampling_apply.py",
+            "tests/test_sampling_plan.py",
+            "tests/test_sampling_fail_safe.py",
+            "tests/test_sampling_wiring.py",
+        ],
+    },
+    "sampling_eval": {
+        "path": "src/monitor_tool/core/sampling_eval.py",
+        "target": "monitor_tool.core.sampling_eval",
+        "tests": [
+            "tests/test_sampling.py",
+            "tests/test_sampling_apply.py",
+            "tests/test_sampling_plan.py",
+            "tests/test_sampling_fail_safe.py",
+            "tests/test_sampling_wiring.py",
+        ],
+    },
+    "sampling_shape": {
+        "path": "src/monitor_tool/core/sampling_shape.py",
+        "target": "monitor_tool.core.sampling_shape",
         "tests": [
             "tests/test_sampling.py",
             "tests/test_sampling_apply.py",
@@ -1218,6 +1626,45 @@ _MODULES = {
             "tests/test_template_precheck.py",
         ],
     },
+    # 【2026-12-29 扩面】四个此前未登记、已有专属测试的纯函数/边界模块（QA-05 续）：
+    #   xlsx_limits（zip 解压炸弹闸）、origin（同源/开发端口判定）、
+    #   http_tuning（HTTP 缓存/并发调优判定）、matrix_preview（矩阵预览边界）。
+    "xlsx_limits": {
+        "path": "web/backend/app/xlsx_limits.py",
+        "target": "app.xlsx_limits",
+        "tests": [
+            "web/backend/tests/test_xlsx_limits.py",
+        ],
+    },
+    "origin": {
+        "path": "web/backend/app/api/origin.py",
+        "target": "app.api.origin",
+        "tests": [
+            "web/backend/tests/test_origin_edges.py",
+        ],
+    },
+    "http_tuning": {
+        "path": "web/backend/app/http_tuning.py",
+        "target": "app.http_tuning",
+        "tests": [
+            "web/backend/tests/test_http_tuning.py",
+        ],
+    },
+    "matrix_preview": {
+        "path": "web/backend/app/matrix_preview.py",
+        "target": "app.matrix_preview",
+        "tests": [
+            "web/backend/tests/test_matrix_preview.py",
+        ],
+    },
+    # 【2026-12-29 扩面】环境变量解析护栏（非法/越界/非有限回落默认，配置问题不让服务导入期崩溃）。
+    "env_guard": {
+        "path": "web/backend/app/env_guard.py",
+        "target": "app.env_guard",
+        "tests": [
+            "web/backend/tests/test_env_guard.py",
+        ],
+    },
 }
 
 #: **按"死循环"排除的变异体**：``{(模块名, 行号, 说明): 理由}``。
@@ -1235,7 +1682,7 @@ KNOWN_HANGS: dict[tuple[str, int, str], str] = {
     # 【§489】`events_since` 的 `if remain <= 0: break` 改成 `>=` ⇒ 超时到点时不 break，
     # 转而 `cv.wait(负数或 0)` 立即返回后继续循环 ⇒ **真实活锁**（180s 超时）。
     # 生产写法正确（`<=` 是"到点即退出"）；本轮新增 `events_since(timeout=0)` 判据后才被驱动到。
-    ("app_engine", 518, "LtE->GtE"): (
+    ("app_engine_runtime", 71, "LtE->GtE"): (
         "`if remain <= 0: break` 改成 `>=` ⇒ 到点不退出，`cv.wait(<=0)` 立即返回后继续循环，"
         "形成**真实活锁**（180s 超时）。生产写法正确；§489 补 `events_since(timeout=0)` "
         "判据后首次驱动到该行。若将来把该判据删掉，本轮排除会失效 ⇒ 该变异体重新变成 timeout。"),
@@ -1243,7 +1690,7 @@ KNOWN_HANGS: dict[tuple[str, int, str], str] = {
     #   import + ctx 槽位 + 采集调用 ⇒ 842→**848**；2026-12-26 C-1 加 app_logger import ⇒ 848→**865**；
     #   2026-12-27 竞品探测 helper 加行 ⇒ 865→**940**；2026-12-28 WP-07 拆分 helper ⇒ 940→**1191**）：
     #   锚点以 **`hooks = _hooks` 这一行**为准，改源码后按该行重新定位，否则排除失效 ⇒ 该变异体拖到 180s 超时。
-    ("run_core", 1191, "IsNot->Is"): (
+    ("run_core", 438, "IsNot->Is"): (
         "`hooks = _hooks if _hooks is not None else RunHooks()` 的 `is not` 写成 `is` ⇒ "
         "fake 测试传入的假 hooks 被丢弃、改用默认 `RunHooks()` ⇒ 测试路径直接去起真 WPS/COM，"
         "180s 超时。影响面：调用方无法注入 hooks ⇒ 整个测试替身体系失效、真机表现为"
@@ -1262,24 +1709,24 @@ KNOWN_HANGS: dict[tuple[str, int, str], str] = {
         "「被检出」就得给 `stop()` 的加锁路径加上界（改 `web/**`），代价远大于收益。"
         "⚠ 人工复核过：把整份 `test_schedule.py` 逐个用例跑一遍，挂点是"
         "`stop()` 抢锁 + `test_patch_*` 三个 HTTP 用例（请求线程里 stop）。"),
-    ("app_engine", 616, "Not->删除"): (
+    ("app_engine", 201, "Not->删除"): (
         "`while not self._hb_stop.wait(interval):` 去掉 `not` ⇒ 置停事件后 wait 立即返回 True，"
         "循环条件恒真；巡检线程每轮还持 `_hb_lock` 读时钟，形成构造性活锁。"
         "生产写法本身正确，离线套件要判它必须给巡检线程加上界停止（改 web/**），"
         "代价大于收益 ⇒ 只排除、不谎称覆盖。"),
-    ("app_engine", 1347, "Gt->GtE"): (
+    ("app_engine_sim", 68, "Gt->GtE"): (
         "`while remain > 0 and not self.cancelled:` 的 `>` 写成 `>=` ⇒ remain 归零后仍进循环，"
         "`chunk = min(0.1, 0) = 0`、`sleep(0)`、`remain -= 0` ⇒ 下一轮仍满足，永久空转。"
         "这是构建性活锁，非业务分支缺失；离线判据不能以挂死 180s 作为判红口径。"),
-    ("app_engine", 1347, "And->Or"): (
+    ("app_engine_sim", 68, "And->Or"): (
         "同一处 `and`→`or` 后，取消置位时 `not cancelled` 为假但 `remain > 0` 仍真 ⇒ "
         "循环无视取消继续 sleep；remain 归零后 `not cancelled` 为真又会因 remain=0 停住。"
         "两种错法都是控制流活锁/提前退出的构造体，登记排除而非补不可判的超时断言。"),
-    ("app_engine", 1513, "Not->删除"): (
+    ("app_engine_registry", 109, "Not->删除"): (
         "`while not self._sweep_stop.wait(interval):` 去掉 `not` ⇒ 置停即恒真，清扫线程"
         "按 300s 周期空转且无法停止。与 scheduler/app_engine:617 同族：属测试如何观测挂死，"
         "不是产品缺陷；生产写法正确，排除分母并如实留痕。"),
-    ("random_inject", 672, "NotIn->In"): (
+    ("random_inject_detect", 279, "NotIn->In"): (
         "`if dep not in reach:` 写成 `in` ⇒ 依赖闭包每轮都把**已可达**的 dep 重新 add 一次"
         "并置 changed=True ⇒ 永不退出。影响面：参数可达性判定（`MaxDeviation` / "
         "`MaxDeviationNow` 双维度）一旦写反不是判错而是**挂死**，真机表现为"
@@ -1292,14 +1739,14 @@ KNOWN_HANGS: dict[tuple[str, int, str], str] = {
 #: 算子 `<=`/`not`」不够：engine.py 前部插行后 `519 LtE->GtE` 会静默命中另一条
 #: `while self._seq <= since`，真正的活锁行（521）反而被放跑。开跑前同时核对锚点。
 KNOWN_HANG_ANCHORS: dict[tuple[str, int, str], str] = {
-    ("app_engine", 518, "LtE->GtE"): "if remain <= 0:",
-    ("app_engine", 616, "Not->删除"): "while not self._hb_stop.wait(",
-    ("app_engine", 1347, "Gt->GtE"): "while remain > 0 and not self.cancelled:",
-    ("app_engine", 1347, "And->Or"): "while remain > 0 and not self.cancelled:",
-    ("app_engine", 1513, "Not->删除"): "while not self._sweep_stop.wait(",
-    ("run_core", 1191, "IsNot->Is"): "hooks = _hooks if _hooks is not None else RunHooks()",
+    ("app_engine_runtime", 71, "LtE->GtE"): "if remain <= 0:",
+    ("app_engine", 201, "Not->删除"): "while not self._hb_stop.wait(",
+    ("app_engine_sim", 68, "Gt->GtE"): "while remain > 0 and not self.cancelled:",
+    ("app_engine_sim", 68, "And->Or"): "while remain > 0 and not self.cancelled:",
+    ("app_engine_registry", 109, "Not->删除"): "while not self._sweep_stop.wait(",
+    ("run_core", 438, "IsNot->Is"): "hooks = _hooks if _hooks is not None else RunHooks()",
     ("app_scheduler", 236, "Not->删除"): "while not self._stop.wait(self._tick):",
-    ("random_inject", 672, "NotIn->In"): "if dep not in reach:",
+    ("random_inject_detect", 279, "NotIn->In"): "if dep not in reach:",
 }
 
 

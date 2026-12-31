@@ -97,6 +97,29 @@ def test_job_enabled_truth_table(monkeypatch):
     assert jt.job_enabled() is True
 
 
+def test_default_probes_use_absolute_system32_paths(monkeypatch):
+    """SEC-03：默认探针走 System32 绝对路径（防当前目录同名 exe 劫持 PATH 搜索）。"""
+    seen: list[list[str]] = []
+
+    class CP:
+        stdout = ""
+
+    def fake_run(cmd, **_kwargs):
+        seen.append(list(cmd))
+        return CP()
+
+    monkeypatch.setattr(jt.subprocess, "run", fake_run)
+    jt._default_tasklist()
+    jt._default_ps_list()
+    assert len(seen) == 2
+    for cmd in seen:
+        exe = cmd[0]
+        assert os.path.isabs(exe), exe
+        assert "system32" in exe.lower(), exe
+        assert exe.lower().endswith(("tasklist.exe", "powershell.exe")), exe
+        assert os.path.isfile(exe), "路径必须真实存在：%r" % exe
+
+
 def test_kill_wps_tree_noop_when_flag_off(monkeypatch):
     monkeypatch.delenv(jt.FLAG_ENV, raising=False)
     did, why = jt.kill_wps_tree(tasklist=lambda: _TL, ps_list=lambda: "wps\net\n")
@@ -319,3 +342,10 @@ def test_selftest_flags_whitelist_drift(monkeypatch):
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q", "--no-header",
                                   "-p", "no:cacheprovider"]))
+
+
+def test_system32_exe_prefers_systemroot_when_windir_absent(monkeypatch):
+    """SEC-03：SystemRoot 存在而 WINDIR 缺失时仍取 SystemRoot（or 链两臂都成立）。"""
+    monkeypatch.setenv("SystemRoot", r"D:\FakeWin")
+    monkeypatch.delenv("WINDIR", raising=False)
+    assert jt._system32_exe("tasklist.exe").lower() == r"d:\fakewin\system32\tasklist.exe"

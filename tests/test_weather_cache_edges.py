@@ -116,3 +116,58 @@ if __name__ == "__main__":
     import pytest
 
     sys.exit(pytest.main([os.path.abspath(__file__), "-q"]))
+
+
+# --------------------------------------------------------------------------- #
+# §554 · QA-05 变异基线补登：边界（Row=0 / 1 行缓存 / 短行）
+# --------------------------------------------------------------------------- #
+def test_prune_cache_row0_usedrange_treated_as_row1():
+    """UsedRange.Row=0 按 1 处理（`x or 1` 写成 `x and 1` 会漏扫末行）。"""
+    from monitor_tool.core.weather_cache import prune_failed_weather_cache
+
+    target = "32.0,118.0|2026-08-09"
+
+    class _Row0Sheet(_CacheSheet):
+        @property
+        def UsedRange(self):
+            return SimpleNamespace(Row=0, Rows=SimpleNamespace(Count=3))
+
+    sheet = _Row0Sheet([
+        ("缓存键", "结果(JSON)"),
+        ("other|x", json.dumps({"data": {"log": "NO_DATA"}})),
+        (target, json.dumps({"data": {"log": "NO_DATA"}})),
+    ])
+    res = prune_failed_weather_cache(
+        SimpleNamespace(wb=_CacheBook(sheet)), datetime.date(2026, 8, 9))
+    assert res["removed"] == 1 and 3 in sheet.deleted, res
+
+
+def test_header_only_sheet_does_not_call_range():
+    """last_row < 2 ⇒ 直接返回，不得再调 Range 读块。"""
+    from monitor_tool.core.weather_cache import prune_failed_weather_cache
+
+    class _HeaderOnlyNoRange(_CacheSheet):
+        @property
+        def UsedRange(self):
+            return SimpleNamespace(Row=1, Rows=SimpleNamespace(Count=1))
+
+        def Range(self, _a, _b):
+            raise AssertionError("header-only 表不应调用 Range")
+
+    res = prune_failed_weather_cache(
+        SimpleNamespace(wb=_CacheBook(_HeaderOnlyNoRange([("缓存键", "结果(JSON)")]))),
+        datetime.date(2026, 8, 9))
+    assert res["attempted"] is True and res["scanned"] == 0
+    assert not any("读取天气缓存块失败" in s for s in res["skipped"]), res
+
+
+def test_short_row_with_key_only_reports_bad_json_not_crash():
+    """行只有缓存键没有 JSON 列（len(row)==1）⇒ 如实报 JSON 损坏，不得 IndexError。"""
+    from monitor_tool.core.weather_cache import prune_failed_weather_cache
+
+    target = "32.0,118.0|2026-08-09"
+    sheet = _CacheSheet([("缓存键", "结果(JSON)"), (target,)])
+    res = prune_failed_weather_cache(
+        SimpleNamespace(wb=_CacheBook(sheet)), datetime.date(2026, 8, 9))
+    assert res["removed"] == 0
+    assert any("JSON 损坏" in s for s in res["skipped"]), res

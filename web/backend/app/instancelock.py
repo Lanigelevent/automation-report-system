@@ -26,6 +26,35 @@ __all__ = ["acquire", "release"]
 LOCK_NAME = ".instance.lock"
 
 
+def _load_kernel32():
+    """加载 kernel32 并返回 ``(kernel32, get_last_error, set_last_error)``；非 Windows 返回 ``None``。
+
+    ⚠ 必须用 ``ctypes.WinDLL("kernel32", use_last_error=True)`` + ``ctypes.get_last_error()``：
+    ``ctypes.windll`` 不保存线程局部错误码，Python/ctypes 自身的调用可能把它覆盖 ⇒
+    ``ERROR_ACCESS_DENIED`` 可能被读成别的值（例如 87 = PID 不存在）⇒ 误判陈旧锁 ⇒ 双开。
+    与 ``web/desktop_shell.py`` 单实例互斥体的修复同款（该处注释已写明这是典型误用）。
+
+    句柄/退出码的 restype/argtypes 显式声明：``restype`` 默认 32 位 ``c_int``，在 64 位
+    Windows 上会把 HANDLE 截断（同 ``desktop_shell.py`` 的说明）。
+    """
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    except AttributeError:
+        return None                                   # 非 Windows：维持原语义
+    for name, argt, rest in (
+        ("OpenProcess", [ctypes.c_ulong, ctypes.c_bool, ctypes.c_ulong], ctypes.c_void_p),
+        ("GetExitCodeProcess", [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)], ctypes.c_bool),
+        ("CloseHandle", [ctypes.c_void_p], ctypes.c_bool),
+    ):
+        try:
+            fn = getattr(k32, name)
+            fn.argtypes = argt
+            fn.restype = rest
+        except (AttributeError, TypeError):
+            pass
+    return k32, ctypes.get_last_error, ctypes.set_last_error
+
+
 def _pid_state(pid: int) -> str:
     """判定 PID 状态，返回 ``"alive"`` / ``"dead"`` / ``"unknown"``。
 
@@ -47,17 +76,18 @@ def _pid_state(pid: int) -> str:
     """
     if not isinstance(pid, int) or pid <= 0:
         return "dead"
-    try:
-        kernel32 = ctypes.windll.kernel32
-    except AttributeError:
+    loaded = _load_kernel32()
+    if loaded is None:
         return "dead"                             # 非 Windows：维持原语义
+    kernel32, get_last_error, set_last_error = loaded
     PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
     STILL_ACTIVE = 259
     try:
+        set_last_error(0)                         # 清掉上一次调用的残留错误码
         handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
         if not handle:
             # ERROR_INVALID_PARAMETER(87)：pid 不存在。其余一律不敢判死。
-            return "dead" if kernel32.GetLastError() == 87 else "unknown"
+            return "dead" if get_last_error() == 87 else "unknown"
         try:
             exit_code = ctypes.c_ulong()
             if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):

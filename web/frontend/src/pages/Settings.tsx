@@ -232,7 +232,7 @@ export function Settings({ data, onOpenShortcuts, onChanged }: {
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div className="info-item">
             <dt>程序版本</dt>
-            <dd>{data.systemInfo?.version ?? '—'}</dd>
+            <dd>{data.systemInfo?.buildVersion ?? data.systemInfo?.version ?? '—'}</dd>
           </div>
           <div className="info-item">
             <dt>后端运行时</dt>
@@ -303,7 +303,7 @@ export function Settings({ data, onOpenShortcuts, onChanged }: {
           在线数据平台——如有协同/远程需要，请与我们沟通部署方案。
         </p>
         <p className="mt-2 mb-0 t-caption">
-          当前版本 {data.systemInfo?.version ?? '—'} · 运行平台 {data.systemInfo?.platform ?? '—'}
+          当前版本 {data.systemInfo?.buildVersion ?? data.systemInfo?.version ?? '—'} · 运行平台 {data.systemInfo?.platform ?? '—'}
         </p>
       </Card>
 

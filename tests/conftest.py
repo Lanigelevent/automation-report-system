@@ -151,3 +151,24 @@ def pytest_runtest_makereport(item, call):
     # skipped 的 longrepr 约定是 (path, lineno, reason) 三元组；给 None 会让 -rs 崩
     rep.longrepr = (str(getattr(item, "path", "") or ""), 0, reason)
     print("\n  SKIP_REASON=wps-com-unavailable probe=%s :: %s" % (probe, item.nodeid))
+
+
+@pytest.fixture(autouse=True)
+def _isolate_monitor_settings(tmp_path, monkeypatch):
+    """把所有主套件用例的 ``monitor_tool`` 偏好路径重定向到临时目录。
+
+    根因（2026-12-29 UAT-D 卡死）：``test_gui_logic`` 的恢复路径用例调用了真实
+    ``save_settings``，把空壳路径写进仓库 ``config/settings.json``，下一次 GUI
+    启动自动加载该路径后弹「读取失败」模态阻塞。单个用例补 monkeypatch 只是治标；
+    这里在 conftest 统一隔离模块级 ``SETTINGS_PATH``（仍保留 ``config/settings.json``
+    后缀，避免破坏路径语义守卫），让任何测试都不再可能写真实偏好文件。
+    """
+    src = os.path.join(os.path.dirname(_HERE), "src")
+    if src not in _sys.path:
+        _sys.path.append(src)
+    try:
+        from monitor_tool.core import settings as _settings_mod
+    except Exception:
+        return
+    target = tmp_path / "config" / "settings.json"
+    monkeypatch.setattr(_settings_mod, "SETTINGS_PATH", str(target))

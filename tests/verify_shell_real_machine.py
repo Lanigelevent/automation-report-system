@@ -245,15 +245,16 @@ def check_shell_launch_and_close() -> None:
         hwnd = _window_by_title(shell_title, timeout=90)
         _record("B1 外壳窗口出现（WebView2 渲染层）", hwnd is not None,
                 f"hwnd={hwnd}")
-        health_ok = False
+        health_401 = False
         api_401 = False
         base = None
         base_note = "（未解析到服务地址）"
         if hwnd is not None:
             # 等待「服务就绪」的窗口必须 > 外壳自身的 `wait_health` 上限 25s
             # （web/desktop_shell.py）；原 10s 在慢机器上会先于外壳放弃。
-            # 放宽**只放宽前置等待**，不放宽任何判据：B2 仍要求 /healthz=200、
-            # B2' 仍要求无凭证 401、C1 仍要求 WM_CLOSE 后 30s 内退出。
+            # 放宽**只放宽前置等待**，不放宽任何判据：B2 仍要求无凭证 /healthz=401
+            # （SEC-06 起 /healthz 也纳入 token 闸门）、B2' 仍要求无凭证 401、
+            # C1 仍要求 WM_CLOSE 后 30s 内退出。
             deadline = time.time() + 35
             while time.time() < deadline and base is None:
                 with Path(out_path).open(encoding="utf-8", errors="replace") as f:
@@ -273,19 +274,18 @@ def check_shell_launch_and_close() -> None:
             else:
                 base_note = base
             if base:
-                # 【2026-10-20 修正】探针端点从 `/api/health` 换成 **`/healthz`**。
-                # 原因：R4-1（2026-10-19）给本地 API 加了**凭证闸门** —— `/api/health`
-                # 现在**必须带凭证**（`X-Api-Token` 头 / 凭证 cookie 二选一；
-                # 查询串 token 已按 2026-10-30 P3 收口移除），
-                # 不带就拿 401 ⇒ 本探针（不带凭证）自 R4-1 起**恒红**，是**过期判据**
-                # （产品行为是对的：外壳自己探活时是**带凭证**打的 /api/health）。
-                # `/healthz` 是 app 级、**免凭证**的健康端点 ⇒ 正好用来判"后端真的在服务"。
+                # 【2026-12-29 · SEC-06 契约变更】`/healthz` 与 SPA 静态资源也纳入 token
+                # 守卫（此前仅 `/` 与 `/api` 蓝图挂守卫 ⇒ 无凭证可拉静态资源与引擎模式）。
+                # ⇒ 本探针（不带凭证）在 /healthz 上应得 **401**：401 本身即证明
+                # 「后端在 Flamer 响应 + 凭证闸门在线」两件事；B2' 继续核 /api/health 401。
                 try:
                     with open_guarded(base + "/healthz", timeout=5) as r:  # mimosa-ignore ssrf 本机自起后端（netguard 校验）
-                        health_ok = (r.status == 200)
+                        health_401 = (r.status == 401)
+                except urllib.error.HTTPError as exc:
+                    health_401 = (exc.code == 401)
                 except Exception:
-                    health_ok = False
-                # 反向补一条更强的：凭证闸门**必须**在工作（不带凭证的 /api/health 必 401）
+                    health_401 = False
+                # 反向补一条：凭证闸门同样必须覆盖 /api/health（不带凭证必 401）
                 try:
                     with open_guarded(base + "/api/health", timeout=5) as r:  # mimosa-ignore ssrf 本机自起后端（netguard 校验）
                         api_401 = (r.status == 401)
@@ -293,7 +293,8 @@ def check_shell_launch_and_close() -> None:
                     api_401 = (exc.code == 401)
                 except Exception:
                     api_401 = False
-        _record("B2 后端健康检查可达（/healthz，免凭证）", health_ok, base_note)
+        _record("B2 健康端点纳入凭证闸门（无凭证 /healthz 必 401；401=后端可达）",
+                health_401, base_note)
         _record("B2' 凭证闸门在工作（无凭证的 /api/health 必须 401）", api_401,
                 "R4-1（2026-10-19）本地 API 鉴权契约：不带凭证必须被拒")
         with Path(out_path).open(encoding="utf-8", errors="replace") as f:

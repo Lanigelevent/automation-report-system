@@ -243,3 +243,51 @@ def test_real_template_has_no_half_parameterized():
     half = [f for f in report.findings if f.code == "HALF_PARAMETERIZED"]
     assert half == [], "真模板不该有半参数化命中：%s" % [f.subject for f in half]
     assert "半参数化形态（TM-27）" in report.checked, "预检必须声明查过这一项"
+
+
+# --------------------------------------------------------------------------- #
+# §554 · QA-05 变异基线补登：容差等号边界 / enforce 接线 / CLI 参数解析
+# --------------------------------------------------------------------------- #
+def test_mismatch_boundary_exactly_at_tolerance_not_reported(monkeypatch):
+    """差值**恰等于** _EPS_TOL ⇒ 不报 ALERT_MISMATCH（`>` 写成 `>=` 会在边界多报）。"""
+    monkeypatch.setattr(tp, "_EPS_TOL", 0.5)
+    wb = _wb_with({"A1": '=IF(AND(X1>=-20,X1<=20),"正常","累计报警")'})
+    wb["表1"].title = "墙顶水平位移"
+    exact = tp.check_alarm_vs_limits(wb, {"墙顶水平位移": 20.5})
+    assert not [f for f in exact if f.code == "ALERT_MISMATCH"], exact
+    over = tp.check_alarm_vs_limits(wb, {"墙顶水平位移": 20.51})
+    assert [f for f in over if f.code == "ALERT_MISMATCH"], over
+
+
+def test_enforce_logs_warnings_and_handles_none_log(monkeypatch):
+    """warn 必须逐条交给 log；log=None 时照常返回（不得把 None 当函数调）。"""
+    calls = []
+    rep = tp.Report(findings=[tp.Finding("W_TEST", "warn", "表1", "详情", "动作")])
+    monkeypatch.setattr(tp, "check_template", lambda path, limits=None: rep)
+    tp.enforce("x.xlsm", None, log=lambda s: calls.append(s))
+    assert calls and "模板预检告警" in calls[0] and "表1" in calls[0]
+    assert tp.enforce("x.xlsm", None, log=None) is None
+
+
+def test_enforce_raises_when_report_not_ok(monkeypatch):
+    """error 级结论必须中止（RuntimeError）；warn 级不得误抛。"""
+    rep = tp.Report(findings=[tp.Finding("E_TEST", "error", "表1", "详情", "动作")])
+    monkeypatch.setattr(tp, "check_template", lambda path, limits=None: rep)
+    try:
+        tp.enforce("x.xlsm", None)
+        raise AssertionError("error 级结论竟未抛 RuntimeError")
+    except RuntimeError as exc:
+        assert "模板预检未通过" in str(exc)
+
+
+def test_parse_limit_args_valid_and_invalid():
+    """`表名=数值` 正常解析；缺 `=` / 缺表名必须 ValueError；None/空安全。"""
+    assert tp._parse_limit_args(["表1=10", "表2=3.5"]) == {"表1": 10.0, "表2": 3.5}
+    assert tp._parse_limit_args(None) == {}
+    assert tp._parse_limit_args([]) == {}
+    for bad in (["表1"], ["=5"]):
+        try:
+            tp._parse_limit_args(bad)
+            raise AssertionError("非法参数未抛 ValueError：%r" % (bad,))
+        except ValueError:
+            pass

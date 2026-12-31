@@ -45,9 +45,9 @@
 
 | 层/组件 | 职责 | 不负责什么 |
 |---|---|---|
-| `src/monitor_tool/core/` | 业务核心：模板识别、宏补丁（SSOT）、日期列、随机注入、PDF 导出、回读对账、会话/单趟/逐轮/T1 执行链 | UI 呈现、网络服务 |
+| `src/monitor_tool/core/` | 业务核心+**执行编排层**：模板识别、宏补丁（SSOT）、日期列、随机注入、PDF 导出、回读对账、会话/单趟/逐轮/T1 执行链（run_session/run_core 等编排 wps 层 COM 调用 —— 与 wps 并非单向纯隔离，见 §8 局限） | UI 呈现、网络服务 |
 | `src/monitor_tool/wps/` | WPS 集成：COM 包装与超时护栏、弹窗看门狗、PDF、窗口特征注册表（`wps_registry.py`） | 业务判定 |
-| `src/monitor_tool/ui/` | 传统界面（第 4 层兜底）与主题 token 唯一源（`theme.py`，ADR-2） | 业务逻辑 |
+| `src/monitor_tool/ui/` | 主题 token 唯一源（`theme.py`，ADR-2）与少量 UI 组件（如 `backup_dialog.py`）；**Tk 兜底主窗实际位于包根** `src/monitor_tool/app_window.py` / `app_helpers.py`（ADR-7） | 业务逻辑 |
 | `src/monitor_tool/utils/` | 底座：路径、日志（脱敏+轮转）、计时、COM HRESULT、`version.py`（版本唯一源）、`xmlguard.py` | 依赖上层任何包 |
 | `web/backend/` | Flask 后端：任务编排（直接调用既有 `run_core`）、数据集解析/校验、SSE 进度、报表产物、安全治理（`netguard`/`pathguard`/token）、HTTP 交付调优（gzip/缓存/安全头） | 重写业务规则（一律复用 core） |
 | `web/frontend/` | React 19 + TS + Tailwind；构建产物落 `web/backend/app/static`（不入库） | 被单独交付（随 exe 打包） |
@@ -65,7 +65,7 @@
 
 Web 界面经 `POST /api/tasks` → 任务线程（COM 串行化 + CoInitialize）→ `engine._run_com` → 同一 `run_core`；桌面兜底与 Web 共用业务核心（项目总览 §四）。
 
-1. **前置校验**（启动 WPS 之前）：K12 宏丢失硬校验 → TZFIX 修复标记预检（缺失仅告警）→ 占用/只读检查 → 随机参数 COM 写回（隔离实例）。
+1. **前置校验**（启动 WPS 之前）：K12 宏丢失硬校验 → TZFIX 修复标记预检（缺失仅告警）→ 占用/只读检查 → 随机参数在 `run_core` 会话内写回（ADR-1：隔离实例 `DispatchEx` 仅用于离线保存路径）。
 2. **会话建立**：`Dispatch` WPS（复用已开实例，绝不重复 Open）→ 打开汇总表 → 打开日报表 → 看门狗线程（PID 会话归属 + 弹窗消纳留痕）→ mtime/size 快照。
 3. **配置写回**：面板值 → `_WeatherConfig`（更新+补全）+ 工作表开关区块（仅单趟模式；逐轮模式完全不触碰日期生成参数）。
 4. **宏执行**：逐轮模式循环 K 次 `MF_AppendNextDateColumn()` → 每轮联动刷新日报表 → 导出带当日日期的 PDF（重名守卫）；单趟模式执行 `一键合并执行`。静默模式强制开启。
@@ -144,7 +144,10 @@ Web 界面经 `POST /api/tasks` → 任务线程（COM 串行化 + CoInitialize�
 | 日志 | 落盘必脱敏、8MB 轮转；不可写永久降级到默认路径 | `utils/log.py` |
 | 崩溃兜底 | 顶层异常写 `监测数据自动添加工具_崩溃日志.txt`（唯一要求用户回传的文件） | `src/app.py` |
 | HTTP 交付与缓存 | 文本响应 gzip 协商 + 静态资源 ETag 压缩 LRU + 哈希资源强缓存 + API no-store；缺失 `/assets/*` 404；静态路径越界校验 | `web/backend/app/http_tuning.py` |
-| 持久化原子写 | 主库/快照/事件分片统一严格 JSON（拒绝 NaN/Infinity）+ 临时件替换/失败清理/恢复回滚 | `web/backend/app/store.py`、`web/backend/app/file_io.py` |
+| 持久化原子写 | 主库/快照/事件分片统一严格 JSON（拒绝 NaN/Infinity）+ 临时件替换/失败清理/恢复回滚；2026-12-30 拆分：`store_schema.py`（schema/初始状态）、`store_backup.py`（损坏隔离/滚动快照/store_health/restore 混入类）、`event_store.py`（事件分片混入类） | `web/backend/app/store.py`、`web/backend/app/store_schema.py`、`web/backend/app/store_backup.py`、`web/backend/app/event_store.py`、`web/backend/app/file_io.py` |
+| 日志路由（2026-12-30 拆分） | `_RunLogTee` 投任务事件流；`_TeeRouter` 进程级 stdout 按线程路由 + 引用计数装卸（engine 显式再导出） | `web/backend/app/engine_log.py`、`web/backend/app/engine.py` |
+| 任务运行时（2026-12-30 拆分） | engine 1362→694 行：探测/超时/常量 → engine_probe；COM 执行路径 → ComRuntimeMixin；沙箱路径 → SimRuntimeMixin；运行时注册表/终态清扫 → engine_registry；TaskRuntime 只留生命周期/事件/心跳/收尾编排 | `web/backend/app/engine_probe.py`、`web/backend/app/engine_com.py`、`web/backend/app/engine_sim.py`、`web/backend/app/engine_registry.py`、`web/backend/app/engine.py` |
+| 崩溃转储干净退出 | 正常关闭所有渲染层后末位 atexit 钩子把 pythonnet unload 退出噪音截回首行备注；真实崩溃保留 | `web/desktop_shell.py`、`utils/log.py` |
 | 环境变量护栏 | 非法/非有限/超限/枚举外配置告警并回落默认，配置问题不让后端导入期崩溃 | `web/backend/app/env_guard.py`、`web/backend/app/config.py` |
 | 路径策略 | `dailyPath`/`pdfPath` 必须落在允许根，否则 400；`resolve()+is_relative_to` 归一 | `web/backend/app/pathguard.py` |
 | 本地 API 鉴权 | 默认生成 `MONITOR_API_TOKEN` 注入；长期 token 不进查询串，URL 只收一次性 `?bt=` | `web/desktop_shell.py`、`api/__init__.py` |

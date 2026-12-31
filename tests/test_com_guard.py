@@ -790,3 +790,33 @@ def test_marshaled_branch_honours_set_get_call(monkeypatch):
     guard_com_set(obj, ("value",), 9)
     assert obj.value == 9, "set 必须写值"
     assert guard_com_call(obj, ("add",), 2, b=3) == 5, "call 必须调用并回传结果"
+
+
+def test_env_timeout_rejects_non_finite_and_non_positive(monkeypatch):
+    """DEV-01：inf/nan/≤0 一律回默认（inf 曾被放行 ⇒ th.join 抛 OverflowError）。"""
+    for bad in ("inf", "-inf", "nan", "0", "-1", "abc"):
+        monkeypatch.setenv(cg._ENV_OP, bad)
+        assert cg.op_timeout() == cg.OP_TIMEOUT_DEFAULT, bad
+    monkeypatch.setenv(cg._ENV_OP, "2.5")
+    assert cg.op_timeout() == 2.5
+
+
+def test_env_finite_float_single_source_boundaries(monkeypatch):
+    """env_finite_float 的边界：默认拒 0/负/非有限/超上限；allow_zero 放行 0。"""
+    from monitor_tool.utils.envnum import env_finite_float
+
+    monkeypatch.setenv("MONITOR_TEST_ENV", "inf")
+    assert env_finite_float("MONITOR_TEST_ENV", 2.0) == 2.0
+    monkeypatch.setenv("MONITOR_TEST_ENV", "nan")
+    assert env_finite_float("MONITOR_TEST_ENV", 2.0) == 2.0
+    monkeypatch.setenv("MONITOR_TEST_ENV", "0")
+    assert env_finite_float("MONITOR_TEST_ENV", 2.0) == 2.0
+    assert env_finite_float("MONITOR_TEST_ENV", 2.0, allow_zero=True) == 0.0
+    monkeypatch.setenv("MONITOR_TEST_ENV", "-3")
+    assert env_finite_float("MONITOR_TEST_ENV", 2.0, allow_zero=True) == 2.0
+    monkeypatch.setenv("MONITOR_TEST_ENV", "9")
+    assert env_finite_float("MONITOR_TEST_ENV", 2.0, maximum=5) == 2.0
+    monkeypatch.setenv("MONITOR_TEST_ENV", "3.5")
+    assert env_finite_float("MONITOR_TEST_ENV", 2.0) == 3.5
+    monkeypatch.delenv("MONITOR_TEST_ENV", raising=False)
+    assert env_finite_float("MONITOR_TEST_ENV", 2.0) == 2.0

@@ -18,7 +18,8 @@ import { isTaskRunning } from '../constants/status'
 import { useStagger } from '../hooks'
 import { useToast } from '../toast'
 import { api } from '../lib/api'
-import { fmtDateTime, fmtSize, projectName, taskStatus } from '../lib/format'
+import { fmtDateTime, fmtSize, projectName } from '../lib/format'
+import { taskStatusView } from '../lib/taskview'
 import { errorMessage } from '../lib/errors'
 import type { AppData, PurgeInventory, Task } from '../types'
 
@@ -266,7 +267,7 @@ export function TaskListPanel({
         ) : null}
         <div ref={listRef} className="flex flex-col">
           {pagedItems.map((t) => {
-            const meta = taskStatus(t.status)
+            const meta = taskStatusView(t)
             const StatusIcon = t.status === 'succeeded'
               ? Icons.checkCircle
               : isTaskRunning(t.status)

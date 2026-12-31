@@ -137,7 +137,7 @@ def test_detect_rivals_starts_no_process():
     """
     # 用 AST 精确取函数体源码：字符串切片会把紧随其后的 RunHooks 类（内含
     # win32com.client.Dispatch）一并框进来，造成假阳性。
-    path = os.path.join(ROOT, "src", "monitor_tool", "core", "run_core.py")
+    path = os.path.join(ROOT, "src", "monitor_tool", "core", "run_core_env.py")
     src = open(path, encoding="utf-8").read()
     fn_node = next(n for n in ast.walk(ast.parse(src))
                    if isinstance(n, ast.FunctionDef)

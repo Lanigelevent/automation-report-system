@@ -50,15 +50,26 @@ TasklistFn = Callable[[], str]
 PsListFn = Callable[[], str]
 
 
+def _system32_exe(name: str) -> str:
+    """系统目录下可执行文件的绝对路径（SEC-03）：防当前目录同名 exe 劫持 PATH 搜索。
+
+    ⚠ ``powershell.exe`` 在 ``System32\\WindowsPowerShell\\v1.0\\``，不在 System32 根目录。
+    """
+    root = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows"
+    if name.lower() == "powershell.exe":
+        return os.path.join(root, "System32", "WindowsPowerShell", "v1.0", name)
+    return os.path.join(root, "System32", name)
+
+
 def _default_tasklist() -> str:
-    out = subprocess.run(["tasklist", "/NH", "/FO", "CSV"],
+    out = subprocess.run([_system32_exe("tasklist.exe"), "/NH", "/FO", "CSV"],
                          capture_output=True, encoding="gbk", errors="replace").stdout
     return out
 
 
 def _default_ps_list() -> str:
     out = subprocess.run(
-        ["powershell", "-NoProfile", "-Command",
+        [_system32_exe("powershell.exe"), "-NoProfile", "-Command",
          "Get-Process | Select-Object -ExpandProperty ProcessName"],
         capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     return out

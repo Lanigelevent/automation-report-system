@@ -54,7 +54,7 @@
      ⚠ 元素身份不能拿可见文案：导入页有 4 个「校验」、设置页有 6 个「复制」，任务列表里
        「查看」每行一个 ⇒ 走位前给每个应当可 Tab 到的元素打**临时序号**（只活在这次会话里）；
        而"每行一个"那一类**现在正靠类锚点**把「都可达」钉住（不是靠文案唯一）。
-  S1 `--selftest` **17 格**（§233 现取）：一条都没登记 ⇒ 判红（防空跑冒充通过）‖ 注入假失败 ⇒ 判红 ‖ 全绿 ⇒ 判绿 ‖
+  S1 `--selftest` **18 格**（§233 现取 + 壳层 absent_routes）：一条都没登记 ⇒ 判红（防空跑冒充通过）‖ 注入假失败 ⇒ 判红 ‖ 全绿 ⇒ 判绿 ‖
      产物齐备且不比源码旧 ⇒ 前置检查返回 None（阴性对照）‖ 产物比源码旧 ⇒ 返回**带理由的 SKIP 文案** ‖
      产物不在场 ⇒ 同样给理由（缺文件不得静默放行）
      ⚠ 造"齐备现场"要落在**仓库之内**（`logs/_tmp/…`）：`_visual_regression._rel()` 按 ROOT 归一路径，
@@ -384,16 +384,20 @@ KB_SHELL_ANCHORS: tuple[dict[str, str], ...] = (
     {"id": "shell.theme.light", "kind": "aria", "label": "亮色"},
     {"id": "shell.theme.dark", "kind": "aria", "label": "暗色"},
     {"id": "shell.collapse", "kind": "aria", "label": "收起侧栏"},
-    {"id": "shell.cta.new", "kind": "text", "label": "生成新报表"},
+    # §516/§549 之后侧栏顶部二级栏的全局主操作文案是「去导入数据」（文案避免让人误以为点一下就出报表）；
+    # §549 起导入页不再显示这条冗余 CTA（它就是跳导入页自身）⇒ 仅 import 路由不在场。
+    {"id": "shell.cta.import", "kind": "text", "label": "去导入数据", "absent_routes": ("import",)},
 )
 
 # 本页锚点（顺序即**期望的相对顺序**）：全部取 §216 探针在同一批夹具上的实测唯一命中。
 KB_ROUTE_ANCHORS: dict[str, tuple[dict[str, str], ...]] = {
     "home": (
+        # §516 改版后「导出总览」在 PageHeader 右侧 → DOM 序在主卡之前；
+        # §549 起首启引导成功后自动收起，「跳过引导」在旅程后不在场 ⇒ 不再登记为常驻锚点
+        # （它只在首启且未完成任何任务时出现，由 UAT 首启用例覆盖）。
+        {"id": "home.export", "kind": "text", "label": "导出总览"},
         {"id": "home.mode.summary", "kind": "text", "label": "直接用汇总表生成"},
         {"id": "home.mode.rerun", "kind": "text", "label": "重跑某一期"},
-        {"id": "home.export", "kind": "text", "label": "导出总览"},
-        {"id": "home.onboarding.skip", "kind": "text", "label": "跳过引导"},
         {"id": "home.batch.all", "kind": "text", "label": "查看全部任务"},
     ),
     "import": (
@@ -426,7 +430,7 @@ KB_ROUTE_ANCHORS: dict[str, tuple[dict[str, str], ...]] = {
         # ⇒ 精确 text 锚点命中 2 个（身份不唯一）。按本脚本自己写的两条修法之一
         # （「要么改用 aria、要么把这条从登记表里去掉」）去掉该锚点：
         # 两个按钮仍由 J4-1「tabbable 集合 ⇄ 走位集合相等」逐个覆盖，
-        # 表内其余 17 条 + 总量 31 条仍高于 6/24 两条防恒真下限，**不是少验一条**。
+        # 表内其余锚点 + 总量 34 条仍高于 6/24 两条防恒真下限，**不是少验一条**。
         {"id": "system.admin.note", "kind": "text", "label": "管理员配置说明"},
         {"id": "system.rescan", "kind": "text", "label": "重新扫描"},
         {"id": "system.reprobe", "kind": "text", "label": "重新探测引擎"},
@@ -502,8 +506,13 @@ KB_POSITIVE_TABINDEX_JS = r"""
 
 
 def kb_anchors(route_id: str) -> list[dict[str, str]]:
-    """该路由的登记项 = 壳层 + 本页（列表顺序即期望的相对顺序）。"""
-    return list(KB_SHELL_ANCHORS) + list(KB_ROUTE_ANCHORS.get(route_id, ()))
+    """该路由的登记项 = 壳层 + 本页（列表顺序即期望的相对顺序）。
+
+    壳层项可带 ``absent_routes``：该入口在设计上只在该路由隐藏（如导入页隐藏跳导入页的
+    CTA），其余路由仍逐条对账。隐藏列表本身写进登记表，新增隐藏就会在其它路由判红。
+    """
+    shell = [a for a in KB_SHELL_ANCHORS if route_id not in a.get("absent_routes", ())]
+    return shell + list(KB_ROUTE_ANCHORS.get(route_id, ()))
 
 
 def kb_registry_problems() -> list[str]:
@@ -882,6 +891,9 @@ def selftest() -> int:
         globals()["KB_ROUTE_ANCHORS"] = _saved
     rows.append(("⑮ 类锚点前缀不以「：」收尾 ⇒ 结构校验判红（宽前缀会把不相干入口吸进来还判绿）",
                  any("没有以" in p for p in _badp)))
+    rows.append(("⑯ 壳层入口 absent_routes 只在指定路由隐藏（import 不要求，home 仍逐条对账）",
+                 not any(a["id"] == "shell.cta.import" for a in kb_anchors("import"))
+                 and any(a["id"] == "shell.cta.import" for a in kb_anchors("home"))))
 
     ok = 0
     for name, passed in rows:

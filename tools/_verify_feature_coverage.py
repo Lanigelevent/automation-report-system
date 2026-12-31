@@ -107,32 +107,32 @@ FR_EVIDENCE = {
         "guard": ["tests/test_settings_pii.py", "web/backend/tests/test_api_contract.py"],
     },
     "FR-11 运行反馈": {
-        "impl": [("web/backend/app/engine.py", "def _emit"),],
+        "impl": [("web/backend/app/engine_runtime.py", "def _emit"),],
         "guard": ["tests/test_readback_summary.py", "tests/test_log_sanitize_rotate.py"],
     },
     "FR-12 降级与容错": {
-        "impl": [("web/backend/app/engine.py", "def _run_com"),],
+        "impl": [("web/backend/app/engine_com.py", "def _run_com"),],
         "guard": ["tests/test_comsheet_maxrow_alignment.py", "tests/test_start_failure_hint.py"],
     },
     # —— 以下为 2026-09-17/18 两轮新增/重做的能力，一并纳入对账 ——
     "左侧固定导航（一级导航入侧栏）": {
-        "impl": [("web/frontend/src/components/Shell.tsx", "function SideNav"),
+        "impl": [("web/frontend/src/components/ShellNav.tsx", "function SideNav"),
                  ("web/frontend/src/index.css", ".side-link")],
         "guard": ["tools/_verify_ui_web.py", "tools/_verify_res_matrix.py"],
     },
     "折叠态适配（自动 + 手动偏好）": {
-        "impl": [("web/frontend/src/components/Shell.tsx", "useNavCollapsed"),
-                 ("web/frontend/src/components/Shell.tsx", "monitor.nav.collapsed")],
+        "impl": [("web/frontend/src/components/ShellNav.tsx", "useNavCollapsed"),
+                 ("web/frontend/src/components/ShellNav.tsx", "monitor.nav.collapsed")],
         "guard": ["tools/_verify_res_matrix.py"],
     },
     "每表参数（新增列取值）": {
         "impl": [("web/backend/app/tplconfig.py", "randomParams"),
-                 ("web/backend/app/engine.py", "_apply_random_values"),
+                 ("web/backend/app/engine_com.py", "random_values=rand_values"),
                  ("web/frontend/src/components/TemplateConfigPanel.tsx", "新增列取值")],
         "guard": ["tools/_verify_random_com.py", "web/backend/tests/test_api_contract.py"],
     },
     "重新执行沿用原任务参数": {
-        "impl": [("web/frontend/src/App.tsx", "runParams: task.runParams"),],
+        "impl": [("web/frontend/src/useTaskActions.ts", "runParams: task.runParams"),],
         "guard": ["web/backend/tests/test_api_contract.py"],
     },
     # ======================================================================= #
@@ -160,7 +160,7 @@ FR_EVIDENCE = {
                   "tests/test_backup_restore_safety.py"],
     },
     "FR-14 恢复默认配置": {
-        "impl": [("web/frontend/src/components/TemplateConfigPanel.tsx", "#14 恢复默认"),],
+        "impl": [("web/frontend/src/components/useTemplateConfigPanel.ts", "#14 恢复默认"),],
         "guard": ["web/backend/tests/test_api_contract.py"],
     },
     "FR-15 撤销上次追加": {

@@ -18,6 +18,7 @@ run_core 入口（normalize_*）全部改为调用这里，不再各自维护第
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 from monitor_tool.core.constants import MACRO_DEFAULT, ROUNDS_MAX
@@ -125,9 +126,17 @@ def coerce_recalc_mode(v: Any) -> str:
     return s if s in _RECALC_MODES else "full"
 
 
+#: SEC-11：宏名只允许 Unicode 字母/数字/下划线（含中文宏名，如「一键合并执行」/`MF_X`）；
+#: 含空白、引号、标点的名字一律回落默认 —— 防把任意字符串交给 `app.Run`。
+_MACRO_NAME_RE = re.compile(r"^\w+$")
+
+
 def coerce_macro(v: Any, default: str = MACRO_DEFAULT) -> str:
-    """执行宏名：去空白；空串回落默认宏（与 run_core 的宏名解析兜底同语义）。"""
-    return str(v or "").strip() or default
+    """执行宏名：去空白；空串/非法字符回落默认宏（与 run_core 的宏名解析兜底同语义）。"""
+    s = str(v or "").strip()
+    if not s or not _MACRO_NAME_RE.fullmatch(s):
+        return default
+    return s
 
 
 def needs_run_confirmation(rounds: int, periods: int, threshold: int = 10) -> bool:

@@ -315,9 +315,13 @@ def _stub_crash_route(route: Any) -> None:
 # 一条运行时判据：实际请求里出现 `absent` 的 ⇒ 判红（ADR-6 行为判据，抓登记表腐化）。
 # --------------------------------------------------------------------------- #
 
-#: 前端**唯一**的接口调用集中层（`grep -rn "fetch(" src` 只有这一个文件）。
-#: 若哪天有人绕过它在组件里直接 fetch，静态扫描会漏 —— 运行时判据（见下）兜这一层。
-API_SRC_REL = "web/frontend/src/lib/api.ts"
+#: 前端接口调用集中层（2026-12-30 A4：SSE 流解析随 api.ts 拆分搬到 taskEvents.ts）。
+#: 若哪天有人绕过它们在各组件里直接 fetch，静态扫描会漏 —— 运行时判据（见下）兜这一层。
+API_SRC_RELS = (
+    "web/frontend/src/lib/api.ts",
+    "web/frontend/src/lib/taskEvents.ts",
+)
+API_SRC_REL = "、".join(API_SRC_RELS)
 
 #: 路径 → (类别, 理由, 桩handler)。`stub` 项的路由模式由路径**自动生成**
 #: （`**/api<path>*`），不另写一份 —— 否则"登记了 stub 但忘了注册"这种半修会发生。
@@ -610,13 +614,23 @@ def audit_runtime_requests(seen: set[str]) -> list[str]:
     return problems
 
 
+def _read_api_sources() -> tuple[str, list[str]]:
+    """读取全部前端接口调用层源码；任一文件读不出都记为问题（不静默通过）。"""
+    texts: list[str] = []
+    problems: list[str] = []
+    for rel in API_SRC_RELS:
+        try:
+            texts.append((ROOT / rel).read_text(encoding="utf-8"))
+        except OSError as exc:
+            problems.append("读不出 %s（%s）⇒ 无法判定接口覆盖面，**不静默通过**" % (rel, exc))
+    return "\n".join(texts), problems
+
+
 def _static_audit() -> list[str]:
-    """读 `api.ts` 做静态对账；读不出也算问题（**不静默通过**）。"""
-    path = ROOT / API_SRC_REL
-    try:
-        src = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        return ["读不出 %s（%s）⇒ 无法判定接口覆盖面，**不静默通过**" % (API_SRC_REL, exc)]
+    """读前端接口调用层源码做静态对账；读不出也算问题（**不静默通过**）。"""
+    src, problems = _read_api_sources()
+    if problems:
+        return problems
     return audit_api_coverage(src)
 
 
@@ -980,7 +994,9 @@ def _selftest() -> list[str]:
     """
     problems: list[str] = []
     real = dict(API_COVERAGE)
-    src_real = (ROOT / API_SRC_REL).read_text(encoding="utf-8")
+    src_real, errs = _read_api_sources()
+    if errs:
+        problems.extend(errs)
 
     def expect(cond: bool, msg: str) -> None:
         if not cond:

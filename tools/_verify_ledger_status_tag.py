@@ -67,5 +67,32 @@ def main() -> int:
     return 0
 
 
+def selftest() -> int:
+    """判别力自检：带标记行判绿 / 无标记或空状态判红（合成台账，零副作用）。"""
+    import tempfile
+
+    cases = [
+        ("带标记行（✅ 开头）判绿", "| A-1 | 描述 | ✅ 已闭环 |", True),
+        ("无标记行（中文状态）判红", "| A-2 | 描述 | 待处理 |", False),
+        ("状态列为空判红", "| A-3 | 描述 |  |", False),
+        ("非台账行忽略（不误报）", "| 普通表格 | 内容 | 嗯 |", True),
+    ]
+    bad = 0
+    with tempfile.TemporaryDirectory() as td:
+        for name, row, want_ok in cases:
+            f = pathlib.Path(td) / "TODO.md"
+            f.write_text("# T\n\n| 编号 | 描述 | 状态 |\n|---|---|---|\n" + row + "\n",
+                         encoding="utf-8")
+            got_ok = not _check(f)
+            good = (got_ok == want_ok)
+            print("  [%s] %s" % ("OK" if good else "FAIL", name))
+            if not good:
+                bad += 1
+    print("[SELFTEST] %d/%d 格合预期" % (len(cases) - bad, len(cases)))
+    return 0 if bad == 0 else 2
+
+
 if __name__ == "__main__":
+    if "--selftest" in sys.argv:
+        sys.exit(selftest())
     sys.exit(main())

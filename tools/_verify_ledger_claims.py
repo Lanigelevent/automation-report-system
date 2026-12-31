@@ -2512,7 +2512,9 @@ def _read_ctx(root: str) -> dict:
         "ci": rd(os.path.join(".gitea", "workflows", "ci.yml")),
         "ci_wps_probe": rd(os.path.join("tools", "ci_wps_probe.sh")),
         "common": rd(os.path.join("src", "monitor_tool", "core", "common.py")),
-        "run_core": rd(os.path.join("src", "monitor_tool", "core", "run_core.py")),
+        "run_core": (rd(os.path.join("src", "monitor_tool", "core", "run_core.py"))
+                     + "\n"
+                     + rd(os.path.join("src", "monitor_tool", "core", "run_core_context.py"))),
         "lock": rd(os.path.join("web", "backend", "app", "instancelock.py")),
         # §118 轮新增 4 条探针要读的文件
         "templates": rd(os.path.join("web", "backend", "app", "api", "templates.py")),
@@ -2554,10 +2556,12 @@ def _read_ctx(root: str) -> dict:
         "evidence_doc": rd(os.path.join(*_EVIDENCE_DOC_REL.split("/"))),
         "doc_index": rd(os.path.join("records", "archive-2026-12-03-doc-restructure",
                                         "README_监测数据工具.md")),
-        "template_patch": rd(os.path.join("src", "monitor_tool", "core",
-                                          "template_patch.py")),
-        "template_recog": rd(os.path.join("src", "monitor_tool", "core",
-                                          "template_recog.py")),
+        "template_patch": (rd(os.path.join("src", "monitor_tool", "core", "template_patch.py"))
+                           + "\n"
+                           + rd(os.path.join("src", "monitor_tool", "core", "template_patch_ops.py"))),
+        "template_recog": (rd(os.path.join("src", "monitor_tool", "core", "template_recog.py"))
+                           + "\n"
+                           + rd(os.path.join("src", "monitor_tool", "core", "template_macro_checks.py"))),
         # §128 轮新增（N5：脚手架收敛到 tools/_lib.py 后的防回退绑定）
         "scaffold_scan": _scan_scaffold_impls(root),
         "empty_lock_ab": _empty_lock_ab(root),

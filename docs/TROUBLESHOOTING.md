@@ -29,7 +29,7 @@
 
 | 症状 | 先做这个 | 还不行 |
 |---|---|---|
-| 双击 exe 半天没窗口 | 多等几秒：单文件版首次启动要解压自身到临时目录，**慢是正常** | 看是否被系统拦下（下一条）；仍无界面 ⇒ 导出诊断包发出去 |
+| 双击 exe 半天没窗口 | 现交付形态为 onedir（exe 旁边有 `_internal/` 文件夹），正常启动约 1 秒；超过约 15 秒仍无窗口就不正常 | 看是否被系统拦下（下一条）；仍无界面 ⇒ 导出诊断包发出去 |
 | 「Windows 已保护你的电脑 / 未知发布者」 | 点「更多信息」→「仍要运行」。这是**内部签名的正常边界**：签名有效、文件没坏，只是本机没装本仓根证书 | 要彻底不弹提示由**管理员**装一次根证书（不是最终用户操作） |
 | 属性页「数字签名」显示「证书链无法建立到受信任根」 | **不影响使用**，同上 | 让发你包的人装一次根证书 |
 | 杀毒/Defender 报可疑或删文件 | 重新拿包并核对**数字签名**在不在 | 内部 CA 不在微软信任列表 ⇒ 需要发你包的人提供「一键添加Defender排除.bat」；不必自己找 |
@@ -54,6 +54,15 @@
 | 定位 | 查崩溃日志是否存在；`py -3 tools/_smoke_exe.py 30` 起 exe 观察；`tools/_smoke_src.py 15` 用源码跑同一流程对拍 |
 | 处置 | 有崩溃日志 → 按日志定位；源码能起而 exe 不能 → 问题在**打包**（§5.1）；两者都不能 → 代码或环境 |
 | 预防 | 发版流水线第 ④ 步（启动冒烟）必须跑 |
+
+### 3.1a 正常关闭后出现 `crash-*.log`（`0x80010108`）/ 下次启动弹「上次运行可能异常退出」
+
+| 项 | 内容 |
+|---|---|
+| 症状 | 关闭 exe 窗口后 `logs/crash-<pid>.log` 里出现 `Windows fatal exception: code 0x80010108`，栈尾线程为 `pythonnet.unload → clr_loader.types.ClrFunction.__call__`；下次启动因扫到真栈而挂崩溃提示横幅 |
+| 根因（2026-12-29 取证） | WebView2 渲染层依赖 pythonnet/.NET；解释器退出时 pythonnet 的 `atexit unload` 在释放顺序中触发 `RPC_E_DISCONNECTED (0x80010108)`，faulthandler 把这次退出期异常写成转储。**不是业务代码崩溃**：任务结果、汇总表写入与 `window.json` 偏好已在关窗前落盘 |
+| 修复（2026-12-30） | `web/desktop_shell.py` 登记正常退出标记：所有渲染层正常返回后，由**最后运行的 atexit 钩子**把退出期 CLR 断开噪音截回仅首行启动备注（占位不算崩溃）；真实运行期崩溃不设标记，转储与捕获能力原样保留。`faulthandler.disable()`/重定向 sink 对 Windows VEH 无效，已实测排除；源码模式关闭窗口验证转储仅剩 36 字节首行、退出码 0 |
+| 处置 | 历史旧版本若仍出现该签名：先确认 `logs/监测数据自动添加工具_运行日志.txt` 与任务页结论正常、备份/产物完整；可忽略该转储；清理旧转储由 `enable_crash_dump` 自动只留最近 20 份。真崩溃仍以是否影响启动/数据为准 |
 
 ### 3.2 找不到 WPS / COM 初始化失败
 
@@ -209,7 +218,7 @@
 | 处置 | 结束**那个无窗口的**进程后重试（有可见窗口的正常 WPS 勿动） |
 | 预防 | 别对运行中的程序 `taskkill /F`；归因需三者同时成立（文件未被独占锁住 + Workbooks 集合不可用 + 无可见主窗口） |
 
-<!-- CODE: src/monitor_tool/core/run_session.py :: def _diagnose_open_failure( -->
+<!-- CODE: src/monitor_tool/core/run_session_diag.py :: def _diagnose_open_failure( -->
 
 ### 6.5 打不开汇总表：报「WPS 自动化调用被中断」（`-2147352567`）
 
@@ -221,7 +230,7 @@
 | 处置 | 先关掉所有 WPS 窗口、结束**无窗口**的残留后重试；仍失败把整段报错反馈 |
 | 预防 | 正常退出回收 COM；跑真机 E2E 时等上一套件完全退出（历史两次都出现在 E2E 批次内） |
 
-<!-- CODE: src/monitor_tool/core/run_session.py :: def _collect_open_failure_evidence( -->
+<!-- CODE: src/monitor_tool/core/run_session_diag.py :: def _collect_open_failure_evidence( -->
 
 ### 6.6 任务进度条不动 / 事件流断流
 
@@ -257,7 +266,7 @@
 | 处置 | ① 手工检查 `.corrupt-*`；② `POST /api/maintenance/store/restore` 从可达备份恢复；③ 平时靠滚动快照兜底 |
 | 预防 | 不要手工编辑主库 JSON；恢复类操作只在服务空闲时做 |
 
-<!-- CODE: web/backend/app/store.py :: def _quarantine_corrupt( -->
+<!-- CODE: web/backend/app/store_backup.py :: def _quarantine_corrupt( -->
 <!-- CODE: web/backend/app/api/maintenance.py :: /maintenance/store/restore -->
 <!-- CODE: web/backend/app/api/maintenance.py :: def maintenance_store_health( -->
 

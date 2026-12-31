@@ -148,6 +148,17 @@ FILE_FLOORS: dict[str, tuple[int, str]] = {
         "因为它的夹具也用了那个假标记 ⇒ **假绿**）。本轮夹具改用生产命名并补判别力后实测 **56.58%**"),
 }
 
+#: 外壳层逐文件下限（§554 · QA-03）：单独由 coverage-shell.json 守护
+#: （3 个外壳套件 `test_shell_geometry` / `test_desktop_shell_token` /
+#: `test_shell_closing_guard` 采集）。此前外壳覆盖率 63.19% 没有任何下限。
+#: 下限取 62（实测 63.19% 留约 1.2pt 余量）；只升不降。
+SHELL_FILE_FLOORS: dict[str, tuple[int, str]] = {
+    "web/desktop_shell.py": (
+        62,
+        "桌面外壳（exe 真正入口）：单实例/令牌/几何/降级路径由 3 个外壳套件覆盖；"
+        "真机交互走 UAT。2026-12-29 实测 63.19%（321/508 行）⇒ 地板取 62，防退步"),
+}
+
 
 def _norm(path: str) -> str:
     """路径归一化：反斜杠 → 正斜杠（Windows 上的 JSON 键是 ``src\\monitor_tool\\...``）。"""
@@ -290,6 +301,14 @@ def _selftest() -> int:
     _expect("行口径退步（合成口径仍好看）必须判红", check(line_regressed, FILE_FLOORS),
             want_red=True)
 
+    # ⑧ 【§554 · QA-03】外壳层逐文件下限（SHELL_FILE_FLOORS）也要有判别力
+    _shell_good = _make({rel: floor + 0.5 for rel, (floor, _w) in SHELL_FILE_FLOORS.items()})
+    _expect("外壳好数据", check(_shell_good, SHELL_FILE_FLOORS), want_red=False)
+    _shell_below = _make({rel: floor - 1.0 for rel, (floor, _w) in SHELL_FILE_FLOORS.items()})
+    _expect("外壳实测低于下限", check(_shell_below, SHELL_FILE_FLOORS), want_red=True)
+    _shell_missing = _make({})
+    _expect("外壳文件不在产物里", check(_shell_missing, SHELL_FILE_FLOORS), want_red=True)
+
     # ⑦ 【§326】新鲜度判据的**接线**：本文件把覆盖面写死成 src/monitor_tool。
     #    若目录改名 / 写错，新鲜度判据会永远 fail-closed（或更糟：永远放行）
     #    —— 这一格守的是那个字符串本身还对不对。
@@ -313,6 +332,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="真机段/冻结层逐文件覆盖率下限守卫")
     ap.add_argument("--coverage-json", default=DEFAULT_COVERAGE_JSON,
                     help="pytest-cov 的 json 产物（默认 coverage-main.json）")
+    ap.add_argument("--shell-coverage-json", default=None,
+                    help="外壳覆盖率 json（coverage-shell.json）；给出时同时判 SHELL_FILE_FLOORS")
     ap.add_argument("--selftest", action="store_true", help="纯 CPU 判别力自检")
     args = ap.parse_args(argv)
 
@@ -351,11 +372,36 @@ def main(argv=None) -> int:
           "不读 percent_covered ⇒ `--cov-branch` 不会把这些下限带漂）")
     print("  产物里的合计 percent_covered：%.2f%%（CI 自 §189 起是**行+分支**合成口径，"
           "仅作观测，与本文件的上限判定无关）" % total)
+    # ---- 外壳层逐文件下限（§554 · QA-03；由 --shell-coverage-json 触发）----
+    shell_skip = False
+    if args.shell_coverage_json:
+        sh_path = args.shell_coverage_json
+        if not os.path.isfile(sh_path):
+            print("  SKIP 外壳覆盖率产物不存在：%s（显式跳过，不等于通过）" % sh_path)
+            shell_skip = True
+        else:
+            _stale2, _why2 = _lib.artifact_staleness(sh_path, "web/desktop_shell.py", ROOT)
+            if _stale2:
+                problems.append("外壳覆盖率产物新鲜度：%s" % _why2)
+            else:
+                try:
+                    sh_data = load_coverage(sh_path)
+                except Exception as exc:  # noqa: BLE001
+                    problems.append("外壳覆盖率产物读不出来：%r" % (exc,))
+                else:
+                    problems.extend(check(sh_data, SHELL_FILE_FLOORS))
+                    for rel, (floor, _why) in sorted(SHELL_FILE_FLOORS.items()):
+                        pct = file_percent(sh_data, rel)
+                        print("  %-40s 实测 %s / 下限 %d%%（外壳层）"
+                              % (rel, "缺失" if pct is None else "%.2f%%" % pct, floor))
     for p in problems:
         print("  · %s" % p)
     if problems:
         print("----- 结果：FAIL -----")
         return 1
+    if shell_skip:
+        print("----- 结果：SKIP（外壳产物缺失；主检查已过，不等于全通过）-----")
+        return 2
     print("----- 结果：PASS -----")
     return 0
 

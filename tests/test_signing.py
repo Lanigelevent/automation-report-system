@@ -258,6 +258,32 @@ class TestAuthenticodeShared:
         assert str(target) not in joined and target.name not in joined
         assert seen["env"][A.CHECK_PATH_ENV] == os.path.abspath(str(target))
 
+    def test_powershell_is_invoked_via_absolute_system32_path(self, monkeypatch):
+        """SEC-03：PowerShell 必须走 System32 绝对路径（防当前目录同名 exe 劫持）。"""
+        seen: dict = {}
+
+        class CP:
+            returncode = 1
+            stdout = ""
+
+        def fake_run(argv, **kwargs):
+            seen["argv"] = list(argv)
+            return CP()
+
+        monkeypatch.setattr(A.subprocess, "run", fake_run)
+        assert A.read_signature("whatever.exe") is None
+        exe = seen["argv"][0]
+        assert os.path.isabs(exe), "必须是绝对路径：%r" % exe
+        assert "system32" in exe.lower() and exe.lower().endswith("powershell.exe"), exe
+        assert os.path.isfile(exe), "路径必须真实存在（不是 System32 根目录的臆测路径）：%r" % exe
+
+    def test_system32_exe_prefers_systemroot_when_windir_absent(self, monkeypatch):
+        """SEC-03：SystemRoot 存在而 WINDIR 缺失时仍取 SystemRoot（or 链两臂都成立）。"""
+        monkeypatch.setenv("SystemRoot", r"D:\FakeWin")
+        monkeypatch.delenv("WINDIR", raising=False)
+        got = A._system32_exe("powershell.exe").lower()
+        assert got == r"d:\fakewin\system32\windowspowershell\v1.0\powershell.exe", got
+
 
 # ---------------------------------------------------------------------------
 # process()：参数形态 / 失败聚合 / 信任门槛 / 指纹比对 / 报告

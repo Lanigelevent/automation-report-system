@@ -14,7 +14,7 @@ from pathlib import Path
 
 from flask import Response, request, send_file, stream_with_context
 
-from .. import config
+from .. import config, pathguard
 from ..engine_modes import ENGINE_SIMULATED, max_concurrent
 from ..services import tasks as task_service
 from ..services.tasks import TaskCreateError
@@ -249,6 +249,14 @@ def task_file_download(task_id: str, name: str):
     # 已登记的绝对路径优先；无 path 的历史记录回落到数据目录（两者都按 basename 定位）
     raw = entry.get("path") or ""
     path = Path(raw) if raw else (config.REPORTS_DIR / safe)
+    # SEC-08：下载前纵深复验允许根（防记录路径被污染后任意读本地文件）
+    roots = pathguard.output_roots(ctx["store"].settings())
+    resolved = pathguard.resolve_within(str(path), roots)
+    if resolved is None:
+        return _err("产物路径不在允许的目录内：{}\n允许的目录：{}\n"
+                    "若该目录确实是交付目录，请在「设置 · 允许的目录」登记后重试。"
+                    .format(path, pathguard.describe_roots(roots)), 403)
+    path = resolved
     if not path.is_file():
         return _err(f"产物文件不存在（可能已被移动或删除）：{safe}\n查找位置：{path}", 404)
     # 应用内预览（客户评审 P1-4）：PDF 可请求 inline 分发——as_attachment=True 会让

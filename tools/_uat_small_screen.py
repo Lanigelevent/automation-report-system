@@ -123,6 +123,13 @@ def run_at(w_target, h_target):
         app._cancel_drain()
     except Exception:
         pass
+    # 取消全部挂起的 after（如 _load_config）—— 否则第二次 run_at 时旧根的回调会
+    # 在新 Tcl 解释器上报 `invalid command name "..._load_config"` 并卡住。
+    try:
+        for _aid in root.tk.call("after", "info"):
+            root.after_cancel(_aid)
+    except Exception:
+        pass
     try:
         root.destroy()
     except Exception:

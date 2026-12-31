@@ -278,13 +278,13 @@ SKIP_SITE_GROUPS: dict[str, dict] = {
         "reason": "运行环境缺可导入模块（tkinter / app_window / openpyxl / pywin32 / 桌面模块）",
         "who": "维护者",
         "compensation": "在带这些模块的解释器下跑该套件（系统 py -3 或带 Tk 的 venv）",
-        "when": "2027-06-30",
+        "when": "2027-03-31",
     },
     "TOOL_MISSING": {
         "reason": "外部工具或 venv 不在当前环境（node / esbuild / openssl / signtool / bandit / 视觉回归脚本）",
         "who": "维护者",
         "compensation": "由对应门禁覆盖：dev.py fe（node）、CI gate-static（bandit）、发版列车签名套件",
-        "when": "2027-06-30",
+        "when": "2027-03-31",
     },
     "DATA_OR_FIXTURE": {
         "reason": "夹具 / 模板 / 样本在 data/（用户业务数据，不入库）或未随环境提供",
@@ -302,13 +302,13 @@ SKIP_SITE_GROUPS: dict[str, dict] = {
         "reason": "环境状态不满足用例前提（模板被外部进程占用 / 根证书已部署 / 回环端口 / 夹具形态 / 更新模式）",
         "who": "改动该用例的引入者",
         "compensation": "前提满足后复跑该套件；到复核日仍未补齐则改为内联四要素或删掉跳过",
-        "when": "2027-06-30",
+        "when": "2027-03-31",
     },
     "PLATFORM": {
         "reason": "只在非 Windows 平台跳过（CI runner 恒为 Windows，正常不触发）",
         "who": "维护者",
         "compensation": "无需补跑；触发即说明 runner 平台变了",
-        "when": "2027-06-30",
+        "when": "2027-09-30",
     },
 }
 

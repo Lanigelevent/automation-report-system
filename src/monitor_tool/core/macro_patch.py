@@ -11,6 +11,7 @@ from typing import Any
 
 # A-16②：宏部件注册项的**净化**下沉到 `jsa_parts`（受管模块只留调用；结构拆分）
 from monitor_tool.core import jsa_parts as _jsa
+from monitor_tool.core import template_discovery
 
 # 【2026-12-11 · 行数债拆分】备份创建/轮转/预运行快照已搬到 core/auto_backup.py；
 # 本模块**再导出**同名符号 ⇒ 既有导入路径零改动（单一事实源在新模块）。
@@ -44,52 +45,10 @@ __all__ = [
 
 def _auto_discover_template(base_dir: str | None = None, prefer: str | None = None,
                             strict: bool = False) -> str | None:
-    """在候选目录中查找 .xlsm。
+    """在候选目录中查找 .xlsm（委托 ``template_discovery``；保留本模块 patch 面）。"""
+    return template_discovery.discover_template(
+        base_dir, prefer, strict, sys_obj=sys, script_file=__file__)
 
-    B3 修复要点：不再依赖写死的绝对路径常量作为首选，而是按优先级在
-      EXE/脚本所在目录 → sys.executable 目录（打包场景）→ 传入 base_dir
-    中自动扫描。DEFAULT_TEMPLATE 常量仅作为最后一搏的兜底（见 _auto_discover）。
-    这样无论开发态（脚本同目录）还是打包态（exe 同目录）都能自动发现模板。
-
-    prefer: 优先匹配的文件名关键字（如“汇总表”/“日报表”）。
-    strict: True 时仅匹配 prefer，找不到即返回 None（用于日报表，避免误填汇总表）。"""
-    candidates = []
-    if base_dir and os.path.isdir(base_dir):
-        candidates.append(base_dir)
-    if getattr(sys, "frozen", False):
-        exe_dir = os.path.dirname(os.path.abspath(sys.executable))
-        if exe_dir and exe_dir not in candidates:
-            candidates.append(exe_dir)
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    if script_dir and script_dir not in candidates:
-        candidates.append(script_dir)
-    for d in candidates:
-        try:
-            names = [f for f in os.listdir(d)
-                     if f.lower().endswith(".xlsm") and not f.startswith("~$")
-                     and "宏备份" not in f and "修复" not in f
-                     and not f.lower().endswith(".bak")]
-        except OSError:
-            continue
-        if not names:
-            continue
-        if prefer:
-            for f in names:
-                if prefer in f:
-                    return os.path.join(d, f)
-        if strict:
-            return None
-        for f in names:
-            if "模板" in f:
-                return os.path.join(d, f)
-        # 【2026-09-02 全检 P1-1】不再兜底选中目录下任意 .xlsm（names[0]）：
-        # 用户把 exe 拷进"下载/桌面"等目录时，原兜底会把无关工作簿自动填进
-        # 模板路径，一键「运行」就会往里追加日期列+预填数据——宁可不填。
-        # 本目录无关键字命中时继续扫后续候选目录（可能后面的目录有汇总表），
-        # 全部落空则由函数末尾 return None，调用方走"未找到→提示手动浏览"分支
-        # （app_window._auto_discover 已实现）。
-        continue
-    return None
 
 def _verify_template_macro(path: str) -> dict[str, Any]:
     """只读校验模板 JSA 宏完整性（仅用 stdlib zipfile，不 import tools（维护工具链），保持 exe 自包含）。

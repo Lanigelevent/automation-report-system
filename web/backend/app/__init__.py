@@ -218,6 +218,18 @@ def create_app(store_path: Path | None = None,
             return send_from_directory(str(static_root), "index.html")
         return _dev_hint(), 200
 
+    def _asset_authorized() -> bool:
+        """SEC-06：token 模式下静态资源/healthz 也必须带凭证（cookie 或头）。
+
+        否则无凭证者仍可拉 SPA 的 JS/CSS 与引擎模式信息；与「全站凭证」预期不一致。
+        """
+        token = os.environ.get("MONITOR_API_TOKEN", "")
+        if not token:
+            return True
+        supplied = (request.headers.get("X-Api-Token")
+                    or request.cookies.get(api.TOKEN_COOKIE))
+        return _token_ok(supplied, token)
+
     @app.get("/<path:asset>")
     def _spa_asset(asset: str):
         # 未匹配的 /api 路径一律 404 JSON，绝不回落 HTML（2026-10-07 审查发现）：
@@ -226,6 +238,10 @@ def create_app(store_path: Path | None = None,
         if asset == "api" or asset.startswith("api/"):
             return jsonify({"ok": False,
                             "error": {"message": "API 路径不存在", "code": 404}}), 404
+        if not _asset_authorized():
+            return jsonify({"ok": False,
+                            "error": {"message": "缺少或错误的 API token（访问静态资源同样需要凭证）",
+                                      "code": 401}}), 401
         # 静态资源命中则直出，否则回落 index.html；缺失的 /assets/* 走 404（见 helper）。
         resp = http_tuning.serve_spa_asset(static_root, asset, index_file)
         if resp is not None:
@@ -234,6 +250,9 @@ def create_app(store_path: Path | None = None,
 
     @app.get("/healthz")
     def _healthz():
+        if not _asset_authorized():
+            return jsonify({"ok": False,
+                            "error": {"message": "缺少或错误的 API token", "code": 401}}), 401
         return jsonify({"ok": True, "engine": app.extensions["monitor"]["engine"].mode})
 
     return app

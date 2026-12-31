@@ -8,14 +8,14 @@
 
 | 项 | 要求 | 为什么 / 备注 |
 |---|---|---|
-| 解释器 | 测试/门禁一律 `py -3`；**构建 WebView 交付 spec 必须用** `web/backend/.venv/Scripts/python.exe` | 裸 `python` 可能是无 tkinter 的托管版 ⇒ GUI 套件全红；用 `py -3` 构建 WebView spec 会**静默产出废 exe**（见 §8.2） |
+| 解释器 | 工具脚本与 venv 自举用 `py -3`；**被测代码与门禁 pytest 用** `web/backend/.venv/Scripts/python.exe`（CI 全部用 venv，见 AGENTS「命令」节）；**构建 WebView 交付 spec 必须用** venv 解释器 | 裸 `python` 可能是无 tkinter 的托管版 ⇒ GUI 套件全红；用 `py -3` 构建 WebView spec 会**静默产出废 exe**（见 §8.2） |
 | 环境清理 | 命令前置空赋值 `PYTHONPATH= py -3 ...` | 禁止 `env -u PYTHONPATH`（本机 shell 不支持） |
 | 依赖 | `py -3 -m pip install -r requirements-dev.txt`（= 运行期 requirements.txt + pytest/ruff/mypy/pre-commit/pyinstaller） | 运行期：openpyxl / pywin32 / uiautomation / flask / pywebview / pythonnet |
 | Web 依赖 | 装在 `web/backend/.venv`（`--system-site-packages`，继承系统 `win32com` / `openpyxl`） | 系统 `py -3` 没有 flask/pywebview/pythonnet，不能构建 WebView exe |
 | Node.js | `^20.19.0 \|\| >=22.12.0`；产物**不入库** | 本机 node 可能不在 PATH（便携目录，`tools/dev.py` 自动定位）；Node 26 内置 Web Storage 会遮蔽 jsdom，`dev.py fe` 已自动注入 `--no-experimental-webstorage` |
 | WPS | 已安装且启用宏 | JSA 宏为 WPS 专有；仅真机 E2E / UAT 需要，默认门禁（纯 CPU）不需要 |
 | `data/` | 基准夹具目录，**不入库** | 全新 clone 缺失时相关套件会判红——环境缺失，不是代码缺陷；CI 由 ci.yml 注入 |
-| 外部安全工具 | gitleaks / osv-scanner / OSV 快照不在仓里，但版本与 sha256 在 `tools/external_tools.json`；同表还钉着测试专用的参照解析器 `lxml-ref`（只进测试子进程的 `sys.path`，**不进 venv、不进产品**） | `py -3 tools/_bootstrap_external_tools.py --check / --apply` 可重建；只修参照解析器：`--apply --only lxml-ref` |
+| 外部安全工具 | gitleaks / osv-scanner / OSV 快照不在仓里，但版本与 sha256 在 `tools/external_tools.json`（**本仓当前仅在按需手跑时使用，CI 阻断的是 detect-secrets / pip-audit / bandit；`tools/bin` 空时属未自举，不得当成已执行**）；同表还钉着测试专用的参照解析器 `lxml-ref`（只进测试子进程的 `sys.path`，**不进 venv、不进产品**） | `py -3 tools/_bootstrap_external_tools.py --check / --apply` 可重建；只修参照解析器：`--apply --only lxml-ref` |
 
 **版本号现取**：`py -3 --version`、`node --version`、`git log --oneline -1`。本页刻意不抄具体版本（会漂）。
 
@@ -39,7 +39,7 @@ py -3 tools/_verify_requirements_lock.py
 运行：
 
 ```powershell
-py -3 src/app.py                        # 桌面版（WebView2 外壳）
+py -3 src/app.py                        # 传统 Tkinter 兜底界面（第 4 层；WebView2 外壳入口是 web/desktop_shell.py）
 # 兼容历史入口（shim）：py -3 src/自动添加监测数据_GUI.py
 web/backend/.venv/Scripts/python web/backend/run.py --port 8770   # 纯后端
 cd web/frontend; npm run dev            # Vite 5173，代理 /api → 8770
@@ -109,14 +109,14 @@ cd web/frontend; npm run dev            # Vite 5173，代理 /api → 8770
 | 变量 | 取值 / 默认 | 读取处 | 什么时候要设它 |
 |---|---|---|---|
 | `MONITOR_WPS_MODE` | `auto`（默认）/ `com` / `simulated` | `web/backend/app/config.py` | 想在没装 WPS 的机器上看界面与流程 ⇒ `simulated`（产物与界面均标注） |
-| `MONITOR_RANDOM_BACKEND` | `com`（默认）/ `openpyxl` | `src/monitor_tool/core/random_inject.py` | WPS 异常时的止血回退；PDF 导出仍依赖 WPS |
+| `MONITOR_RANDOM_BACKEND` | `com`（默认）/ `openpyxl` | `src/monitor_tool/core/random_inject_plan.py` | WPS 异常时的止血回退；PDF 导出仍依赖 WPS |
 | `MONITOR_P1_FORMULA_TAKEOVER` | `0`（默认关）/ `1` 打开 | `src/monitor_tool/core/p1_formula_apply.py` | P1 接管期灰度开关（两臂等价验收）；异常一律降级留痕 |
 | `MONITOR_POINT_PARAMS` | 空（默认读 exe 旁配置目录 `point_params.csv`；可设绝对路径） | `src/monitor_tool/core/point_effect.py` | 逐测点参数配置位置；不设且文件不存在 ⇒ 全部沿用表级参数；文件非法 ⇒ 开 WPS 前就拒并点名行 |
 | `MONITOR_WEATHER_TAKEOVER` | `1`（默认开，2026-11-07 起）/ `0` 关 | `web/backend/app/weather_fetch.py` | 天气数值由本工具向 Open-Meteo 取并覆盖宏写的那一行；关掉回到由宏取数。读不到站点坐标 ⇒ 不接管并说明；取不到 ⇒ 一格不写 |
-| `MONITOR_COM_OP_TIMEOUT` | `180.0` 秒 | `src/monitor_tool/wps/com_guard.py` | 单次 COM（保存/关闭/计算/导出）超时上限 |
-| `MONITOR_COM_OPEN_TIMEOUT` | `300.0` 秒 | `src/monitor_tool/wps/com_guard.py` | 打开工作簿上限（大表/网络盘） |
-| `MONITOR_COM_MACRO_TIMEOUT` | `1200.0` 秒 | `src/monitor_tool/wps/com_guard.py` | 一次宏调用上限 |
-| `MONITOR_COM_CLEANUP_TIMEOUT` | `90.0` 秒 | `src/monitor_tool/wps/com_guard.py` | 收尾探查/`Quit`；超时即放弃并如实留痕 |
+| `MONITOR_COM_OP_TIMEOUT` | `180.0` 秒 | `src/monitor_tool/wps/com_state.py` | 单次 COM（保存/关闭/计算/导出）超时上限 |
+| `MONITOR_COM_OPEN_TIMEOUT` | `300.0` 秒 | `src/monitor_tool/wps/com_state.py` | 打开工作簿上限（大表/网络盘） |
+| `MONITOR_COM_MACRO_TIMEOUT` | `1200.0` 秒 | `src/monitor_tool/wps/com_state.py` | 一次宏调用上限 |
+| `MONITOR_COM_CLEANUP_TIMEOUT` | `90.0` 秒 | `src/monitor_tool/wps/com_state.py` | 收尾探查/`Quit`；超时即放弃并如实留痕 |
 | `MONITOR_WEB_HOST` | `127.0.0.1` | `web/backend/app/config.py` | 多机联调；改非回环地址**必须**同时配 token |
 | `MONITOR_WEB_PORT` | `8770` | `web/backend/app/config.py` | 端口被占时改 |
 | `MONITOR_WEB_DATA` | 安装版走用户目录，否则 `web/backend/.data` | `web/backend/app/config.py` | 想把任务记录与产物放别处（并行实例必须分开） |
@@ -127,13 +127,14 @@ cd web/frontend; npm run dev            # Vite 5173，代理 /api → 8770
 | `MONITOR_BOOTSTRAP_DEADLINE` | 不设（不过期）；外壳签发时设 `now+60s` | 注入 `web/desktop_shell.py` ‖ 校验 `web/backend/app/__init__.py` | 引导令牌绝对到期时刻（epoch 秒）；时标读不出来 = 当作过期（fail-closed） |
 | `MONITOR_BOOTSTRAP_LOOPBACK_ONLY` | 不设；外壳签发时设 `1` | 注入 `web/desktop_shell.py` ‖ 校验 `web/backend/app/__init__.py` | `1` = 引导令牌只接受本机回环兑换 |
 | `MONITOR_TRUSTED_HOSTS` | 逗号分隔主机名（默认只信回环） | `web/backend/app/api/__init__.py` | 允许局域网另一台机器访问时显式放行 |
+| `MONITOR_READONLY` | 不设；`--allow-anonymous` 非回环启动时由 `run.py` 置 `1` | `web/backend/app/api/__init__.py` | 匿名只读演示：写操作（POST/PATCH/DELETE）一律 403 |
 | `MONITOR_DEV_CORS` | 关（默认）/ `1` 打开 | `web/backend/app/api/origin.py` | 本地前端开发（Vite 5173 / 预览 4173）跨源联调 API 时显式打开；交付形态不需要 |
 | `MONITOR_MAX_UPLOAD_MB` | `50` | `web/backend/app/config.py` | 现场要传更大原始数据时（超限入口即拒，不落盘） |
-| `MONITOR_TASK_HEARTBEAT` | `5.0` 秒 | `web/backend/app/engine.py` | 任务心跳间隔（四个 `MONITOR_TASK_*` 超时变量非正/非有限一律回落默认值） |
-| `MONITOR_TASK_IDLE_TIMEOUT` | `1800.0` 秒 | `web/backend/app/engine.py` | 无心跳即判死；机器很慢、任务被误判时调 |
-| `MONITOR_TASK_TIMEOUT_FLOOR` | `14400.0` 秒 | `web/backend/app/engine.py` | 任务级总超时下限 |
-| `MONITOR_TASK_TIMEOUT_CAP` | `86400.0` 秒 | `web/backend/app/engine.py` | 任务级总超时上限 |
-| `MONITOR_SIM_SPEED` | `1.0` | `web/backend/app/engine.py` | 沙箱模拟跑快/跑慢（诊断与自动化测试用） |
+| `MONITOR_TASK_HEARTBEAT` | `5.0` 秒 | `web/backend/app/engine_probe.py` | 任务心跳间隔（四个 `MONITOR_TASK_*` 超时变量非正/非有限一律回落默认值） |
+| `MONITOR_TASK_IDLE_TIMEOUT` | `1800.0` 秒 | `web/backend/app/engine_probe.py` | 无心跳即判死；机器很慢、任务被误判时调 |
+| `MONITOR_TASK_TIMEOUT_FLOOR` | `14400.0` 秒 | `web/backend/app/engine_probe.py` | 任务级总超时下限 |
+| `MONITOR_TASK_TIMEOUT_CAP` | `86400.0` 秒 | `web/backend/app/engine_probe.py` | 任务级总超时上限 |
+| `MONITOR_SIM_SPEED` | `1.0` | `web/backend/app/engine_sim.py` | 沙箱模拟跑快/跑慢（诊断与自动化测试用） |
 | `MONITOR_UPDATE_MANIFEST_URL` | 空 = 自动更新关闭 | `web/backend/app/updates.py` | 启用更新检查：指向 HTTPS 版本清单（见 §9） |
 | `MONITOR_UPDATE_HOSTS` | 空 | `web/backend/app/updates.py` | 安装包放 CDN 时的主机白名单（不登记就下不动） |
 | `MONITOR_UPDATE_SIGNER_THUMBPRINT` | 空 ⇒ 只能检查，下载与安装禁用 | `web/backend/app/updates.py` | 本地钉住的可信签名指纹（不能拿清单自证，fail-closed） |
@@ -190,6 +191,7 @@ cd web/frontend; npm run dev            # Vite 5173，代理 /api → 8770
 - **出包后**：`dist/` 顶层只允许「交付 exe + 当版安装器」；历史安装器自动归档 `dist/archive/`；归档清理口径单源 `tools/_plan_archive_cleanup.py::KEEP_DIST/KEEP_RELEASE/KEEP_LOGS_DAYS`（`dist/archive` 留 5 版 · `release/archive` 留 3 版 · `logs/` 不删 · **`data/` 永不碰**）。
 - **Defender 排除**是构建期临时手段：`一键添加Defender排除.bat`（1=添加 2=移除 3=查看），构建完成后建议撤除；目录级排除本身是供应链风险。
 - **模板体检要进发版清单**：`py -3 tools/_verify_template_health.py` 检「幻影 UsedRange」（只能手跑，需 WPS + 用户模板）。
+- **发版前手动 UAT 回归清单**：UAT-A/B/D、产品能力 C1–C11、`_fe_flow_e2e`、`_visual_regression`、`_uat_keyboard`、备份恢复演练的命令/口径/联动规则见 [TESTING.md](TESTING.md) §7.1。
 
 ## 9. 自动更新（配置与运维）
 

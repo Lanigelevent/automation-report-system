@@ -9,6 +9,7 @@ import contextlib
 import json
 import os
 import shutil
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +30,8 @@ def atomic_write_json(path: Path, data: Any, *, force: bool = False) -> None:
     ``force=True`` 用于终态/清空/恢复等不可丢转换（fsync 后再替换）；常规更新不
     fsync —— 桌面工具每次写都 fsync 会拿 SSD 寿命与延迟换极低概率掉电保护。
     """
-    tmp = path.with_suffix(".tmp")
+    # DEV-08：唯一临时名（旧实现固定 .tmp ⇒ 同路径并发写会互相截断/覆盖）
+    tmp = path.with_name("%s.%d.%s.tmp" % (path.name, os.getpid(), uuid.uuid4().hex[:8]))
     try:
         with tmp.open("w", encoding="utf-8") as f:  # mimosa-ignore path-traversal tmp 由 path（任务实例自身的数据文件）派生，非用户输入
             f.write(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False))

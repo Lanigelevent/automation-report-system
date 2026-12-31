@@ -27,9 +27,11 @@ from pathlib import Path
 import pytest
 
 _ROOT = Path(__file__).resolve().parents[1]
-_ENGINE = _ROOT / "web" / "backend" / "app" / "engine.py"
+# 2026-12-30 TaskRuntime 拆分：Web 侧 COM 执行编排（委派 run_core）搬到 engine_com.py
+# 的 ComRuntimeMixin；engine.py 只留生命周期/事件/心跳编排，不再直接 import run_core。
+_ENGINE = _ROOT / "web" / "backend" / "app" / "engine_com.py"
 _APPWIN = _ROOT / "src" / "monitor_tool" / "app_window.py"
-_RUNCORE = _ROOT / "src" / "monitor_tool" / "core" / "run_core.py"
+_RUNCORE = _ROOT / "src" / "monitor_tool" / "core" / "run_core_context.py"
 _SHELL = _ROOT / "web" / "desktop_shell.py"
 
 _ORCHESTRATORS = (_ENGINE, _APPWIN)

@@ -160,6 +160,25 @@ def probe_netguard() -> dict[str, bool]:
                                      and plain == "http://127.0.0.1/dir/pkg.exe")
     except Exception:                            # noqa: BLE001
         res["iriToUriEscape"] = False
+    # perHopRedirectCheck（SEC-09 同步）：行为实测逐跳校验（不发网络）——越界主机 + https→http 降级
+    try:
+        import urllib.request as _ur
+        h = ng._GuardedRedirect(tuple(_PROBE_HOST_ALLOW))
+        bad_host = False
+        try:
+            h.redirect_request(_ur.Request("http://127.0.0.1:1/x"), None, 302, "Found", {},
+                               "http://evil.example.invalid/x")
+        except ValueError as exc:
+            bad_host = "不在白名单" in str(exc)
+        downgrade = False
+        try:
+            h.redirect_request(_ur.Request("https://127.0.0.1:1/x"), None, 302, "Found", {},
+                               "http://127.0.0.1:1/y")
+        except ValueError as exc:
+            downgrade = "降级" in str(exc)
+        res["perHopRedirectCheck"] = bool(bad_host and downgrade)
+    except Exception:                            # noqa: BLE001
+        res["perHopRedirectCheck"] = False
     return res
 
 
@@ -206,6 +225,12 @@ def check(hits: dict[str, int], policy: dict, probed: dict[str, bool]) -> list[s
         for k in ("perHopRedirectCheck", "privateNetworkRangeBlock", "dnsRebindingGuard"):
             if k not in impl:
                 problems.append("network.implemented 缺 %s ⇒ 做没做都要**点名**，缺项就是漂移面" % k)
+                continue
+            if k in probed:
+                # 有行为实测的能力（perHopRedirectCheck）：声明 ⇄ 实测必须一致（真做也如实登记）
+                if impl.get(k) is not probed.get(k):
+                    problems.append("network.implemented.%s 声明 %r，实测 %r ⇒ 两处必须一致"
+                                    % (k, impl.get(k), probed.get(k)))
             elif impl[k] is True:
                 problems.append("network.implemented.%s 写 true，但出口层没有对应实现 ⇒ 假声明" % k)
                 continue
@@ -273,6 +298,17 @@ def run_selftest() -> int:
     cases.append(("声明 iriToUriEscape=true 而实测 false → 必须判红", True,
                   check(clean_hits, pol(), {"schemeHostWhitelist": True,
                                             "iriToUriEscape": False})))
+    # §554 · SEC-09：perHopRedirectCheck 已有行为实测 ⇒ 声明 true+实测 true 必须判绿；不一致判红
+    probed_hop = {**probed, "perHopRedirectCheck": True}
+    cases.append(("perHopRedirectCheck 声明 true 且实测 true → 必须判绿（实现已存在）", False,
+                  check(clean_hits, pol(implemented={"schemeHostWhitelist": True,
+                                                     "iriToUriEscape": True,
+                                                     "perHopRedirectCheck": True,
+                                                     "privateNetworkRangeBlock": False,
+                                                     "dnsRebindingGuard": False}),
+                        probed_hop)))
+    cases.append(("perHopRedirectCheck 声明 false 而实测 true → 必须判红（声明落后于实现）", True,
+                  check(clean_hits, pol(), probed_hop)))
 
     bad = 0
     for name, want_red, got in cases:

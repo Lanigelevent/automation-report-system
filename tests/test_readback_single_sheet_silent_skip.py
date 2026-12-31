@@ -174,3 +174,38 @@ if __name__ == "__main__":
     import pytest
 
     sys.exit(pytest.main([os.path.abspath(__file__), "-q"]))
+
+# --------------------------------------------------------------------------- #
+# §554 · QA-05 变异基线补登：readback_advance 的判据补齐
+# --------------------------------------------------------------------------- #
+def test_find_not_advanced_requires_both_inputs():
+    """pre_last_dates 或 expected_last_date 任一缺失 ⇒ 返回 []（不得误判未推进）。"""
+    from monitor_tool.core.readback_advance import find_not_advanced
+
+    class _S:
+        name = "表1"
+        last_date = "2026-10-01"
+        pre_last_date = None
+
+    assert find_not_advanced([_S()], None, "2026-10-02") == []
+    assert find_not_advanced([_S()], {"表1": "2026-10-02"}, None) == []
+
+
+def test_describe_not_advanced_matches_record_by_name_and_prints_pre_now():
+    """文案必须按表名精确匹配记录，并打印运行前/落盘后两个日期（缺记录不崩）。"""
+    from types import SimpleNamespace
+
+    from monitor_tool.core.readback_advance import describe_not_advanced
+
+    rep = SimpleNamespace(
+        not_advanced=["表2"],
+        sheets=[
+            SimpleNamespace(name="表1", pre_last_date="2026-09-01", last_date="2026-10-01"),
+            SimpleNamespace(name="表2", pre_last_date="2026-10-01", last_date="2026-10-01"),
+        ],
+    )
+    lines = describe_not_advanced(rep)
+    assert len(lines) == 1 and "表2" in lines[0]
+    assert "运行前末次 2026-10-01" in lines[0] and "落盘后仍是 2026-10-01" in lines[0]
+    rep2 = SimpleNamespace(not_advanced=["表X"], sheets=[])
+    assert "表X" in describe_not_advanced(rep2)[0]

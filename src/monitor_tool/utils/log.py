@@ -328,6 +328,19 @@ def log_context(**fields: object):
 # 现场只能看到"程序没了"。faulthandler 捕获的正是 Python 无法 try/except 的那类信号。
 _CRASH_FH = None
 
+#: 崩溃转储保留份数上限（OPS-11：logs/crash-<pid>.log 每次崩溃一份，防无限增长）
+CRASH_DUMP_KEEP = 20
+
+
+def _prune_crash_dumps(keep: int = CRASH_DUMP_KEEP) -> None:
+    """只保留最近 `keep` 份 crash-*.log（按 mtime 倒序；失败交给外层 try 兜底）。"""
+    d = os.path.join(_LOG_BASE, "logs")
+    files = [os.path.join(d, n) for n in os.listdir(d)
+             if n.startswith("crash-") and n.endswith(".log")]
+    files.sort(key=os.path.getmtime, reverse=True)
+    for old in files[keep:]:
+        os.remove(old)
+
 
 def enable_crash_dump(note: str = "") -> str | None:
     """开启 faulthandler，致命信号栈落到 ``logs/crash-<pid>.log``；返回路径（失败返回 None）。
@@ -342,6 +355,7 @@ def enable_crash_dump(note: str = "") -> str | None:
     try:
         d = os.path.join(_LOG_BASE, "logs")
         os.makedirs(d, exist_ok=True)
+        _prune_crash_dumps()
         p = os.path.join(d, "crash-%d.log" % os.getpid())
         fh = open(p, "a", encoding="utf-8", buffering=1)
         if note:

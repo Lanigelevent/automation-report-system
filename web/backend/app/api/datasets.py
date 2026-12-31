@@ -162,6 +162,11 @@ def _upload_project_id(ctx) -> str | None:
     return project_id
 
 
+_WIN_RESERVED_NAMES = ({"CON", "PRN", "AUX", "NUL"}
+                       | {"COM%d" % i for i in range(1, 10)}
+                       | {"LPT%d" % i for i in range(1, 10)})
+
+
 def _upload_intake(f) -> tuple[str, str | None, dict | None]:
     """扩展名 / 文件名清洗 / 大小前置检查。返回 ``(原始文件名, 落盘名, skip 记录)``。
 
@@ -183,6 +188,11 @@ def _upload_intake(f) -> tuple[str, str | None, dict | None]:
     if ext not in config.ALLOWED_EXT:
         return raw, None, {"name": raw, "reason": "不支持的扩展名 %s" % (ext or "（无）")}
     safe = re.sub(r"[^\w\u4e00-\u9fff.\-]+", "_", os.path.basename(raw))
+    # SEC-12：Windows 保留设备名（CON/NUL/COM1…）不能作普通文件名（落盘/删除会异常）
+    if os.path.splitext(safe)[0].upper() in _WIN_RESERVED_NAMES:
+        return raw, None, {"name": raw,
+                           "reason": "文件名使用了 Windows 保留设备名（%s），请改名后重传"
+                                     % os.path.splitext(safe)[0].upper()}
     f.seek(0, 2)
     upfront_mb = f.tell() / 1024 / 1024
     f.seek(0)

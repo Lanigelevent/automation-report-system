@@ -91,6 +91,8 @@ py -3 tests/run_all_tests.py --with-e2e --with-pack --with-web
 | 改 UI 颜色/字体 token | 只改 `ui/theme.py`（唯一源） | `test_token_single_source` 判红 |
 | 改版本号 | 只改 `utils/version.py`（发版前**先提交 bump 再构建**） | 三源漂移；`_verify_dist_freshness` 判红（A10） |
 | 改 `web/frontend/**` 源码 | `npx tsc --noEmit && npm run build`（产物落 `web/backend/app/static`，不入库；node 不在 PATH 时用便携版并先加 PATH） | exe 里的界面仍是旧代码 |
+| 改 UI 文案/入口/路由/首启引导 | 同批更新 `tools/_fe_flow_e2e.py` 的 J4 锚点登记、`tools/_uat_keyboard.py` 探针、必要时 `_visual_regression.py --update --reason`；跑 TESTING §7.1 的三把 | 判据与真实界面脱节（2026-12-29 实测：iOS 改版后 fe_flow 10 项、keyboard 2 项假红） |
+| 新增 local 守卫无 `--selftest` | 在 `tools/_guards.toml` 该条写 `selftest_waiver`（≥24 字理由：A 类需真机/产物、B 类脚本本体即注入实证） | `_verify_ci_static_guard_coverage` 判据 ⑦ 判红 |
 | 新增/修改全局快捷键 | 只改 `lib/shortcuts.ts` 登记表 + `App.tsx` 的 `Record<ShortcutId,…>`；跑 `shortcuts.test.tsx` / `ShortcutMap.test.tsx` / `_uat_keyboard.py` | 漏绑 tsc 红；地图与绑定漂移；单键快捷键误抢输入框 |
 | 改导入页「自由填写/按步骤」两模式 | 两者共用同一 `handleFiles`/`runValidate`/生成回调（向导只做编排）；跑 `ImportWizard.test.tsx` / `ImportData.test.tsx` / `_uat_keyboard.py`（K11） | 两套口径漂移；向导静默放过未校验批次 |
 | 改桌面日志输出 | 用 `from monitor_tool.utils.applog import app_logger`（stdlib logging；勿直接 `print`）；处理器动态取当前 stdout/stderr，不得把 `sys.stdout` 缓存在 handler 里；需 stderr 时 `extra={"stream":"stderr"}`；跑 `test_logging_bridge.py` / `test_log_redirect.py` / `test_log_sanitize_rotate.py` | 桌面 GUI 队列/时间戳丢失、Web SSE 看不到日志、同一条重复落盘或测试捕获失效 |

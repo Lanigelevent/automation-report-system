@@ -367,6 +367,10 @@ def test_run_params_modes_and_macro():
     assert coerce_recalc_mode("minimal") == "minimal", "recalcMode minimal 合法"
     assert coerce_macro("   ") == MACRO_DEFAULT, "macro 空白回落默认宏"
     assert coerce_macro("  MF_X  ") == "MF_X", "macro 正常值只去空白"
+    assert coerce_macro("一键合并执行") == "一键合并执行", "中文零参入口名合法"
+    # SEC-11：含空白/引号/标点的宏名一律回落默认（不得把任意字符串交给 app.Run）
+    for bad in ("bad name", 'x"y', "a;b", "a.b", "a\nb"):
+        assert coerce_macro(bad) == MACRO_DEFAULT, bad
 
 def test_run_params_seed_boundaries():
     """种子域 ``[0, 2^31-1]``：**两个端点都合法**（0 = 保持真随机，不是"非法回落"）。

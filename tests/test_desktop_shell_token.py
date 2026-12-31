@@ -327,6 +327,33 @@ def test_edge_command_line_carries_no_long_lived_token(shell, monkeypatch, tmp_p
     assert " " not in url, url
 
 
+def test_edge_process_env_strips_monitor_tokens(shell, monkeypatch, tmp_path):
+    """SEC-04：Popen 默认继承整份 env ⇒ 必须显式剥离本地 API 令牌。"""
+    seen = {}
+
+    class _Proc:
+        def wait(self):
+            return 0
+
+    def _fake_popen(argv, *a, **k):
+        seen["env"] = k.get("env")
+        return _Proc()
+
+    monkeypatch.setattr(shell.subprocess, "Popen", _fake_popen)
+    monkeypatch.setattr(shell, "find_edge",
+                        lambda: r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
+    monkeypatch.setattr(shell, "storage_dir", lambda: str(tmp_path))
+    monkeypatch.setenv("MONITOR_API_TOKEN", "LONG_LIVED_TOKEN")
+    monkeypatch.setenv("MONITOR_BOOTSTRAP_TOKEN", "BOOTSTRAP_ONE")
+    monkeypatch.setenv("KEEP_ME", "1")
+    shell.run_edge("http://127.0.0.1:8770", _Args(), token="LONG_LIVED_TOKEN",
+                   bootstrap="BOOTSTRAP_ONE")
+    env = seen["env"]
+    assert env is not None, "必须显式传 env（默认继承会把两个令牌泄给浏览器进程）"
+    assert "MONITOR_API_TOKEN" not in env and "MONITOR_BOOTSTRAP_TOKEN" not in env
+    assert env.get("KEEP_ME") == "1", "只剥离令牌，其余环境应保留"
+
+
 # --------------------------------------------------------------------------- #
 # ⑥ WP-07 拆分前置：main() 的分支覆盖（A-37 · WP-07，2026-12-28）
 #
@@ -527,3 +554,24 @@ if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q", "--no-header",
                                   "-p", "no:cacheprovider"]))
 
+
+
+def test_finalize_clean_exit_crash_dump_truncates_only_on_clean_exit(shell, monkeypatch, tmp_path):
+    """正常退出后退出期 CLR/COM 噪音转储被截回首行备注；异常退出不碰真实转储。"""
+    ds = shell
+
+    path = tmp_path / "crash-123.log"
+    header = "# WebView 外壳启动（2026-12-30 01:00:00）\n"
+    dump = header + "Windows fatal exception: code 0x80010108\nThread 0x1 ...\n"
+    path.write_text(dump, encoding="utf-8")
+    monkeypatch.setattr(ds, "_SHELL_CRASH_DUMP_PATH", str(path))
+    monkeypatch.setattr(ds, "_SHELL_CLEAN_EXIT", False)
+    ds._finalize_clean_exit_crash_dump()
+    assert path.read_text(encoding="utf-8") == dump, "非正常退出不得截断真实崩溃转储"
+
+    ds._mark_clean_exit()
+    ds._finalize_clean_exit_crash_dump()
+    assert path.read_text(encoding="utf-8") == header, "正常退出只留首行启动备注（占位不算崩溃）"
+
+    monkeypatch.setattr(ds, "_SHELL_CRASH_DUMP_PATH", str(tmp_path / "missing.log"))
+    ds._finalize_clean_exit_crash_dump()      # 文件不存在不得抛

@@ -3,20 +3,20 @@ from __future__ import annotations
 
 import contextlib
 import os
-from typing import Any
 
 from flask import request
 
 from monitor_tool.core import module_autofill
 
 from .. import config, pathguard, tplconfig, tplops
-from ..matrix_preview import (
-    _matrix_data_rows,
-    _rows_to_points,
-    _scan_matrix_window_impl,
-)
+from ..template_preview import _scan_preview_window as _scan_preview_window
 from .blueprint import bp
-from .common import _ctx, _err, _json_body, _mask_paths, _ok, _threshold_mm, _tpl_or_404
+from .common import _ctx, _err, _json_body, _mask_paths, _ok, _tpl_or_404
+
+# 2026-12-31 A4j：矩阵预览解析/扫描/载荷抽到 template_matrix.py（显式再导出）
+from .template_matrix import _matrix_preview_payload as _matrix_preview_payload
+from .template_matrix import _parse_matrix_header as _parse_matrix_header
+from .template_matrix import _scan_matrix_window as _scan_matrix_window
 
 
 # --------------------------------------------------------------------------- #
@@ -366,177 +366,6 @@ def save_template_config(template_id: str):
 # 拆为「扫描」与「matrix 载荷」两个可独立理解的模块级函数，路由只剩参数解析与分派。
 # 行为零变更（既有 data-preview 契约用例全绿为判据）。
 # --------------------------------------------------------------------------- #
-def _scan_preview_window(ws: Any, start: int, rows_wanted: int,
-                         max_scan: int = 50000,
-                         tail_mode: bool | None = None) -> dict[str, Any]:
-    """窗口化扫描工作表。
-
-    【P2-b 修复 2026-10-11】区分「尾部视图」与「前向分页」两种窗口语义，并补齐
-    分页定位字段。
-
-    缺陷形态：原实现对窗口内非空行一律做 deque 弹出（``kept.pop(0)``），永远返回
-    窗口的**最后** N 行。对默认视图（"最近怎么样"）是对的，但对分页是**结构性不可
-    翻页**：窗口尾部锚定在窗口末端，调用方无论把 start 改成多少，返回的都是同一批
-    尾部行。朴素分页方（``start += rows``）会静默跳过每页前 N 行，而响应里没有任何
-    字段能让他发现（无 totalRows / nextStart / hasMore）。
-
-    修复口径（**默认行为逐字节不变**）：
-      · ``tail_mode=True``（**未传** ``start`` 参数时的既有默认）：返回窗口末尾
-        N 行 —— 产品口径「最新追加的日期列在表尾，客户关心的是最近怎么样」，一字未改。
-      · ``tail_mode=False``（**显式传了** ``start``，含 ``start=0``）：返回从该行起
-        的**前** N 行，并给出 ``nextStart``/``hasMore``/``firstRow``/``lastRow``，
-        使「自顶向下逐页取全表」不重不漏。
-
-    ⚠ 为何用"参数是否出现"而非 start 值来分派：若把 tail 语义绑在 ``start == 0``
-    上，调用方就**永远无法从第 0 行开始前向翻页**（第 0 行只能走 tail 分支），
-    全表分页从第一页起就是残缺的。改成"缺省 ⇒ 尾部、显式 ⇒ 前向"后，两种需求
-    互不干扰，且缺省路径与历史逐字节一致。
-
-    另：``iter_rows(min_row=start+1)`` 让 start **真正减少扫描量**（原实现只是
-    ``continue`` 跳过，仍从第 1 行迭代，``?start=999999`` 要解析整张表）。
-    """
-    if tail_mode is None:
-        tail_mode = (start == 0)
-    grid: list[list[str]] = []          # 窗口内全部非空行（matrix 模式需要）
-    kept: list[list[str]] = []          # 展示行
-    header_row: list[str] = []
-    header_idx = 0
-    scanned = 0
-    truncated = False
-    first_kept_row = 0                  # 返回块的首行（1 起始绝对行号），0 = 未命中
-    last_kept_row = 0
-    has_more = False                    # 前向模式下"还有未返回的非空行"
-    for i, row in enumerate(ws.iter_rows(min_row=start + 1, values_only=True)):
-        if i >= max_scan:
-            truncated = True
-            break
-        abs_row = start + i + 1          # 1 起始的绝对行号
-        cells = ["" if c is None else str(c).strip() for c in row]
-        scanned += 1
-        if i < 10 and sum(1 for c in cells if c) > sum(1 for c in header_row if c):
-            header_row, header_idx = cells, abs_row
-        if any(cells):
-            grid.append(cells)
-            if tail_mode:
-                kept.append(cells)
-                if not first_kept_row:
-                    first_kept_row = abs_row
-                if len(kept) > rows_wanted:
-                    kept.pop(0)
-                    first_kept_row += 1
-                # 尾部视图：最后一次 append 即为表尾，last_kept_row 取最新
-                last_kept_row = abs_row
-            elif len(kept) < rows_wanted:
-                if not first_kept_row:
-                    first_kept_row = abs_row
-                kept.append(cells)
-                last_kept_row = abs_row   # 只记**真正进入返回块**的行
-            else:
-                # 展示行已填满，又遇到一行非空 ⇒ 后面还有数据
-                has_more = True
-                # ⚠ 此处**不能**更新 last_kept_row：它必须停在返回块的最后一行，
-                #   否则 nextStart 会跳到"已扫描到的最后一行"，整段未返回的行被吞掉。
-    if truncated:
-        has_more = True
-    return {
-        "grid": grid, "kept": kept, "headerRow": header_row,
-        "headerIdx": header_idx,
-        "scannedRows": scanned, "windowRows": scanned, "truncated": truncated,
-        "firstRow": first_kept_row, "lastRow": last_kept_row,
-        # 前向分页的续取起点 = **最后一条已返回的行**（1 起始）转成 0 起始游标：
-        # 下一轮 start=last_kept_row ⇒ min_row=last_kept_row+1，恰好接在返回块之后，
-        # 不重不漏。（用 start+scanned 会跳过一整段未返回的行。）
-        # 尾部视图没有"下一页"可言（返回的已是表尾），nextStart 如实给 None，
-        # 而不是给一个会让调用方"以为能翻页"的值。
-        "nextStart": (None if tail_mode
-                      else (last_kept_row if last_kept_row else start + scanned)),
-        "hasMore": has_more,
-        "tailMode": tail_mode,
-    }
-
-
-def _parse_matrix_header(header_row: list[str]) -> tuple[dict[int, str], Any, Any, list[str]]:
-    """矩阵表头 → ``(日期列, 测点列, 初始列, 被忽略的表头)``。
-
-    识别顺序有讲究：**先认「测点/编号/点号」与「初始」，再认日期**——
-    否则名为「测点编号 2020-08-01」这类表头会被抢先当成日期列。
-    非法日历日期（如 2020-02-30）与认不出的表头一律进 ``ignored``：
-    静默丢弃会让用户以为数据丢了（它会被 JS 的 Date 静默进位成 3 月，必须拒绝）。
-    """
-    import datetime as _dt
-
-    from monitor_tool.core.constants import _DATE_RE
-
-    date_cols: dict[int, str] = {}      # 列号 → ISO 日期
-    ignored: list[str] = []
-    point_col = None
-    initial_col = None
-    for ci, h in enumerate(header_row):
-        if not h:
-            continue
-        if point_col is None and any(x in h for x in ("测点", "编号", "点号")):
-            point_col = ci
-            continue
-        if initial_col is None and "初始" in h:
-            initial_col = ci
-            continue
-        m = _DATE_RE.search(h)
-        if m:
-            y, mo, d = m.group(1), m.group(2), m.group(3)
-            try:
-                _dt.date(int(y), int(mo), int(d))
-                date_cols[ci] = f"{int(y):04d}-{int(mo):02d}-{int(d):02d}"
-            except ValueError:
-                ignored.append(h)
-        else:
-            ignored.append(h)
-    return date_cols, point_col, initial_col, ignored
-
-
-def _scan_matrix_window(ws: Any, start: int, max_scan: int = 50000) -> dict[str, Any]:
-    """matrix 模式有界流式扫描入口（表头解析器由本模块注入，保持既有签名）。"""
-    return _scan_matrix_window_impl(ws, start, _parse_matrix_header, max_scan)
-
-
-def _matrix_preview_payload(ctx: Any, sheet: str, start: int,
-                           scan: dict[str, Any]) -> Any:
-    """matrix 模式（历史曲线数据源，P3-13 Phase 2）载荷组装（T4 抽取）。
-
-    判定链：表头识别日期列/测点列/初始列 → 校验可绘制性（400 如实拒绝）→
-    按测点去重逐行取值。返回 _ok/_err 结构（与路由层同口径）。
-
-    【2026-10-17 M2 拆分】原为 cc34 / 82 行的单块。拆出
-    ``_parse_matrix_header`` / ``_matrix_data_rows`` / ``_rows_to_points`` 三个纯函数，
-    本函数只留「判定链 + 组装」。**行为零变更**，由
-    ``web/backend/tests/test_matrix_preview.py``（10 条，含 5 条 400 拒绝路径与
-    3 条静默丢弃规则）在拆分前后逐条守住。
-    """
-    header_row = scan["headerRow"]
-    date_cols, point_col, initial_col, ignored = _parse_matrix_header(header_row)
-    if not date_cols:
-        return _err("该表未识别到日期列（表头需含 YYYY-MM-DD 等日期），不适合曲线视图", 400)
-    if point_col is None:
-        return _err("该表未识别到「测点/编号」列，无法按测点画曲线", 400)
-    data_rows = _matrix_data_rows(scan["grid"], header_row, point_col)
-    row_count = int(scan.get("dataRowCount", len(data_rows)))
-    if row_count <= 0:
-        return _err("该表没有可绘制的数据行", 400)
-    if row_count > 400:
-        return _err(f"该表数据行数 {row_count} 超过曲线视图上限 400 行"
-                    "（疑似测斜类深度结构），请使用表格视图", 400)
-    dates = sorted(set(date_cols.values()))
-    col_of_date: dict[str, int] = {}
-    for ci, iso in date_cols.items():
-        col_of_date.setdefault(iso, ci)   # 同日期多列取先出现的
-    return _ok({
-        "sheet": sheet, "mode": "matrix", "start": start, "dates": dates,
-        "points": _rows_to_points(data_rows, point_col, col_of_date, initial_col),
-        "thresholdMm": _threshold_mm(ctx["store"]),
-        "ignoredColumns": ignored,
-        "scannedRows": scan["scannedRows"], "windowRows": scan["windowRows"],
-        "truncated": scan["truncated"],
-    })
-
 @bp.get("/templates/<template_id>/data-preview")
 def template_data_preview(template_id: str):
     """只读浏览模板监测表的**尾部数据**（最近追加的列在表尾）。
@@ -583,6 +412,9 @@ def template_data_preview(template_id: str):
 
     import openpyxl
     try:
+        # SEC-07：与上传件/台账同口径，载入前先过 zip 规模闸（防解压炸弹）
+        from ..xlsx_limits import check_zip_limits  # ADR-3-lazy: 预览模板时过 zip 规模闸（SEC-07）
+        check_zip_limits(path)
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     except Exception as exc:
         return _err(f"模板无法打开：{_mask_paths(str(exc))}", 400)

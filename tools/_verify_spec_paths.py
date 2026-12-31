@@ -386,6 +386,60 @@ def check_spec(spec_name, is_delivered):
         ok("%s spec 引用的仓库内路径均存在（datas 源/runtime_hooks/icon）" % label)
 
 
+def selftest():
+    """判别力自检（合成 spec，零副作用）：解析/路径还原/顺序判据都要能分对错。"""
+    import tempfile
+
+    spec_text = (
+        "a = Analysis(\n"
+        "    ['web/desktop_shell.py'],\n"
+        "    pathex=[os.path.join(ROOT, 'web', 'backend'), os.path.join(ROOT, 'src')],\n"
+        "    hiddenimports=['openpyxl'],\n"
+        ")\n"
+    )
+    bad = 0
+    with tempfile.TemporaryDirectory() as td:
+        sp = os.path.join(td, "t.spec")
+        with open(sp, "w", encoding="utf-8") as fh:
+            fh.write(spec_text)
+        tree = _parse_spec(sp)
+        exprs = _pathex_exprs(tree)
+        c1 = (len(exprs) == 2 and _resolve_repo_expr(sp, exprs[0])
+              == os.path.normpath(os.path.join(ROOT, "web", "backend"))
+              and _resolve_repo_expr(sp, exprs[1])
+              == os.path.normpath(os.path.join(ROOT, "src")))
+        print("  [%s] pathex 两表达式还原到仓库绝对路径" % ("OK" if c1 else "FAIL"))
+        bad += 0 if c1 else 1
+
+        c2 = (_str_literals(tree, "hiddenimports") == ["openpyxl"]
+              and _entry_exprs(tree) == ["'web/desktop_shell.py'"]
+              and _join_args("_os.path.join(ROOT, 'web', 'backend')")[1]
+              == ["web", "backend"]
+              and _join_args("ROOT")[0] is None)
+        print("  [%s] hiddenimports / 入口 / join 参数解析正确" % ("OK" if c2 else "FAIL"))
+        bad += 0 if c2 else 1
+
+        # 顺序判据：正常表达式 web/backend 在前；交换后 src 在前 ⇒ 守卫的顺序检查能区分
+        dirs_good = [_resolve_repo_expr(sp, e) for e in exprs]
+        i_be = next((i for i, d in enumerate(dirs_good)
+                     if d and d.endswith(os.path.join("web", "backend"))), None)
+        i_src = next((i for i, d in enumerate(dirs_good)
+                      if d and d.endswith("src")), None)
+        c3 = (i_be is not None and i_src is not None and i_be < i_src)
+        swapped = list(reversed(exprs))
+        dirs_bad = [_resolve_repo_expr(sp, e) for e in swapped]
+        i_be2 = next((i for i, d in enumerate(dirs_bad)
+                      if d and d.endswith(os.path.join("web", "backend"))), None)
+        i_src2 = next((i for i, d in enumerate(dirs_bad)
+                       if d and d.endswith("src")), None)
+        c4 = (i_be2 is not None and i_src2 is not None and i_be2 > i_src2)
+        print("  [%s] pathex 顺序判据能区分正常/反序" % ("OK" if (c3 and c4) else "FAIL"))
+        bad += 0 if (c3 and c4) else 1
+
+    print("[SELFTEST] %d/3 格合预期" % (3 - bad))
+    return 0 if bad == 0 else 2
+
+
 def main():
     print("===== verify_spec_paths（J1 · 打包配置静态门禁）=====")
     if not os.path.isdir(PACKAGING):
@@ -404,4 +458,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if "--selftest" in sys.argv:
+        sys.exit(selftest())
     sys.exit(main())

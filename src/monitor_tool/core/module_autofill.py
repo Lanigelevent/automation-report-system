@@ -38,15 +38,44 @@
 """
 from __future__ import annotations
 
-import html
 import os
 import re
 from typing import Any, Iterable
 
+from monitor_tool.core.autofill_xml import _add_sheet as _add_sheet
+from monitor_tool.core.autofill_xml import _append_rows as _append_rows
+from monitor_tool.core.autofill_xml import _build_sheet_xml as _build_sheet_xml
+
+# 2026-12-31 A4f：XML 写回/改名 helper 抽到 autofill_xml.py（纯搬移，显式再导出）
+from monitor_tool.core.autofill_xml import _cell_inline as _cell_inline
+from monitor_tool.core.autofill_xml import _extlink_target_basename as _extlink_target_basename
+from monitor_tool.core.autofill_xml import _rename_daily_refs as _rename_daily_refs
+from monitor_tool.core.autofill_xml import _rename_sheet as _rename_sheet
+from monitor_tool.core.autofill_xml import _set_cell_formula as _set_cell_formula
+from monitor_tool.core.autofill_xml import _update_dimension as _update_dimension
+
 # 列号→列字母：收敛到 `core/column_ref.py`（单一事实源，本模块只转发）。
 # ⚠ 既有实现对本模块的输入恒 ≥1（行列都来自 ``enumerate(..., start=1)`` 与
 #   ``ncols = max(..., default=1) or 1`` 兜底）⇒ 单源里「<1 抛错」那一支不会被触发。
-from monitor_tool.core.column_ref import col_letter as _col_letter
+from monitor_tool.core.weather_sheet_probe import _CONFIG_PROBE_KEYS as _CONFIG_PROBE_KEYS
+from monitor_tool.core.weather_sheet_probe import _WEATHER_KEYWORDS as _WEATHER_KEYWORDS
+
+# A4b：内容指纹识别/XML 读取 helper 抽到 weather_sheet_probe.py（纯搬移，再导出保测试入口）
+from monitor_tool.core.weather_sheet_probe import (
+    _classify_sheets,
+    _has_weather_config,
+    _row_texts,
+    _sheet_names,
+    _sheet_path_by_name,
+    _weak_weather_candidates,
+)
+from monitor_tool.core.weather_sheet_probe import _first_row_texts as _first_row_texts
+from monitor_tool.core.weather_sheet_probe import _is_cache_sheet as _is_cache_sheet
+from monitor_tool.core.weather_sheet_probe import _is_config_sheet as _is_config_sheet
+from monitor_tool.core.weather_sheet_probe import _is_geo_sheet as _is_geo_sheet
+from monitor_tool.core.weather_sheet_probe import _is_weather_sheet as _is_weather_sheet
+from monitor_tool.core.weather_sheet_probe import _shared_strings as _shared_strings
+from monitor_tool.core.weather_sheet_probe import _unescape as _unescape
 
 # A-16①：整包读写 + **解压前大小闸**下沉到 `zip_entries`（受管模块只留调用；结构拆分）
 from monitor_tool.core.zip_entries import read_entries as _read_entries
@@ -72,9 +101,6 @@ WEATHER_COL_FOR_TAG = {"气温": "D", "天气": "C", "风速": "E"}
 
 #: 日报表天气区：标签格 → 值格（用户模板与生产日报表同版式）
 DAILY_WEATHER_CELLS = (("B7", "C7", "气温"), ("B8", "C8", "天气"), ("B9", "C9", "风速"))
-
-#: 天气表识别关键词（与宏侧 ``MF_IsAuxSheet`` 同口径：行1 表头命中 ≥2 个）
-_WEATHER_KEYWORDS = ("天气", "气温", "城市", "降水量", "风速", "日照")
 
 #: 天气地点的**缺省值**（2026-10-23 用户明确要求：测试统一用南京）。
 #:
@@ -128,199 +154,6 @@ WEATHER_CONFIG_ROWS: tuple[tuple[str, str, str], ...] = (
     ("MAX_RETRY", "2", "最大重试次数"),
     ("CLEAR_MODE", "contents", "清空模式（contents/full）"),
 )
-
-#: 判定「配置表里已经有天气配置块」的键（取几个代表即可）
-_CONFIG_PROBE_KEYS = ("ENABLE_OPENMETEO", "COL_CITY", "API_PRIORITY")
-
-_SHEET_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-_WB_REL_TYPE = ("http://schemas.openxmlformats.org/officeDocument/2006/"
-                "relationships/worksheet")
-_CT_SHEET = ("application/vnd.openxmlformats-officedocument.spreadsheetml."
-              "worksheet+xml")
-
-
-def _sheet_names(blobs: dict[str, bytes]) -> list[str]:
-    xml = blobs.get("xl/workbook.xml", b"").decode("utf-8", "replace")
-    return re.findall(r'<sheet\b[^>]*\bname="([^"]*)"', xml)
-
-
-def _sheet_path_by_name(blobs: dict[str, bytes], name: str) -> str | None:
-    """表名 → 包内部件路径（读 workbook.xml + workbook.xml.rels）。"""
-    wxml = blobs.get("xl/workbook.xml", b"").decode("utf-8", "replace")
-    rxml = blobs.get("xl/_rels/workbook.xml.rels", b"").decode("utf-8", "replace")
-    rid = None
-    for m in re.finditer(r"<sheet\b[^>]*/?>", wxml):
-        el = m.group(0)
-        if re.search(r'\bname="%s"' % re.escape(name), el):
-            r = re.search(r'r:id="([^"]+)"', el)
-            rid = r.group(1) if r else None
-            break
-    if not rid:
-        return None
-    for m in re.finditer(r"<Relationship\b[^>]*/?>", rxml):
-        el = m.group(0)
-        if re.search(r'Id="%s"' % re.escape(rid), el):
-            tgt = re.search(r'Target="([^"]+)"', el)
-            if not tgt:
-                return None
-            t = tgt.group(1).lstrip("/")
-            return t if t.startswith("xl/") else "xl/" + t
-    return None
-
-
-def _shared_strings(blobs: dict[str, bytes]) -> list[str]:
-    out: list[str] = []
-    if "xl/sharedStrings.xml" not in blobs:
-        return out
-    sxml = blobs["xl/sharedStrings.xml"].decode("utf-8", "replace")
-    for si in re.findall(r"<si>(.*?)</si>", sxml, re.S):
-        out.append(_unescape("".join(re.findall(r"<t[^>]*>(.*?)</t>", si, re.S))))
-    return out
-
-
-def _unescape(text: str) -> str:
-    """解码 XML 实体（``&#22478;`` / ``&amp;`` …）。
-
-    ⚠ **必须解码**（2026-10-23 真机实证 · 根因之二）
-    ----------------------------------------------
-    **WPS 保存的工作簿会把中文写成数字字符引用**（``<t>&#22478;&#24066;</t>``）
-    ⇒ 不解码就拿到字面量 ``&#22478;&#24066;`` ⇒ **指纹关键词永远匹配不上**
-    ⇒ 天气表/配置表认不出 ⇒ 补全**新建一张重复表**，把用户真正在用的那张
-    **顶掉**（宏把天气写进空表 ⇒ 报告天气恒 0；配置认不出 ⇒ 城市读不出）。
-    ⇒ 实测症状串：改名每轮都重做 + 「认不出是配置表」+ 城市='' + 天气 0。
-    """
-    return html.unescape(text)
-
-
-def _row_texts(blobs: dict[str, bytes], sheet_file: str, row_no: int) -> list[str]:
-    """读某张表**指定行**的文本（inline 字符串 + sharedStrings 引用）。
-
-    ⚠ 取出的文本一律**经实体解码**（见 :func:`_unescape`）—— 否则 WPS 保存过的
-    模板里中文是 ``&#xxxx;`` 形态，指纹匹配会全线失配。
-    """
-    xml = blobs.get(sheet_file, b"").decode("utf-8", "replace")
-    shared = _shared_strings(blobs)
-    row = re.search(r'<row[^>]*\br="%d"[^>]*>(.*?)</row>' % row_no, xml, re.S)
-    if not row:
-        return []
-    out: list[str] = []
-    for m in re.finditer(r"<c\b([^>]*)(?:/>|>(.*?)</c>)", row.group(1), re.S):
-        attrs, body = m.group(1), (m.group(2) or "")
-        t = re.search(r'\bt="([^"]+)"', attrs)
-        v = re.search(r"<v>(.*?)</v>", body, re.S)
-        if t and t.group(1) == "s" and v:
-            try:
-                out.append(shared[int(v.group(1))])
-                continue
-            except (ValueError, IndexError):
-                pass
-        if t and t.group(1) == "inlineStr":
-            out.append(_unescape("".join(re.findall(r"<t[^>]*>(.*?)</t>", body, re.S))))
-            continue
-        if v:
-            out.append(_unescape(v.group(1)))
-    return out
-
-
-def _first_row_texts(blobs: dict[str, bytes], sheet_file: str) -> list[str]:
-    return _row_texts(blobs, sheet_file, 1)
-
-
-def _max_row(blobs: dict[str, bytes], sheet_file: str) -> int:
-    xml = blobs.get(sheet_file, b"").decode("utf-8", "replace")
-    rows = [int(x) for x in re.findall(r'<row[^>]*\br="(\d+)"', xml)]
-    return max(rows) if rows else 0
-
-
-def _is_weather_sheet(header: list[str]) -> bool:
-    """天气表指纹：行1 表头命中天气关键词 ≥2（与宏侧 ``MF_IsAuxSheet`` 同口径）。"""
-    return sum(1 for h in header
-               if any(k in str(h or "") for k in _WEATHER_KEYWORDS)) >= 2
-
-
-def _weak_weather_candidates(blobs: dict[str, bytes],
-                             roles: dict[str, str]) -> list[str]:
-    """行 1 命中 **≥1** 个天气关键词、却**没被任何角色认领**的表名（A-16③ 拒补全闸门）。
-
-    典型场景：用户的天气表被改过表头（只剩「城市/日期」两列）或那张工作表的 XML 受损
-    ⇒ `_is_weather_sheet`（≥2 命中）认不出 ⇒ 旧行为会**再建一张空的天气表**
-    ⇒ 宏写进空表、日报表读的还是原来那张（A-9「天气写进空表」的成因）。
-    ⇒ 有弱候选时**拒绝新建**并把候选列出来（宁可让人看一眼，也不擅自造表）。
-
-    ⚠ 必须排除**已被别的角色认领**的表（配置表标题里常含「天气查询系统配置表」，
-    不排除就会把配置表当成"残缺的天气表"从而永远拒绝补全 —— 另一个方向的假红）。
-    """
-    claimed = set(roles.values())
-    out: list[str] = []
-    for nm in _sheet_names(blobs):
-        if nm in claimed:
-            continue
-        sp = _sheet_path_by_name(blobs, nm)
-        if not sp:
-            continue
-        hdr = _first_row_texts(blobs, sp)
-        if _is_weather_sheet(hdr):
-            continue
-        hits = sum(1 for h in hdr if any(k in str(h or "") for k in _WEATHER_KEYWORDS))
-        if hits >= 1:
-            out.append(nm)
-    return out
-
-
-def _is_geo_sheet(header: list[str]) -> bool:
-    s = "".join(str(h or "") for h in header)
-    return "城市" in s and "纬度" in s
-
-
-def _is_cache_sheet(header: list[str]) -> bool:
-    s = "".join(str(h or "") for h in header)
-    return "缓存键" in s or "结果(JSON)" in s
-
-
-def _is_config_sheet(blobs: dict[str, bytes], sheet_file: str) -> bool:
-    """是不是**配置表**？
-
-    ⚠ 识别**放宽到前 5 行**（2026-10-22 实测踩过）：真实模板的配置表首行是
-    「⚙️ 监测自动新增数据开关配置表（预置模板）」这类**标题**，第二行才是
-    「配置项（请勿修改左侧键名）| 值 | 说明」；只扫首行 ⇒ 用户一改标题就认不出
-    ⇒ 补全时又建**一张同名表**（重名 ⇒ Excel 打开即报错）。
-    """
-    for r in range(1, 6):
-        s = "".join(str(h or "") for h in _row_texts(blobs, sheet_file, r))
-        if ("配置项" in s or "监测自动新增数据开关配置表" in s
-                or "天气查询系统配置表" in s):
-            return True
-    return False
-
-
-def _has_weather_config(blobs: dict[str, bytes], sheet_file: str) -> bool:
-    """该表里**是否已有天气 API 配置块**（按列 A 的键名判定）。"""
-    keys = set()
-    for r in range(1, min(_max_row(blobs, sheet_file), 400) + 1):
-        for v in _row_texts(blobs, sheet_file, r)[:1]:
-            if v:
-                keys.add(str(v).strip())
-    return any(k in keys for k in _CONFIG_PROBE_KEYS)
-
-
-def _classify_sheets(blobs: dict[str, bytes]) -> dict[str, str]:
-    """逐表按内容指纹分类 ⇒ {角色: 表名}（weather/geo/cache/config/unknown）。"""
-    out: dict[str, str] = {}
-    for nm in _sheet_names(blobs):
-        sp = _sheet_path_by_name(blobs, nm)
-        if not sp:
-            continue
-        hdr = _first_row_texts(blobs, sp)
-        if _is_weather_sheet(hdr):
-            out.setdefault("weather", nm)
-        elif _is_geo_sheet(hdr):
-            out.setdefault("geo", nm)
-        elif _is_cache_sheet(hdr):
-            out.setdefault("cache", nm)
-        elif _is_config_sheet(blobs, sp):
-            out.setdefault("config", nm)
-    return out
-
 
 # --------------------------------------------------------------------------- #
 # 体检
@@ -460,197 +293,6 @@ def inspect_modules(tpl_path: str, daily_path: str | None = None) -> dict[str, A
 # --------------------------------------------------------------------------- #
 # 补全
 # --------------------------------------------------------------------------- #
-def _cell_inline(ref: str, text: str) -> str:
-    esc = str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    return '<c r="%s" t="inlineStr"><is><t>%s</t></is></c>' % (ref, esc)
-
-
-def _build_sheet_xml(rows: list[list[str]]) -> bytes:
-    """造一张最小工作表 XML（inline 字符串；无样式 ⇒ 用默认样式）。"""
-    nrows = len(rows)
-    ncols = max((len(r) for r in rows), default=1) or 1
-    parts = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-             '<worksheet xmlns="%s">' % _SHEET_NS,
-             '<dimension ref="A1:%s%d"/>' % (_col_letter(ncols), nrows),
-             '<sheetData>']
-    for r, cells in enumerate(rows, start=1):
-        parts.append('<row r="%d">' % r)
-        for c, val in enumerate(cells, start=1):
-            parts.append(_cell_inline("%s%d" % (_col_letter(c), r), val))
-        parts.append("</row>")
-    parts.append("</sheetData></worksheet>")
-    return "".join(parts).encode("utf-8")
-
-
-def _update_dimension(xml: str, nrows: int, ncols: int) -> str:
-    """同步 ``<dimension ref=...>``。
-
-    ⚠ **必须同步**（2026-10-22 踩过）：追加了行却没改 dimension ⇒
-    ``openpyxl`` 的**只读模式按 dimension 裁剪** ⇒ 读回只有旧行数
-    （WPS/Excel 亦可能按 dimension 裁剪）⇒ 表现为"补全没生效"。
-    """
-    ref = "A1:%s%d" % (_col_letter(max(1, ncols)), max(1, nrows))
-    if re.search(r"<dimension\b[^>]*/>", xml):
-        return re.sub(r"<dimension\b[^>]*/>", '<dimension ref="%s"/>' % ref, xml, count=1)
-    if "<dimension" not in xml:
-        xml = re.sub(r"(<worksheet\b[^>]*>)", r'\1<dimension ref="%s"/>' % ref, xml, count=1)
-    return xml
-
-
-def _add_sheet(blobs: dict[str, bytes], name: str, rows: list[list[str]]) -> bool:
-    """往工作簿里**加一张表**（改 workbook.xml / rels / [Content_Types].xml，其余不动）。
-
-    :return: 是否真的加了（**同名已存在 ⇒ 不加**，否则 Excel 打开即报重名）
-    """
-    if name in _sheet_names(blobs):
-        return False
-    wxml = blobs["xl/workbook.xml"].decode("utf-8", "replace")
-    rxml = blobs["xl/_rels/workbook.xml.rels"].decode("utf-8", "replace")
-    ctxml = blobs["[Content_Types].xml"].decode("utf-8", "replace")
-
-    used_sheet_ids = [int(x) for x in re.findall(r'\bsheetId="(\d+)"', wxml)]
-    new_sheet_id = (max(used_sheet_ids) + 1) if used_sheet_ids else 1
-    used_rids = [int(x) for x in re.findall(r'Id="rId(\d+)"', rxml)]
-    new_rid = "rId%d" % ((max(used_rids) + 1) if used_rids else 1)
-    n = 1
-    while ("xl/worksheets/sheet%d.xml" % n) in blobs:
-        n += 1
-    new_file = "xl/worksheets/sheet%d.xml" % n
-    blobs[new_file] = _build_sheet_xml(rows)
-
-    sheet_el = '<sheet name="%s" sheetId="%d" r:id="%s"/>' % (name, new_sheet_id, new_rid)
-    if "</sheets>" in wxml:
-        wxml = wxml.replace("</sheets>", sheet_el + "</sheets>", 1)
-    else:
-        wxml = re.sub(r"<sheets\b([^>]*)/>", r"<sheets\1>%s</sheets>" % sheet_el, wxml, count=1)
-    blobs["xl/workbook.xml"] = wxml.encode("utf-8")
-
-    rel_el = ('<Relationship Id="%s" Type="%s" Target="worksheets/sheet%d.xml"/>'
-              % (new_rid, _WB_REL_TYPE, n))
-    rxml = rxml.replace("</Relationships>", rel_el + "</Relationships>", 1)
-    blobs["xl/_rels/workbook.xml.rels"] = rxml.encode("utf-8")
-
-    ct_el = ('<Override PartName="/%s" ContentType="%s"/>' % (new_file, _CT_SHEET))
-    ctxml = ctxml.replace("</Types>", ct_el + "</Types>", 1)
-    blobs["[Content_Types].xml"] = ctxml.encode("utf-8")
-    return True
-
-
-def _append_rows(blobs: dict[str, bytes], sheet_file: str,
-                 rows: list[list[str]]) -> int:
-    """往既有表的末尾**追加若干行**（inline 字符串；不改已有行）。
-
-    :return: 实际追加的行数
-    """
-    if not rows:
-        return 0
-    xml = blobs[sheet_file].decode("utf-8", "replace")
-    start = _max_row(blobs, sheet_file) + 1
-    parts = []
-    for i, cells in enumerate(rows):
-        r = start + i
-        parts.append('<row r="%d">' % r)
-        for c, val in enumerate(cells, start=1):
-            parts.append(_cell_inline("%s%d" % (_col_letter(c), r), val))
-        parts.append("</row>")
-    if "</sheetData>" in xml:
-        xml = xml.replace("</sheetData>", "".join(parts) + "</sheetData>", 1)
-    else:
-        xml = xml.replace("<sheetData/>", "<sheetData>%s</sheetData>" % "".join(parts), 1)
-    # ⚠ dimension 必须同步（否则只读解析按旧 dimension 裁剪 ⇒ 读不到新行）
-    ncols = max((len(r) for r in rows), default=1) or 1
-    xml = _update_dimension(xml, start + len(rows) - 1, ncols)
-    blobs[sheet_file] = xml.encode("utf-8")
-    return len(rows)
-
-
-def _set_cell_formula(blobs: dict[str, bytes], sheet_file: str, ref: str,
-                      formula: str) -> bool:
-    """给某张表的某个格写**外链公式**（只改那一个 ``<c>``，其余不动）。"""
-    xml = blobs[sheet_file].decode("utf-8", "replace")
-    pat = re.compile(r'<c\b([^>]*)\br="%s"([^>]*)>(.*?)</c>' % re.escape(ref), re.S)
-    m = pat.search(xml)
-    if not m:
-        return False
-    attrs = re.sub(r'\st="[^"]*"', "", m.group(1) + m.group(2))
-    style = re.search(r'\bs="(\d+)"', attrs)
-    s_attr = (' s="%s"' % style.group(1)) if style else ""
-    esc = formula.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    xml = xml[:m.start()] + ('<c r="%s"%s><f>%s</f></c>' % (ref, s_attr, esc)) + xml[m.end():]
-    blobs[sheet_file] = xml.encode("utf-8")
-    return True
-
-
-def _rename_sheet(blobs: dict[str, bytes], old: str, new: str) -> bool:
-    """把一张表改名（只改 workbook.xml 里的 ``name`` 属性）。"""
-    wxml = blobs.get("xl/workbook.xml", b"").decode("utf-8", "replace")
-    pat = re.compile(r'(<sheet\b[^>]*\bname=")%s(")' % re.escape(old))
-    if not pat.search(wxml):
-        return False
-    wxml = pat.sub(lambda m: m.group(1) + new + m.group(2), wxml, count=1)
-    blobs["xl/workbook.xml"] = wxml.encode("utf-8")
-    return True
-
-
-def _extlink_target_basename(rels_xml: str) -> str:
-    """外链 rels 里 ``Target`` 的**文件名**（小写；取不到返回空串）。
-
-    ``Target`` 形态多样：相对名（``汇总表模板.xlsm``）、盘根绝对
-    （``file:///C:\\...\\汇总表模板.xlsm``）、甚至只是目录名（``动态图标``）
-    ⇒ 统一只取最后一段文件名比对。
-    """
-    m = re.search(r'Target="([^"]*)"', rels_xml or "")
-    if not m:
-        return ""
-    t = m.group(1).replace("\\", "/").rstrip("/")
-    return t.split("/")[-1].lower()
-
-
-def _rename_daily_refs(dblobs: dict[str, bytes], old: str, new: str,
-                        tpl_name: str = "") -> int:
-    """日报表里把**指向旧表名**的引用全换成新表名。
-
-    ⚠ **三处必须同步改，缺一处外链就解析不到**（2026-10-23 实测踩过）
-    ------------------------------------------------------------------
-    ① **公式文本**：``[4]Sheet1!$C$2`` → ``[4]天气查询!$C$2``（工作表 XML）；
-    ② **外链缓存表名清单**：``xl/externalLinks/externalLinkN.xml`` 的
-       ``<sheetName val="Sheet1"/>``。这是外链**按名字**找表的依据
-       （``<sheetDataSet>`` 用的是**索引** ``sheetId="N"``，改名不影响索引）
-       ⇒ 只改公式不改它，WPS 解析不到该表 ⇒ 天气区读空。
-    ③ **只改指向汇总表的那一条外链**（按 rels 的 ``Target`` 文件名判定），
-       否则会把**别的**工作簿里的同名表也改掉（用户的日报表常有多条外链）。
-
-    ⛔ **不再改 rels 的 ``Target``**：那是**工作簿文件路径**，不是表名
-    （改它等于把外链指向别的文件）。
-
-    :param tpl_name: 汇总表文件名（用于锁定第 ③ 步的那一条外链）。
-    :return: 改了多少处
-    """
-    n = 0
-    want = os.path.basename(tpl_name).lower() if tpl_name else ""
-    for name in list(dblobs):
-        if name.startswith("xl/worksheets/sheet"):
-            txt = dblobs[name].decode("utf-8", "replace")
-            # 只改「表名!」形态 ⇒ 不碰正文里恰好同名的文本
-            if (old + "!") in txt:
-                dblobs[name] = txt.replace(old + "!", new + "!").encode("utf-8")
-                n += 1
-        elif name.startswith("xl/externalLinks/externalLink") and name.endswith(".xml"):
-            # 先确认这条外链指向的**就是**本次汇总表
-            rels_name = name.replace("xl/externalLinks/", "xl/externalLinks/_rels/") + ".rels"
-            rels = dblobs.get(rels_name)
-            if rels is None or not want:
-                continue
-            if _extlink_target_basename(rels.decode("utf-8", "replace")) != want:
-                continue
-            txt = dblobs[name].decode("utf-8", "replace")
-            pat = '<sheetName val="%s"/>' % old
-            if pat in txt:
-                dblobs[name] = txt.replace(pat, '<sheetName val="%s"/>' % new).encode("utf-8")
-                n += 1
-    return n
-
-
 def unify_weather_sheet_name(tpl_path: str, daily_path: str | None = None) -> dict[str, Any]:
     """**统一天气表名**（让宏按名认表时不再歧义）。
 
