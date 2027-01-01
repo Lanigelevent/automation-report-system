@@ -344,6 +344,37 @@ _P0_EXTRA = [
 
 _ALL_CASES = CASES + _P0_EXTRA
 
+
+def check_anchor_freshness(cases=None, root=None):
+    """只读预检：所有注入条目的目标文件存在、锚点原文唯一命中（不注入、不改文件）。
+
+    §582 的教训：模块拆分搬走实现后，本清单的锚点会退化成 0 命中，但只有夜间
+    `guard-discrimination` 才会暴露（本地 `dev.py guards` 不含本工具）。主套件的
+    `test_gate_coverage.py` 会调用本函数，把「锚点随拆分迁移」提前到每次 push 轮。
+    """
+    base = root or _ROOT
+    items = _ALL_CASES if cases is None else list(cases)
+    if not items:
+        return ["CASES 为空：锚点预检失去判别力"]
+    problems = []
+    for name, rel, old, new, _inv in items:
+        path = os.path.join(base, rel)
+        if not os.path.isfile(path):
+            problems.append("%s: 目标文件不存在：%s" % (name, rel))
+            continue
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError as exc:
+            problems.append("%s: 读取失败 %s：%r" % (name, rel, exc))
+            continue
+        hits = text.count(old)
+        if hits != 1:
+            problems.append("%s: 锚点命中 %d 次（期望 1）@ %s：%r" % (name, hits, rel, old[:80]))
+        if old == new:
+            problems.append("%s: 替换串与锚点相同 @ %s" % (name, rel))
+    return problems
+
 # --------------------------------------------------------------------------- #
 # 强制还原：无论正常结束、异常还是 Ctrl-C，都不留变异残留
 # --------------------------------------------------------------------------- #

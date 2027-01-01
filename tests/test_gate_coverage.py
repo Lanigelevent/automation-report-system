@@ -1131,6 +1131,34 @@ def test_wps_com_guard_converts_setup_phase_too():
     assert _cg.convertible_phase("teardown") is False
 
 
+def test_guard_discrimination_anchors_are_fresh():
+    """§582：判别力普查的注入锚点必须随模块拆分同批迁移，且预检本身有判别力。
+
+    夜间 `guard-discrimination` 曾在 11 处拆分后锚点上「0 命中拒绝注入」判红，而
+    push 轮/本地 gate 看不见 —— 这里把只读锚点预检前移到主套件（每次 push gate-test）。
+    """
+    import _verify_guard_discrimination as gd
+
+    cases = list(gd._ALL_CASES)
+    assert len(cases) >= 30, (
+        "注入清单缩水到 %d 条（期望 ≥30）⇒ 预检有被架空风险" % len(cases))
+    problems = gd.check_anchor_freshness()
+    assert problems == [], (
+        "判别力普查锚点漂移（拆分后未随迁）共 %d 处：\n  - %s"
+        % (len(problems), "\n  - ".join(problems)))
+
+    # 判别力自检（铁律 1）：人造陈旧锚点/缺文件必须被同一检查器抓出来。
+    synthetic = [
+        ("陈旧锚点", "src/monitor_tool/core/backup.py", "__NO_SUCH_ANCHOR__", "x", "自检"),
+        ("缺文件", "src/monitor_tool/core/__no_such_file__.py", "x", "y", "自检"),
+    ]
+    got = gd.check_anchor_freshness(cases=synthetic)
+    assert len(got) == 2, "自检应报 2 处，实际：%r" % (got,)
+    assert any("锚点命中 0 次" in g for g in got), got
+    assert any("目标文件不存在" in g for g in got), got
+    assert gd.check_anchor_freshness(cases=[]) == ["CASES 为空：锚点预检失去判别力"]
+
+
 # ---------------------------------------------------------------------------
 # run_all_tests 的退出码契约垫片。
 # ⚠ 删掉这段 = 门禁静默失效：`run_all_tests.run_one()` 以子进程跑本脚本并取退出码。
